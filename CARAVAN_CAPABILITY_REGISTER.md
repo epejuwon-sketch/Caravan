@@ -20,14 +20,14 @@
 | Status | Count |
 |---|---|
 | IMPLEMENTED | 2 |
-| TESTED | 31 |
-| VERIFIED | 0 capabilities (repository baseline facts are verified in the ledger, not as capabilities) |
-| PARTIALLY_IMPLEMENTED | 12 |
+| TESTED | 34 |
+| VERIFIED | 1 (public opportunity listing, L-07/L-08) |
+| PARTIALLY_IMPLEMENTED | 18 |
 | SIMULATED | 0 |
 | BLOCKED | 8 (blocked capability dependencies B-01…B-08) |
-| NOT_IMPLEMENTED | 65 |
+| NOT_IMPLEMENTED | 55 |
 
-Total capability rows: 110. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities.
+Total capability rows: 110. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities. Counts last recomputed at P06 by parsing every capability row in this file.
 
 Last updated: P05-1 repository read-path enforcement (branch `p05-auth-security`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I and P05 in §J and P05-1 in §K. No capability is VERIFIED because nothing is deployed and no transactional email provider is connected.
 
@@ -75,24 +75,24 @@ Last updated: P05-1 repository read-path enforcement (branch `p05-auth-security`
 
 | ID | Capability | Status | Evidence | Milestone |
 |---|---|---|---|---|
-| O-01 | Opportunity data model (canonical field contract) | NOT_IMPLEMENTED | No schema | P04 |
-| O-02 | Funder / funding-organisation registry | NOT_IMPLEMENTED | No schema | P04 |
-| O-03 | Opportunity lifecycle state machine (DISCOVERED → UNDER_REVIEW → VERIFIED → PUBLISHED → EXPIRED/WITHDRAWN) | NOT_IMPLEMENTED | No code | P06 |
+| O-01 | Opportunity data model (canonical field contract) | TESTED | `opportunities` covers title, provider, type, funding structure and amount, currency, opening and closing dates, rolling deadline, application URL and process; reference joins for categories, countries, beneficiary types and required documents (I-01, L-01) | P04 |
+| O-02 | Funder / funding-organisation registry | TESTED | `funding_providers` with normalised name, unique slug index, duplicate candidates that are never merged, archive with timestamp and provider source references (L-03) | P04 |
+| O-03 | Opportunity lifecycle state machine (draft → pending_review → verified → published → expired/archived) | TESTED | `ALLOWED_TRANSITIONS` in the repository rejects illegal jumps with `CONFLICT`; transitions need an `admin_console` system context, append a history row and write an audit event (L-02) | P06 |
 | O-04 | Provenance capture (manual, curated feed, partner API, crawler, AI-assisted) | NOT_IMPLEMENTED | No code | P07 |
 | O-05 | Source registry with domain allow-list | NOT_IMPLEMENTED | No code | P07 |
-| O-06 | Manual curation / admin entry | NOT_IMPLEMENTED | No admin surface | P06 |
+| O-06 | Manual curation / admin entry | PARTIALLY_IMPLEMENTED | Create, update and transition exist as service and repository calls only; no admin route or UI, because no admin role exists (L-01, blocked on P15) | P15 |
 | O-07 | Curated feed / partner API ingestion | NOT_IMPLEMENTED | No integration code | P07 |
 | O-08 | Automated crawling / discovery | NOT_IMPLEMENTED | No crawler | P07 (later) |
 | O-09 | AI-assisted discovery (advisory only) | NOT_IMPLEMENTED | No model integration | P07 (gated) |
 | O-10 | Deduplication across sources | NOT_IMPLEMENTED | No code | P07 |
-| O-11 | Evidence snapshotting (content hash + archived copy) | NOT_IMPLEMENTED | No code | P08 |
-| O-12 | Human verification workflow and reviewer sign-off | NOT_IMPLEMENTED | No code | P08 |
+| O-11 | Evidence snapshotting (content hash + archived copy) | PARTIALLY_IMPLEMENTED | `opportunity_sources`, `opportunity_evidence` and `opportunity_source_checks` record publisher, reliability, retrieval time and last-checked time with database checks; no content hash and no archived copy (L-04, L-05) | P08 |
+| O-12 | Human verification workflow and reviewer sign-off | PARTIALLY_IMPLEMENTED | Source acceptance records a reviewer and is refused without one; the reviewer UI and review queue do not exist (L-05) | P08 |
 | O-13 | Source re-check / staleness detection | NOT_IMPLEMENTED | No scheduler | P08 |
 | O-14 | Expiry and withdrawal handling | NOT_IMPLEMENTED | No scheduler, no states | P08 |
-| O-15 | Verification audit trail | NOT_IMPLEMENTED | No audit log | P08 |
-| O-16 | Public opportunity listing | NOT_IMPLEMENTED | No pages | P06/P09 |
-| O-17 | Search (full text) | NOT_IMPLEMENTED | No search layer | P09 |
-| O-18 | Faceted filtering (geography, sector, eligibility, amount, deadline) | NOT_IMPLEMENTED | No query layer | P09 |
+| O-15 | Verification audit trail | PARTIALLY_IMPLEMENTED | Every transition and evidence addition writes an append-only `audit_events` row; there is no reviewer-facing history view (L-02) | P08 |
+| O-16 | Public opportunity listing | VERIFIED | `/opportunities` and `/opportunities/[slug]` render published records only, with funder, amount, availability, documents, application links and source evidence; exercised in a production build with a synthetic fixture and by Playwright (L-07, L-08) | P06 |
+| O-17 | Search (full text) | PARTIALLY_IMPLEMENTED | Keyword search over title, summary and provider name with `ILIKE` and escaped wildcards; no ranking, stemming or index (L-06) | P09 |
+| O-18 | Faceted filtering (geography, sector, eligibility, amount, deadline) | PARTIALLY_IMPLEMENTED | Category, country, applicant type, keyword and closing-after filters are applied in SQL and round-trip through the URL; amount and sector facets are not built (L-06, L-08) | P09 |
 | O-19 | Saved searches and alerts | NOT_IMPLEMENTED | No code | P12 |
 | O-20 | Eligibility matching (explainable, deterministic) | NOT_IMPLEMENTED | No code | P10 |
 
@@ -196,7 +196,7 @@ Last updated: P05-1 repository read-path enforcement (branch `p05-auth-security`
 | M-02 | Enumerated domain vocabularies | TESTED | 21 PostgreSQL enums with TypeScript unions; enum value sets asserted for opportunity, evidence and membership status (I-01) | P04 |
 | M-03 | Money representation | TESTED | `bigint` minor units + ISO 4217 code; check constraints reject negative, inverted and >10^15 amounts and amounts without a currency (I-02) | P04 |
 | M-04 | Geography reference data | TESTED | 2 countries, 41 regions (36 Nigerian states + FCT, 4 UK nations), 4 currencies; no cities seeded; idempotent seed (I-03) | P04 |
-| M-05 | Opportunity lifecycle state machine | TESTED | Repository transition map plus history table; check constraint rejects automated `verified`/`published` rows (I-04) | P04 |
+| M-05 | Opportunity lifecycle state machine | TESTED | Repository transition map plus history table; check constraint rejects automated `verified`/`published` rows (I-04). P06 adds the service-level transition path and audit events (L-02) | P04 |
 | M-06 | Publication evidence gate | TESTED | Trigger refuses `published` without `published_at` and an accepted `opportunity_sources` row; exercised at database and repository level (I-05) | P04 |
 | M-07 | Append-only audit trail | TESTED | `audit_events` with triggers rejecting `UPDATE`/`DELETE`; metadata key screening rejects credentials (I-06) | P04 |
 | M-08 | Structured eligibility criteria | TESTED | `eligibility_criteria` with payload-matches-type check, requirement vocabulary (required/preferred/excluded/unknown) and ordered replacement (I-07) | P04 |

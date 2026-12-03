@@ -333,3 +333,41 @@ every private read and write, enforced inside the repository.
 | `createProvider` and `createCity` have no context | Reference-data writes, unreachable from routes, used by tests only | NOT_IMPLEMENTED (P06) |
 | No PostgreSQL row-level security | Repository-layer enforcement only | NOT_IMPLEMENTED (P17) |
 | `admin_console` contexts are constructed in code, not granted to a person | No admin role exists yet | BLOCKED (P15) |
+
+## L. P06 opportunity registry, provider registry and source provenance (branch `p06-opportunity-registry`, 2026-12-03)
+
+Baseline for this stage: P05 commit `f82514e`. Two migrations were generated:
+`0003` adds the provider and opportunity reference wiring, `0004` adds `opportunity_sources`,
+`opportunity_evidence`, `opportunity_source_checks` and `provider_sources`.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| L-01 | A curated opportunity can be created, edited and driven through the full lifecycle | `tests/db/opportunity-registry.test.ts` | 12/12 passing: create, update, publish and terminal states, with history rows per transition | TESTED |
+| L-02 | Illegal transitions are rejected by the repository and by the database | `tests/db/opportunity-registry.test.ts`, `tests/unit/opportunity-registry.test.ts`; read of `ALLOWED_TRANSITIONS` in `opportunities.ts` | Skipped stages and moves out of terminal states raise `CONFLICT` with "Cannot move an opportunity from X to Y"; the transition function requires a system context whose purpose is `admin_console`, and the P04 publication trigger still refuses `published` without accepted evidence | TESTED |
+| L-03 | Funding providers are a first-class registry: normalised names, duplicate detection that never merges, archive with a timestamp | `tests/db/provider-registry.test.ts` | 10/10 passing: stored normalised name must match the official name, duplicate candidates are returned without merging, archiving sets a timestamp, provider source references are recorded once per URL, credential-like audit metadata is refused, every read and write requires an internal context. Slug uniqueness is a schema index (`funding_providers_slug_unique_idx`); no test asserts it directly | TESTED |
+| L-04 | Every opportunity claim can cite a stored source with publisher, reliability, retrieval time and last-checked time | `tests/db/provenance.test.ts` | 13/13 passing: source proposed → accepted/rejected, reviewer recorded, `last_checked_at` and `retrieved_at` persisted | TESTED |
+| L-05 | Source acceptance requires a reviewer and evidence content | `tests/db/provenance.test.ts` | Accepting with no reviewer or with empty evidence fails the database checks `opportunity_evidence_acceptance_requires_reviewer` and `opportunity_evidence_has_content` | TESTED |
+| L-06 | The public catalogue exposes published, non-expired records only, with search and filters that never invent records | `tests/db/public-catalogue.test.ts` | 8/8 passing: unpublished, withdrawn and expired records are absent; LIKE wildcards are escaped; closing-date filter uses `>=` | TESTED |
+| L-07 | The catalogue renders a published record end to end in a production build | Manual run: seeded one fixture into the throwaway test database, `next build`, `next start` on port 3101, then browsed `/opportunities?category=grants` and `/opportunities/verify-climate-grant` | Listing card shows funder, amount range, availability; detail page shows key facts, required documents, application links, evidence with check date and "CARAVAN is not the funder". Fixture removed afterwards; the test database is empty | VERIFIED (local, synthetic fixture) |
+| L-08 | Unknown slugs return a real 404 and filters round-trip through the URL | `tests/e2e/public.spec.ts` | 5 opportunity tests passing in the full 43-test Playwright run against the production build | VERIFIED (local) |
+| L-09 | Nothing in the public catalogue is rendered from an unverified record | `tests/db/public-catalogue.test.ts`; read of `findPublishedOpportunityBySlug` and `src/modules/opportunities/availability.ts` | The detail query filters `status = published` and returns `undefined` otherwise, which the page turns into `notFound()`. Closed records stay reachable as an archive but are labelled `closed`, never `open for applications` | TESTED |
+| L-10 | The whole repository still passes its checks | `npm run verify` (format, lint, typecheck, unit, db, api, build) plus `npx playwright test` | 187/187 vitest tests, 43/43 Playwright tests, build compiled | VERIFIED (local) |
+
+### Deliberate deviations at this stage
+
+| Roadmap said | What was built | Reason |
+|---|---|---|
+| Admin opportunity CRUD API under `/api/admin/opportunities` | Repository and service layer only; no route, no admin UI | No admin role or `admin_console` grant exists (blocked on P15). Adding an unauthenticated admin route would be worse than adding none |
+| Public `GET /api/opportunities/:slug` | Server-rendered public pages that read the repository directly | The pages are the public surface; a JSON endpoint would be a second, unaudited exposure path. P09 adds the API when the search contract exists |
+| Transition guard triggers "where missing" | No new triggers; the P04 publication trigger already covers the gate | The state machine is enforced in the service layer plus the existing publication trigger; duplicating it in a second trigger adds a failure mode without adding protection |
+| Admin browser test (draft → blocked publish → publish) | Browser tests cover the public surface; the publish gate is exercised at database and repository level | There is no admin surface to drive |
+
+### Not verified by this stage
+
+| Item | Why | Status |
+|---|---|---|
+| Pushing the branch to `origin` | `git push` still returns `403` for `epejuwon-sketch/Caravan`; the credential lacks Contents: write | BLOCKED |
+| Any deployed database | No managed PostgreSQL exists; verification used local PostgreSQL 17.12 | BLOCKED |
+| Admin opportunity management and verification UI | No admin surface; transitions are service calls only | NOT_IMPLEMENTED (P15) |
+| Discovery, crawling, dedupe, staleness re-checks | Out of scope for P06; provenance records exist, ingestion does not | NOT_IMPLEMENTED (P07/P08) |
+| Full-text search ranking | The catalogue uses `ILIKE` over title, summary and provider name | NOT_IMPLEMENTED (P09) |

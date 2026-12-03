@@ -143,6 +143,84 @@ const APPLICANT_TYPES = [
     description: "Companies and institutions that do not fit the smaller categories.",
     sortOrder: 70,
   },
+  {
+    slug: "students",
+    name: "Students",
+    description: "People enrolled in secondary, undergraduate or postgraduate study.",
+    sortOrder: 80,
+  },
+  {
+    slug: "researchers",
+    name: "Researchers",
+    description: "Academic and independent researchers leading a research project.",
+    sortOrder: 90,
+  },
+  {
+    slug: "entrepreneurs",
+    name: "Entrepreneurs",
+    description: "Individuals building a venture, whether or not it is incorporated.",
+    sortOrder: 100,
+  },
+  {
+    slug: "founders",
+    name: "Founders",
+    description: "Founding team members of a startup or early-stage company.",
+    sortOrder: 110,
+  },
+  {
+    slug: "micro-businesses",
+    name: "Micro-businesses",
+    description: "The smallest trading businesses, often with fewer than ten staff.",
+    sortOrder: 120,
+  },
+  {
+    slug: "small-businesses",
+    name: "Small businesses",
+    description: "Small enterprises above the micro threshold.",
+    sortOrder: 130,
+  },
+  {
+    slug: "medium-businesses",
+    name: "Medium-sized businesses",
+    description: "Established mid-sized companies.",
+    sortOrder: 140,
+  },
+  {
+    slug: "large-companies",
+    name: "Large companies",
+    description: "Companies that exceed SME thresholds.",
+    sortOrder: 150,
+  },
+  {
+    slug: "charities",
+    name: "Charities",
+    description: "Registered charitable organisations.",
+    sortOrder: 160,
+  },
+  {
+    slug: "hospitals",
+    name: "Hospitals",
+    description: "Hospitals and clinical service providers.",
+    sortOrder: 170,
+  },
+  {
+    slug: "healthcare-providers",
+    name: "Healthcare providers",
+    description: "Clinics, laboratories and other health service providers.",
+    sortOrder: 180,
+  },
+  {
+    slug: "community-organisations",
+    name: "Community organisations",
+    description: "Community groups, cooperatives and local associations.",
+    sortOrder: 190,
+  },
+  {
+    slug: "other",
+    name: "Other eligible applicants",
+    description: "Applicants outside the listed categories who meet a programme's rules.",
+    sortOrder: 200,
+  },
 ] as const;
 
 const ORGANISATION_TYPES = [
@@ -197,6 +275,38 @@ const PROVIDER_TYPES = [
     "research-institution",
     "Research institution",
     "A research body funding or hosting a programme.",
+  ],
+  [
+    "government-ministry",
+    "Government ministry",
+    "A ministry or department funding or administering a programme.",
+  ],
+  [
+    "government-programme",
+    "Government-backed programme",
+    "A programme funded by government but delivered separately.",
+  ],
+  [
+    "development-finance-institution",
+    "Development finance institution",
+    "A development bank or finance institution.",
+  ],
+  ["charity", "Charity", "A registered charitable organisation."],
+  [
+    "education-institution",
+    "Educational institution",
+    "A school, college or other education provider.",
+  ],
+  [
+    "hospital-healthcare",
+    "Hospital or healthcare institution",
+    "A hospital, clinic or health system funding or hosting a programme.",
+  ],
+  ["incubator", "Incubator", "An incubator or enterprise support programme."],
+  [
+    "csr-programme",
+    "Corporate social responsibility programme",
+    "A company foundation or CSR programme.",
   ],
   ["other", "Other programme operator", "A provider outside the listed categories."],
 ] as const;
@@ -301,6 +411,21 @@ const FUNDING_CATEGORIES = [
     "Structured cohort programmes with mentorship and funding.",
   ],
   ["fellowships", "Fellowships", "Stipend-bearing programmes for individuals."],
+  [
+    "technical-assistance",
+    "Technical assistance",
+    "Expert advice, consultancy and capacity support rather than cash.",
+  ],
+  [
+    "training",
+    "Training",
+    "Structured training, skills and professional development programmes.",
+  ],
+  [
+    "equipment-support",
+    "Equipment support",
+    "Donated or subsidised equipment, tools and infrastructure.",
+  ],
 ] as const;
 
 type VocabularyTable =

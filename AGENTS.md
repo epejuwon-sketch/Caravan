@@ -140,7 +140,17 @@ tests/{unit,api,db,e2e,e2e-auth}/ Vitest and Playwright suites
     Foreign resources return 404, not 403.
 18. **`AUTH_URL` or `AUTH_TRUST_HOST` is mandatory.** Auth.js throws `UntrustedHost` otherwise.
     Local development uses `AUTH_TRUST_HOST=true`; a deployment should set `AUTH_URL`.
-19. **Auth browser tests use `playwright.auth.config.ts`.** The dev server's HMR socket is blocked
+19. **Opportunity lifecycle lives in the repository, not the route.** `transitionOpportunityStatus`
+    requires a system context with the `admin_console` purpose and rejects illegal jumps with `CONFLICT`.
+    Verified and published rows additionally need a human actor and accepted source evidence at the
+    database level. Never add a route that lets a caller supply the actor.
+20. **Public catalogue queries are published-only.** `searchPublishedOpportunities` and
+    `findPublishedOpportunityBySlug` filter `status = published`; anything else is a 404. Closed records
+    stay visible as an archive but `src/modules/opportunities/availability.ts` labels them `closed`, so
+    the page never implies a programme is live.
+21. **Search terms are escaped, not interpolated.** Wildcards in user input are escaped before the
+    `ILIKE` clause; date and money filters use Drizzle operators (`gte`, `lte`), never raw `sql` strings.
+22. **Auth browser tests use `playwright.auth.config.ts`.** The dev server's HMR socket is blocked
     in this environment, which prevents hydration, so the suite serves a production build with
     `NODE_ENV=development` (outbox allowed) against the test database and a per-run secret.
 
@@ -159,9 +169,10 @@ tests/{unit,api,db,e2e,e2e-auth}/ Vitest and Playwright suites
 
 ## Next milestone
 
-P06 — opportunity sources, discovery provenance and the verification workflow, on top of the P04
-schema and the P05 identity layer. Open owner decisions: hosting, managed PostgreSQL provider,
-transactional email provider, licence, and the location of the Freebuff programme specification.
+P07 — discovery, ingestion and provenance: a source registry with a domain allow-list, manual entry,
+curated CSV/JSON import, a partner adapter interface, dedupe and an ingestion run log, all landing in
+`draft` only. Open owner decisions: hosting, managed PostgreSQL provider, transactional email provider,
+licence, AI-assisted discovery scope, and the location of the Freebuff programme specification.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

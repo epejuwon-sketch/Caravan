@@ -57,6 +57,17 @@ export const providerVerificationStatus = pgEnum("provider_verification_status",
   "rejected",
 ]);
 
+/**
+ * Operational state of a provider record. `active` means CARAVAN believes the
+ * organisation exists; it says nothing about whether a programme is open.
+ */
+export const providerStatus = pgEnum("provider_status", [
+  "active",
+  "inactive",
+  "under_review",
+  "archived",
+]);
+
 export const opportunityType = pgEnum("opportunity_type", [
   "grant",
   "competition",
@@ -66,6 +77,47 @@ export const opportunityType = pgEnum("opportunity_type", [
   "loan",
   "equity_investment",
   "prize",
+  "scholarship",
+  "award",
+  "incubator",
+  "technical_assistance",
+  "training_programme",
+  "equipment_support",
+  "other",
+]);
+
+/** How the support is delivered. `in_kind` and `none` are not cash awards. */
+export const fundingStructure = pgEnum("funding_structure", [
+  "grant",
+  "loan",
+  "equity",
+  "prize",
+  "reimbursement",
+  "in_kind",
+  "mixed",
+  "none",
+  "other",
+]);
+
+export const sourceReliability = pgEnum("source_reliability", [
+  "official_primary",
+  "official_secondary",
+  "third_party",
+  "unknown",
+]);
+
+/** The specific claim a piece of evidence supports. */
+export const evidenceClaim = pgEnum("evidence_claim", [
+  "provider_identity",
+  "award_amount",
+  "opening_date",
+  "deadline",
+  "eligible_countries",
+  "applicant_category",
+  "business_registration",
+  "programme_purpose",
+  "application_url",
+  "availability",
   "other",
 ]);
 
@@ -165,7 +217,11 @@ export type RegistrationStatus = (typeof registrationStatus.enumValues)[number];
 export type OrganisationSize = (typeof organisationSize.enumValues)[number];
 export type ProviderVerificationStatus =
   (typeof providerVerificationStatus.enumValues)[number];
+export type ProviderStatus = (typeof providerStatus.enumValues)[number];
 export type OpportunityType = (typeof opportunityType.enumValues)[number];
+export type FundingStructure = (typeof fundingStructure.enumValues)[number];
+export type SourceReliability = (typeof sourceReliability.enumValues)[number];
+export type EvidenceClaim = (typeof evidenceClaim.enumValues)[number];
 export type OpportunityStatus = (typeof opportunityStatus.enumValues)[number];
 export type GeographicScope = (typeof geographicScope.enumValues)[number];
 export type EvidenceSourceType = (typeof evidenceSourceType.enumValues)[number];

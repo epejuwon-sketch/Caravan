@@ -12,9 +12,10 @@ export function FinalCta() {
             Find the pathway that fits, then see what is actually available.
           </h2>
           <p className="mt-4 max-w-2xl text-sm leading-relaxed text-caravan-muted">
-            The opportunity catalogue is not live yet. The category structure, applicant
-            pathways and verification approach are, and the Opportunities page is honest
-            about the difference.
+            The catalogue is live, and every listing names its funder, links to the
+            official source and shows the date CARAVAN last checked it. If nothing matches
+            your circumstances yet, the page says so instead of filling the gap with
+            invented programmes.
           </p>
           <ActionGroup>
             <ButtonLink href="/who-we-serve">Find your pathway</ButtonLink>

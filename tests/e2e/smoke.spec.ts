@@ -13,7 +13,9 @@ test.describe("public shell", () => {
       page.getByRole("heading", { name: "Seven steps, and which ones exist today" }),
     ).toBeVisible();
     await expect(
-      page.getByText("No opportunities are published yet").first(),
+      page
+        .getByText("CARAVAN does not award funding or guarantee application success")
+        .first(),
     ).toBeVisible();
     await expect(page.getByText("Foundation build").first()).toBeVisible();
   });

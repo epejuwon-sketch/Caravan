@@ -1,6 +1,6 @@
 import "server-only";
 
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 
 import {
   denyPrivate,
@@ -74,5 +74,46 @@ export async function listCriteria(
     .select()
     .from(eligibilityCriteria)
     .where(eq(eligibilityCriteria.opportunityId, opportunityId))
+    .orderBy(asc(eligibilityCriteria.sortOrder), asc(eligibilityCriteria.createdAt));
+}
+
+/**
+ * Public read of eligibility for a published opportunity. The join on
+ * `opportunities.status` means a draft's criteria cannot be read by guessing
+ * its id.
+ */
+export async function listPublishedCriteria(
+  db: Database,
+  opportunityId: string,
+): Promise<EligibilityCriterion[]> {
+  return db
+    .select({
+      id: eligibilityCriteria.id,
+      opportunityId: eligibilityCriteria.opportunityId,
+      criterionType: eligibilityCriteria.criterionType,
+      requirement: eligibilityCriteria.requirement,
+      applicantTypeSlug: eligibilityCriteria.applicantTypeSlug,
+      countryCode: eligibilityCriteria.countryCode,
+      regionId: eligibilityCriteria.regionId,
+      cityId: eligibilityCriteria.cityId,
+      organisationTypeSlug: eligibilityCriteria.organisationTypeSlug,
+      businessStageSlug: eligibilityCriteria.businessStageSlug,
+      sectorSlug: eligibilityCriteria.sectorSlug,
+      organisationSize: eligibilityCriteria.organisationSize,
+      minOrganisationAgeMonths: eligibilityCriteria.minOrganisationAgeMonths,
+      maxOrganisationAgeMonths: eligibilityCriteria.maxOrganisationAgeMonths,
+      label: eligibilityCriteria.label,
+      details: eligibilityCriteria.details,
+      sortOrder: eligibilityCriteria.sortOrder,
+      createdAt: eligibilityCriteria.createdAt,
+    })
+    .from(eligibilityCriteria)
+    .innerJoin(opportunities, eq(opportunities.id, eligibilityCriteria.opportunityId))
+    .where(
+      and(
+        eq(eligibilityCriteria.opportunityId, opportunityId),
+        eq(opportunities.status, "published"),
+      ),
+    )
     .orderBy(asc(eligibilityCriteria.sortOrder), asc(eligibilityCriteria.createdAt));
 }

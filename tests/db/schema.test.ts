@@ -45,6 +45,7 @@ async function makeProvider(): Promise<string> {
     .values({
       slug: "test-funder",
       officialName: "Test Funder",
+      normalisedName: "testfunder",
       displayName: "Test Funder",
       providerTypeSlug: "foundation",
       officialWebsiteUrl: "https://example.com",
@@ -131,14 +132,18 @@ describe("schema inventory", () => {
       "funding_categories",
       "funding_providers",
       "opportunities",
+      "opportunity_beneficiary_types",
       "opportunity_categories",
       "opportunity_countries",
+      "opportunity_evidence",
+      "opportunity_required_documents",
       "opportunity_source_checks",
       "opportunity_sources",
       "opportunity_status_history",
       "organisation_memberships",
       "organisation_types",
       "organisations",
+      "provider_sources",
       "provider_types",
       "schema_metadata",
       "schema_metadata_history",
@@ -521,8 +526,8 @@ describe("seed idempotency", () => {
       select count(*)::int as count from funding_categories
     `;
 
-    expect(counts.fundingCategories).toBe(11);
+    expect(counts.fundingCategories).toBe(14);
     expect(after[0]?.count).toBe(before[0]?.count);
-    expect(after[0]?.count).toBe(11);
+    expect(after[0]?.count).toBe(14);
   });
 });

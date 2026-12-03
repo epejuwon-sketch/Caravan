@@ -13,12 +13,16 @@ import {
 import type { Database } from "../client";
 import {
   opportunities,
+  opportunityEvidence,
   opportunitySourceChecks,
   opportunitySources,
+  type EvidenceClaim,
   type EvidenceSourceType,
+  type OpportunityEvidence,
   type OpportunitySource,
   type OpportunitySourceCheck,
   type SourceCheckOutcome,
+  type SourceReliability,
 } from "../schema";
 
 /**
@@ -43,8 +47,12 @@ async function requireEvidenceAccess(
 export interface AddSourceInput {
   readonly opportunityId: string;
   readonly sourceUrl: string;
+  readonly canonicalUrl?: string | null;
   readonly sourceTitle: string;
   readonly sourceType: EvidenceSourceType;
+  readonly publisherName?: string | null;
+  readonly publishedAt?: Date | null;
+  readonly reliability?: SourceReliability;
   readonly retrievedAt?: Date;
   readonly lastCheckedAt?: Date;
   readonly contentSha256?: string | null;
@@ -63,8 +71,12 @@ export async function addSource(
     .values({
       opportunityId: input.opportunityId,
       sourceUrl: input.sourceUrl,
+      canonicalUrl: input.canonicalUrl ?? null,
       sourceTitle: input.sourceTitle.trim(),
       sourceType: input.sourceType,
+      publisherName: input.publisherName ?? null,
+      publishedAt: input.publishedAt ?? null,
+      ...(input.reliability ? { reliability: input.reliability } : {}),
       retrievedAt: input.retrievedAt ?? now,
       lastCheckedAt: input.lastCheckedAt ?? input.retrievedAt ?? now,
       contentSha256: input.contentSha256 ?? null,
@@ -145,20 +157,32 @@ export async function recordSourceCheck(
     if (!check)
       throw new AppError("Source check insert returned no row.", { code: "INTERNAL" });
 
-    await tx
+    const [source] = await tx
       .update(opportunitySources)
       .set({
         lastCheckedAt: checkedAt,
         ...(input.outcome === "unreachable" ? { status: "unreachable" as const } : {}),
         ...(input.outcome === "changed" ? { status: "stale" as const } : {}),
       })
-      .where(eq(opportunitySources.id, input.sourceId));
+      .where(eq(opportunitySources.id, input.sourceId))
+      .returning({ opportunityId: opportunitySources.opportunityId });
+
+    if (source) {
+      await tx
+        .update(opportunities)
+        .set({ lastSourceCheckedAt: checkedAt })
+        .where(eq(opportunities.id, source.opportunityId));
+    }
 
     return check;
   });
 }
 
-/** Only a named human reviewer can accept evidence. */
+/**
+ * Only a named human reviewer can accept evidence. Acceptance also refreshes
+ * the opportunity's `last_source_checked_at`, because a reviewer has just
+ * confirmed the source.
+ */
 export async function acceptSource(
   db: Database,
   context: AccessContext,
@@ -166,19 +190,28 @@ export async function acceptSource(
 ): Promise<OpportunitySource> {
   requireSystemContext(context, ["admin_console"]);
 
-  const [row] = await db
-    .update(opportunitySources)
-    .set({
-      status: "accepted",
-      reviewerUserId: input.reviewerUserId,
-      reviewedAt: new Date(),
-      reviewerNote: input.note ?? null,
-    })
-    .where(eq(opportunitySources.id, input.sourceId))
-    .returning();
+  return db.transaction(async (tx) => {
+    const reviewedAt = new Date();
+    const [row] = await tx
+      .update(opportunitySources)
+      .set({
+        status: "accepted",
+        reviewerUserId: input.reviewerUserId,
+        reviewedAt,
+        reviewerNote: input.note ?? null,
+      })
+      .where(eq(opportunitySources.id, input.sourceId))
+      .returning();
 
-  if (!row) throw new AppError("Source not found.", { code: "NOT_FOUND" });
-  return row;
+    if (!row) throw new AppError("Source not found.", { code: "NOT_FOUND" });
+
+    await tx
+      .update(opportunities)
+      .set({ lastSourceCheckedAt: reviewedAt })
+      .where(eq(opportunities.id, row.opportunityId));
+
+    return row;
+  });
 }
 
 export async function rejectSource(
@@ -201,4 +234,58 @@ export async function rejectSource(
 
   if (!row) throw new AppError("Source not found.", { code: "NOT_FOUND" });
   return row;
+}
+
+export interface AddEvidenceClaimInput {
+  readonly opportunityId: string;
+  readonly sourceId: string;
+  readonly claim: EvidenceClaim;
+  readonly valueText?: string | null;
+  readonly excerpt?: string | null;
+  readonly sourceLocation?: string | null;
+  readonly capturedAt?: Date;
+}
+
+/**
+ * Records one claim against one source. The database rejects a source that
+ * belongs to a different opportunity, so evidence cannot be attached across
+ * records.
+ */
+export async function addEvidenceClaim(
+  db: Database,
+  context: AccessContext,
+  input: AddEvidenceClaimInput,
+): Promise<OpportunityEvidence> {
+  requireSystemContext(context, ["admin_console"]);
+
+  const [row] = await db
+    .insert(opportunityEvidence)
+    .values({
+      opportunityId: input.opportunityId,
+      sourceId: input.sourceId,
+      claim: input.claim,
+      valueText: input.valueText ?? null,
+      excerpt: input.excerpt ?? null,
+      sourceLocation: input.sourceLocation ?? null,
+      ...(input.capturedAt ? { capturedAt: input.capturedAt } : {}),
+    })
+    .returning();
+
+  if (!row) throw new AppError("Evidence insert returned no row.", { code: "INTERNAL" });
+  return row;
+}
+
+/** Evidence is internal: it may contain reviewer notes and draft claims. */
+export async function listEvidenceClaims(
+  db: Database,
+  context: AccessContext,
+  opportunityId: string,
+): Promise<OpportunityEvidence[]> {
+  requireSystemContext(context, ["admin_console", "background_job"]);
+
+  return db
+    .select()
+    .from(opportunityEvidence)
+    .where(eq(opportunityEvidence.opportunityId, opportunityId))
+    .orderBy(asc(opportunityEvidence.claim), desc(opportunityEvidence.capturedAt));
 }

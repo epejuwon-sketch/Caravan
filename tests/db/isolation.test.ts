@@ -122,7 +122,7 @@ beforeEach(async () => {
     users
     cascade`);
 
-  const provider = await repo.createProvider(getDatabase(), {
+  const provider = await repo.createProvider(getDatabase(), ADMIN, {
     slug: "isolation-funder",
     officialName: "Isolation Funder",
     providerTypeSlug: "foundation",

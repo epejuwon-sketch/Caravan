@@ -109,6 +109,30 @@ export const FUNDING_CATEGORIES: readonly FundingCategory[] = [
     suits: "Professionals, researchers, creatives and community leaders.",
     typicalSupport: ["Stipends", "Mentorship", "Leadership development"],
   },
+  {
+    slug: "technical-assistance",
+    name: "Technical assistance",
+    summary:
+      "Expert advice, consultancy and capacity support delivered instead of, or alongside, cash.",
+    suits: "Organisations that need specialist capability rather than capital.",
+    typicalSupport: ["Advisory support", "Systems and process design", "Mentoring"],
+  },
+  {
+    slug: "training",
+    name: "Training",
+    summary:
+      "Structured training, skills and professional development programmes, usually cohort-based.",
+    suits: "Individuals and teams building specific capabilities.",
+    typicalSupport: ["Course places", "Certification", "Coaching"],
+  },
+  {
+    slug: "equipment-support",
+    name: "Equipment support",
+    summary:
+      "Donated or subsidised equipment, tools and infrastructure rather than a cash award.",
+    suits: "Hospitals, schools, laboratories and businesses needing physical assets.",
+    typicalSupport: ["Medical equipment", "Laboratory instruments", "Machinery"],
+  },
 ];
 
 export function findFundingCategory(slug: string): FundingCategory | undefined {

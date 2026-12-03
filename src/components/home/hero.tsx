@@ -32,9 +32,9 @@ export function Hero() {
           </ActionGroup>
 
           <p className="mt-6 max-w-xl text-sm leading-relaxed text-caravan-muted">
-            No opportunities are published yet, and CARAVAN does not award funding or
-            guarantee application success. The Opportunities page explains exactly what is
-            and is not available.
+            CARAVAN does not award funding or guarantee application success. The
+            Opportunities page shows exactly what is published, what each listing is based
+            on, and how recently the source was checked.
           </p>
         </div>
 

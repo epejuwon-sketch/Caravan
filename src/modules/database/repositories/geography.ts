@@ -2,6 +2,8 @@ import "server-only";
 
 import { and, asc, eq } from "drizzle-orm";
 
+import { requireSystemContext, type AccessContext } from "@/modules/auth/access";
+
 import type { Database } from "../client";
 import {
   administrativeRegions,
@@ -41,10 +43,14 @@ export async function listCities(
   return filtered.orderBy(asc(cities.name));
 }
 
+/** City reference data is maintained internally; no request may create a city. */
 export async function createCity(
   db: Database,
+  context: AccessContext,
   input: { countryCode: string; regionId?: string | null; name: string },
 ): Promise<City> {
+  requireSystemContext(context, ["admin_console"]);
+
   const [row] = await db
     .insert(cities)
     .values({

@@ -22,6 +22,20 @@
       "when": 1796326365727,
       "tag": "0002_auth_security",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796329999933,
+      "tag": "0003_lumpy_tusk",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796330294381,
+      "tag": "0004_salty_changeling",
+      "breakpoints": true
     }
   ]
 }

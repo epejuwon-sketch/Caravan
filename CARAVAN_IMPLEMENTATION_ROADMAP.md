@@ -181,6 +181,14 @@ production readiness (nothing is deployed).
 11. **Acceptance criteria.** Illegal transitions are impossible via API and via direct SQL; unpublished records are invisible publicly; every transition appears in the audit log.
 12. **External dependencies and blockers.** None beyond P05.
 
+**Status at P06 (2026-12-03, branch `p06-opportunity-registry`).** Delivered: provider and opportunity
+registry repositories, the transition service with audit events, provenance tables (`opportunity_sources`,
+`opportunity_evidence`, `opportunity_source_checks`, `provider_sources`), and the public catalogue
+(`/opportunities`, `/opportunities/[slug]`) with search, filters, honest empty states and source evidence.
+Not delivered, with reasons in ledger §L: the admin CRUD routes and admin UI (no admin role exists until
+P15), the public JSON endpoint (P09 owns the search contract), and extra transition triggers (the P04
+publication trigger already enforces the gate).
+
 ## P07 — Discovery, ingestion and provenance
 
 1. **Objective.** Bring opportunities in from controlled sources with full provenance, starting with the lowest-risk channels.

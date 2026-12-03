@@ -4,7 +4,6 @@ import { APPLICANT_TYPES } from "@/content/applicant-types";
 import { FUNDING_CATEGORIES } from "@/content/funding-categories";
 import { HOME_FAQS, HOW_IT_WORKS_FAQS } from "@/content/faqs";
 import { COOKIES, LEGAL_DOCUMENTS, PRIVACY, TERMS } from "@/content/legal";
-import { listPublishedOpportunities } from "@/content/opportunities";
 import { listPublicPages } from "@/content/pages";
 import { JOURNEY_STEPS } from "@/content/journey";
 
@@ -17,10 +16,14 @@ const ALL_COPY = JSON.stringify([
   JOURNEY_STEPS,
 ]);
 
-describe("opportunity data integrity", () => {
-  it("publishes no opportunities before the catalogue exists", () => {
-    expect(listPublishedOpportunities()).toHaveLength(0);
-    expect(listPublishedOpportunities("grants")).toHaveLength(0);
+describe("opportunity catalogue vocabulary", () => {
+  it("uses unique category slugs and names", () => {
+    expect(new Set(FUNDING_CATEGORIES.map((entry) => entry.slug)).size).toBe(
+      FUNDING_CATEGORIES.length,
+    );
+    expect(new Set(FUNDING_CATEGORIES.map((entry) => entry.name)).size).toBe(
+      FUNDING_CATEGORIES.length,
+    );
   });
 });
 

@@ -12,7 +12,13 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 
-import { evidenceSourceType, evidenceStatus, sourceCheckOutcome } from "./enums";
+import {
+  evidenceClaim,
+  evidenceSourceType,
+  evidenceStatus,
+  sourceCheckOutcome,
+  sourceReliability,
+} from "./enums";
 import { opportunities } from "./opportunities";
 import { users } from "./users";
 
@@ -34,8 +40,13 @@ export const opportunitySources = pgTable(
       .notNull()
       .references(() => opportunities.id, { onDelete: "cascade", onUpdate: "cascade" }),
     sourceUrl: text("source_url").notNull(),
+    /** Stable form of the URL when the publisher exposes one. */
+    canonicalUrl: text("canonical_url"),
     sourceTitle: varchar("source_title", { length: 300 }).notNull(),
     sourceType: evidenceSourceType("source_type").notNull(),
+    publisherName: varchar("publisher_name", { length: 200 }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    reliability: sourceReliability("reliability").notNull().default("unknown"),
     retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
     lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }).notNull(),
     status: evidenceStatus("status").notNull().default("pending"),
@@ -58,9 +69,16 @@ export const opportunitySources = pgTable(
       table.status,
     ),
     index("opportunity_sources_last_checked_idx").on(table.lastCheckedAt),
+    uniqueIndex("opportunity_sources_opportunity_canonical_unique_idx")
+      .on(table.opportunityId, table.canonicalUrl)
+      .where(sql`${table.canonicalUrl} is not null`),
     check(
       "opportunity_sources_url_scheme",
       sql`${table.sourceUrl} ~ '^https?://[^[:space:]]+$'`,
+    ),
+    check(
+      "opportunity_sources_canonical_scheme",
+      sql`${table.canonicalUrl} is null or ${table.canonicalUrl} ~ '^https?://[^[:space:]]+$'`,
     ),
     check(
       "opportunity_sources_title_not_blank",
@@ -109,6 +127,65 @@ export const opportunitySourceChecks = pgTable(
     ),
   ],
 );
+
+/**
+ * Claim-level evidence. Each row ties one specific assertion ("the deadline is
+ * 31 March", "eligible in Nigeria") to the source that states it, so a listing
+ * cannot cite a URL that says something different.
+ *
+ * Content columns are immutable; a corrected claim is a new row. Review status
+ * may change once, and acceptance requires a named reviewer.
+ */
+export const opportunityEvidence = pgTable(
+  "opportunity_evidence",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    opportunityId: uuid("opportunity_id")
+      .notNull()
+      .references(() => opportunities.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => opportunitySources.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    claim: evidenceClaim("claim").notNull(),
+    valueText: text("value_text"),
+    excerpt: text("excerpt"),
+    sourceLocation: text("source_location"),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull().defaultNow(),
+    status: evidenceStatus("status").notNull().default("pending"),
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewerNote: text("reviewer_note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("opportunity_evidence_opportunity_claim_idx").on(
+      table.opportunityId,
+      table.claim,
+    ),
+    index("opportunity_evidence_source_idx").on(table.sourceId),
+    check(
+      "opportunity_evidence_has_content",
+      sql`${table.excerpt} is not null or ${table.valueText} is not null`,
+    ),
+    check(
+      "opportunity_evidence_acceptance_requires_reviewer",
+      sql`${table.status} <> 'accepted' or (${table.reviewerUserId} is not null and ${table.reviewedAt} is not null)`,
+    ),
+    check(
+      "opportunity_evidence_location_not_blank",
+      sql`${table.sourceLocation} is null or length(btrim(${table.sourceLocation})) > 0`,
+    ),
+  ],
+);
+
+export type OpportunityEvidence = typeof opportunityEvidence.$inferSelect;
+export type NewOpportunityEvidence = typeof opportunityEvidence.$inferInsert;
 
 export type OpportunitySource = typeof opportunitySources.$inferSelect;
 export type NewOpportunitySource = typeof opportunitySources.$inferInsert;

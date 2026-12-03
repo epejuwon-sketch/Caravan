@@ -53,7 +53,7 @@ async function makeUser(email: string): Promise<string> {
 }
 
 async function makeProvider(): Promise<string> {
-  const provider = await repo.createProvider(getDatabase(), {
+  const provider = await repo.createProvider(getDatabase(), SYSTEM, {
     slug: "test-funder",
     officialName: "Test Funder",
     providerTypeSlug: "foundation",
@@ -212,7 +212,7 @@ describe("organisations and memberships repository", () => {
 
 describe("providers repository", () => {
   it("stores a provider and exposes the seeded categories in order", async () => {
-    const provider = await repo.createProvider(getDatabase(), {
+    const provider = await repo.createProvider(getDatabase(), SYSTEM, {
       slug: "lagos-funder",
       officialName: "Lagos Funder",
       providerTypeSlug: "government-agency",
@@ -220,12 +220,12 @@ describe("providers repository", () => {
       countryCode: "NG",
     });
 
-    expect((await repo.findProviderBySlug(getDatabase(), "lagos-funder"))?.id).toBe(
-      provider.id,
-    );
+    expect(
+      (await repo.findProviderBySlug(getDatabase(), SYSTEM, "lagos-funder"))?.id,
+    ).toBe(provider.id);
 
     const categories = await repo.listActiveFundingCategories(getDatabase());
-    expect(categories).toHaveLength(11);
+    expect(categories).toHaveLength(14);
     expect(categories[0]?.slug).toBe("grants");
   });
 });
@@ -263,7 +263,7 @@ describe("opportunity repository", () => {
       .where(eq(opportunityCountries.opportunityId, opportunity.id));
     expect(coverage.map((row) => row.countryCode)).toEqual(["NG"]);
 
-    expect(await repo.listPublishedOpportunities(getDatabase())).toEqual([]);
+    expect((await repo.searchPublishedOpportunities(getDatabase())).items).toEqual([]);
   });
 
   it("publishes through review with accepted evidence and lists publicly", async () => {
@@ -320,13 +320,14 @@ describe("opportunity repository", () => {
     expect(published.status).toBe("published");
     expect(published.publishedAt).toBeInstanceOf(Date);
 
-    const listed = await repo.listPublishedOpportunities(getDatabase(), {
+    const listed = await repo.searchPublishedOpportunities(getDatabase(), {
       categorySlug: "grants",
       countryCode: "NG",
     });
-    expect(listed).toHaveLength(1);
-    expect(listed[0]?.slug).toBe("verified-grant");
-    expect(listed[0]?.providerName).toBe("Test Funder");
+    expect(listed.total).toBe(1);
+    expect(listed.items).toHaveLength(1);
+    expect(listed.items[0]?.slug).toBe("verified-grant");
+    expect(listed.items[0]?.providerName).toBe("Test Funder");
 
     const history = await getDatabase()
       .select()
@@ -437,7 +438,7 @@ describe("opportunity repository", () => {
       .from(opportunities)
       .where(eq(opportunities.id, opportunity.id));
     expect(row?.status).toBe("expired");
-    expect(await repo.listPublishedOpportunities(getDatabase())).toEqual([]);
+    expect((await repo.searchPublishedOpportunities(getDatabase())).items).toEqual([]);
   });
 
   it("rejects an inverted funding range through the repository", async () => {
@@ -718,14 +719,14 @@ describe("reference geography", () => {
   });
 
   it("accepts a reviewed city record and rejects a duplicate name", async () => {
-    const city = await repo.createCity(getDatabase(), {
+    const city = await repo.createCity(getDatabase(), SYSTEM, {
       countryCode: "NG",
       name: "Ikeja",
     });
     expect(city.countryCode).toBe("NG");
 
     const duplicate = await captureError(
-      repo.createCity(getDatabase(), { countryCode: "NG", name: "ikeja" }),
+      repo.createCity(getDatabase(), SYSTEM, { countryCode: "NG", name: "ikeja" }),
     );
     expect(postgresErrorCode(duplicate)).toBe("23505");
   });

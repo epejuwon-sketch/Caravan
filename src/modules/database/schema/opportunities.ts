@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   char,
   check,
   index,
@@ -13,9 +14,15 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 
-import { actorType, geographicScope, opportunityStatus, opportunityType } from "./enums";
+import {
+  actorType,
+  fundingStructure,
+  geographicScope,
+  opportunityStatus,
+  opportunityType,
+} from "./enums";
 import { currencies, countries } from "./geography";
-import { fundingCategories } from "./reference";
+import { applicantTypes, documentCategories, fundingCategories } from "./reference";
 import { fundingProviders } from "./funding-providers";
 import { users } from "./users";
 
@@ -49,18 +56,34 @@ export const opportunities = pgTable(
       }),
     opportunityType: opportunityType("opportunity_type").notNull(),
     status: opportunityStatus("status").notNull().default("draft"),
+    announcementAt: timestamp("announcement_at", { withTimezone: true }),
     opensAt: timestamp("opens_at", { withTimezone: true }),
     closesAt: timestamp("closes_at", { withTimezone: true }),
+    /** True only when the source says applications are accepted continuously. */
+    rollingDeadline: boolean("rolling_deadline").notNull().default(false),
+    programmeStartAt: timestamp("programme_start_at", { withTimezone: true }),
+    programmeEndAt: timestamp("programme_end_at", { withTimezone: true }),
+    /** When a human or job last confirmed the source still says this. */
+    lastSourceCheckedAt: timestamp("last_source_checked_at", { withTimezone: true }),
     deadlineTimezone: varchar("deadline_timezone", { length: 64 })
       .notNull()
       .default("Africa/Lagos"),
     fundingMinMinor: bigint("funding_min_minor", { mode: "number" }),
     fundingMaxMinor: bigint("funding_max_minor", { mode: "number" }),
+    /** An explicitly stated single award, never a derived ceiling. */
+    fixedAwardMinor: bigint("fixed_award_minor", { mode: "number" }),
+    fundingStructure: fundingStructure("funding_structure"),
+    cofundingRequired: boolean("cofunding_required"),
+    matchingRequired: boolean("matching_required"),
     currencyCode: char("currency_code", { length: 3 }).references(() => currencies.code, {
       onDelete: "restrict",
       onUpdate: "cascade",
     }),
     geographicScope: geographicScope("geographic_scope").notNull().default("national"),
+    /** Free text only when the source states a restriction not captured by scope. */
+    geographicRestrictions: text("geographic_restrictions"),
+    remoteParticipation: boolean("remote_participation"),
+    applicationInstructions: text("application_instructions"),
     applicationUrl: text("application_url"),
     informationUrl: text("information_url"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -97,8 +120,24 @@ export const opportunities = pgTable(
       sql`(${table.fundingMinMinor} is null or ${table.fundingMinMinor} <= ${SAFE_MINOR_UNITS}) and (${table.fundingMaxMinor} is null or ${table.fundingMaxMinor} <= ${SAFE_MINOR_UNITS})`,
     ),
     check(
+      "opportunities_fixed_award_non_negative",
+      sql`${table.fixedAwardMinor} is null or (${table.fixedAwardMinor} >= 0 and ${table.fixedAwardMinor} <= ${SAFE_MINOR_UNITS})`,
+    ),
+    check(
+      "opportunities_fixed_award_excludes_range",
+      sql`${table.fixedAwardMinor} is null or (${table.fundingMinMinor} is null and ${table.fundingMaxMinor} is null)`,
+    ),
+    check(
+      "opportunities_programme_dates_ordered",
+      sql`${table.programmeStartAt} is null or ${table.programmeEndAt} is null or ${table.programmeEndAt} > ${table.programmeStartAt}`,
+    ),
+    check(
+      "opportunities_rolling_has_no_deadline",
+      sql`not ${table.rollingDeadline} or ${table.closesAt} is null`,
+    ),
+    check(
       "opportunities_funding_requires_currency",
-      sql`(${table.fundingMinMinor} is null and ${table.fundingMaxMinor} is null) or ${table.currencyCode} is not null`,
+      sql`(${table.fundingMinMinor} is null and ${table.fundingMaxMinor} is null and ${table.fixedAwardMinor} is null) or ${table.currencyCode} is not null`,
     ),
     check(
       "opportunities_application_url_scheme",
@@ -156,6 +195,54 @@ export const opportunityCountries = pgTable(
   ],
 );
 
+/**
+ * Beneficiary classes an opportunity is open to. This is a stated claim from
+ * the source, not an inference from the provider's general description.
+ */
+export const opportunityBeneficiaryTypes = pgTable(
+  "opportunity_beneficiary_types",
+  {
+    opportunityId: uuid("opportunity_id")
+      .notNull()
+      .references(() => opportunities.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    applicantTypeSlug: varchar("applicant_type_slug", { length: 40 })
+      .notNull()
+      .references(() => applicantTypes.slug, {
+        onDelete: "restrict",
+        onUpdate: "cascade",
+      }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.opportunityId, table.applicantTypeSlug] }),
+    index("opportunity_beneficiary_types_type_idx").on(table.applicantTypeSlug),
+  ],
+);
+
+/**
+ * Documents an applicant must supply. This is a stated requirement from the
+ * source, not a generic checklist attached to every programme.
+ */
+export const opportunityRequiredDocuments = pgTable(
+  "opportunity_required_documents",
+  {
+    opportunityId: uuid("opportunity_id")
+      .notNull()
+      .references(() => opportunities.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    documentCategorySlug: varchar("document_category_slug", { length: 40 })
+      .notNull()
+      .references(() => documentCategories.slug, {
+        onDelete: "restrict",
+        onUpdate: "cascade",
+      }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.opportunityId, table.documentCategorySlug] }),
+    index("opportunity_required_documents_category_idx").on(table.documentCategorySlug),
+  ],
+);
+
 export const opportunityStatusHistory = pgTable(
   "opportunity_status_history",
   {
@@ -198,3 +285,4 @@ export const opportunityStatusHistory = pgTable(
 export type Opportunity = typeof opportunities.$inferSelect;
 export type NewOpportunity = typeof opportunities.$inferInsert;
 export type OpportunityStatusHistoryRow = typeof opportunityStatusHistory.$inferSelect;
+export type OpportunityBeneficiaryType = typeof opportunityBeneficiaryTypes.$inferSelect;

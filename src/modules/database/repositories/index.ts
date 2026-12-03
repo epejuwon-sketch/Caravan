@@ -3,6 +3,7 @@ export * from "./applicant-profiles";
 export * from "./organisations";
 export * from "./memberships";
 export * from "./geography";
+export * from "./reference";
 export * from "./providers";
 export * from "./opportunities";
 export * from "./evidence";

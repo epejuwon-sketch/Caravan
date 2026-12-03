@@ -113,6 +113,7 @@ test.describe("opportunity empty state", () => {
     ).toBeVisible();
     await expect(page.getByText(/0 verified opportunities/)).toBeVisible();
     await expect(page.getByText("No sample opportunities")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Apply filters" })).toBeVisible();
 
     const text = await page.locator("main").innerText();
     expect(text).not.toMatch(/₦\s?\d/);
@@ -124,9 +125,35 @@ test.describe("opportunity empty state", () => {
 
     await expect(page.getByRole("heading", { level: 1, name: "Grants" })).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "No verified grants opportunities yet" }),
+      page.getByRole("heading", {
+        name: "No verified opportunities match these filters",
+      }),
     ).toBeVisible();
     await expect(page.getByRole("heading", { name: "About Grants" })).toBeVisible();
+  });
+
+  test("an unknown opportunity slug returns a real 404 page", async ({ page }) => {
+    const response = await page.goto("/opportunities/not-a-real-programme");
+
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  });
+
+  test("filters round-trip through the URL without inventing records", async ({
+    page,
+  }) => {
+    await page.goto("/opportunities");
+
+    await page.getByLabel("Search").fill("health");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+
+    await expect(page).toHaveURL(/q=health/);
+    await expect(page.getByLabel("Search")).toHaveValue("health");
+    await expect(
+      page.getByRole("heading", {
+        name: "No verified opportunities match these filters",
+      }),
+    ).toBeVisible();
   });
 
   test("every applicant pathway renders its own content", async ({ page }) => {
