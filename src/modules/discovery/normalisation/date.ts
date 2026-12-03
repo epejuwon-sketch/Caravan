@@ -1,0 +1,242 @@
+/**
+ * Date parsing for deadlines and opening dates.
+ *
+ * A date is only accepted when the source states day, month and year. A value
+ * that could be day-first or month-first, or that names only a month, is
+ * reported as ambiguous and never converted into a guess. Timezones are only
+ * reported when the source names one.
+ */
+
+const MONTHS: Readonly<Record<string, number>> = {
+  january: 1,
+  jan: 1,
+  february: 2,
+  feb: 2,
+  march: 3,
+  mar: 3,
+  april: 4,
+  apr: 4,
+  may: 5,
+  june: 6,
+  jun: 6,
+  july: 7,
+  jul: 7,
+  august: 8,
+  aug: 8,
+  september: 9,
+  sep: 9,
+  sept: 9,
+  october: 10,
+  oct: 10,
+  november: 11,
+  nov: 11,
+  december: 12,
+  dec: 12,
+};
+
+const MONTH_PATTERN = Object.keys(MONTHS)
+  .sort((a, b) => b.length - a.length)
+  .join("|");
+
+export type DateStatus = "found" | "ambiguous" | "invalid" | "not_found";
+
+export interface ParsedDate {
+  readonly iso: string | null;
+  readonly status: DateStatus;
+  readonly raw: string | null;
+  readonly timezoneHint: string | null;
+  readonly reason?: string;
+}
+
+const NOT_FOUND: ParsedDate = {
+  iso: null,
+  status: "not_found",
+  raw: null,
+  timezoneHint: null,
+};
+
+function timezoneHint(text: string): string | null {
+  const named = /\b(UTC|GMT|WAT|BST|CET|EST|PST|EAT|SAST)\b/i.exec(text);
+  if (named) return named[1]!.toUpperCase();
+  const offset = /(?:UTC|GMT)\s?([+-]\d{2}:?\d{2})/i.exec(text);
+  return offset ? `UTC${offset[1]}` : null;
+}
+
+function buildIso(year: number, month: number, day: number): string | null {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  const pad = (value: number, length = 2) => String(value).padStart(length, "0");
+  return `${pad(year, 4)}-${pad(month)}-${pad(day)}`;
+}
+
+function normaliseYear(raw: string): number {
+  const value = Number(raw);
+  if (raw.length === 2) return value > 69 ? 1900 + value : 2000 + value;
+  return value;
+}
+
+export function parseDate(input: string): ParsedDate {
+  const text = input.replace(/\s+/g, " ").trim();
+  if (text.length === 0) return NOT_FOUND;
+  const timezone = timezoneHint(text);
+
+  const isoMatch = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text);
+  if (isoMatch) {
+    const iso = buildIso(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
+    return iso
+      ? { iso, status: "found", raw: isoMatch[0], timezoneHint: timezone }
+      : {
+          iso: null,
+          status: "invalid",
+          raw: isoMatch[0],
+          timezoneHint: timezone,
+          reason: "not_a_calendar_date",
+        };
+  }
+
+  const dayMonthYear = new RegExp(
+    String.raw`\b(\d{1,2})(?:st|nd|rd|th)?\s+(${MONTH_PATTERN})\.?\s+(\d{4})\b`,
+    "i",
+  ).exec(text);
+  if (dayMonthYear) {
+    const month = MONTHS[dayMonthYear[2]!.toLowerCase()];
+    const iso = buildIso(Number(dayMonthYear[3]), month ?? 0, Number(dayMonthYear[1]));
+    return iso
+      ? { iso, status: "found", raw: dayMonthYear[0], timezoneHint: timezone }
+      : {
+          iso: null,
+          status: "invalid",
+          raw: dayMonthYear[0],
+          timezoneHint: timezone,
+          reason: "not_a_calendar_date",
+        };
+  }
+
+  const monthDayYear = new RegExp(
+    String.raw`\b(${MONTH_PATTERN})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b`,
+    "i",
+  ).exec(text);
+  if (monthDayYear) {
+    const month = MONTHS[monthDayYear[1]!.toLowerCase()];
+    const iso = buildIso(Number(monthDayYear[3]), month ?? 0, Number(monthDayYear[2]));
+    return iso
+      ? { iso, status: "found", raw: monthDayYear[0], timezoneHint: timezone }
+      : {
+          iso: null,
+          status: "invalid",
+          raw: monthDayYear[0],
+          timezoneHint: timezone,
+          reason: "not_a_calendar_date",
+        };
+  }
+
+  const numeric = /\b(\d{1,2})[/.](\d{1,2})[/.](\d{2,4})\b/.exec(text);
+  if (numeric) {
+    const first = Number(numeric[1]);
+    const second = Number(numeric[2]);
+    const year = normaliseYear(numeric[3]!);
+    if (first > 12 && second <= 12) {
+      const iso = buildIso(year, second, first);
+      return iso
+        ? { iso, status: "found", raw: numeric[0], timezoneHint: timezone }
+        : {
+            iso: null,
+            status: "invalid",
+            raw: numeric[0],
+            timezoneHint: timezone,
+            reason: "not_a_calendar_date",
+          };
+    }
+    if (second > 12 && first <= 12) {
+      const iso = buildIso(year, first, second);
+      return iso
+        ? { iso, status: "found", raw: numeric[0], timezoneHint: timezone }
+        : {
+            iso: null,
+            status: "invalid",
+            raw: numeric[0],
+            timezoneHint: timezone,
+            reason: "not_a_calendar_date",
+          };
+    }
+    return {
+      iso: null,
+      status: "ambiguous",
+      raw: numeric[0],
+      timezoneHint: timezone,
+      reason: "day_month_order_unstated",
+    };
+  }
+
+  const yearFirst = /\b(\d{4})[/.](\d{1,2})[/.](\d{1,2})\b/.exec(text);
+  if (yearFirst) {
+    const iso = buildIso(
+      Number(yearFirst[1]),
+      Number(yearFirst[2]),
+      Number(yearFirst[3]),
+    );
+    return iso
+      ? { iso, status: "found", raw: yearFirst[0], timezoneHint: timezone }
+      : {
+          iso: null,
+          status: "invalid",
+          raw: yearFirst[0],
+          timezoneHint: timezone,
+          reason: "not_a_calendar_date",
+        };
+  }
+
+  const monthYear = new RegExp(String.raw`\b(${MONTH_PATTERN})\.?\s+(\d{4})\b`, "i").exec(
+    text,
+  );
+  if (monthYear) {
+    return {
+      iso: null,
+      status: "ambiguous",
+      raw: monthYear[0],
+      timezoneHint: timezone,
+      reason: "day_not_stated",
+    };
+  }
+
+  if (/\b\d{4}\b/.test(text)) {
+    return {
+      iso: null,
+      status: "ambiguous",
+      raw: /\b\d{4}\b/.exec(text)![0],
+      timezoneHint: timezone,
+      reason: "day_and_month_not_stated",
+    };
+  }
+
+  return NOT_FOUND;
+}
+
+const DEADLINE_CUES =
+  /\b(deadline|closing date|closes(?:\s+on)?|applications?\s+close|apply\s+by|submission\s+deadline|due\s+date|last\s+date)\b/i;
+const OPENING_CUES = /\b(opens?(?:\s+on)?|opening\s+date|applications?\s+open|from)\b/i;
+
+function extractNearCue(text: string, cue: RegExp, window = 220): ParsedDate {
+  const match = cue.exec(text);
+  if (!match) return NOT_FOUND;
+  const start = Math.max((match.index ?? 0) - 40, 0);
+  const slice = text.slice(start, start + window);
+  const parsed = parseDate(slice);
+  return parsed.status === "not_found" ? NOT_FOUND : { ...parsed, raw: parsed.raw };
+}
+
+/** A deadline is only reported when the source labels a date as one. */
+export function extractDeadline(text: string): ParsedDate {
+  return extractNearCue(text, DEADLINE_CUES);
+}
+
+export function extractOpeningDate(text: string): ParsedDate {
+  return extractNearCue(text, OPENING_CUES);
+}

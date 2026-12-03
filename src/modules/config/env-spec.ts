@@ -241,6 +241,55 @@ export const ENV_SPECS: readonly EnvSpec[] = [
     kind: "string",
     description: "Must equal 'reset' for the local reset script to run.",
   },
+  {
+    key: "DISCOVERY_ENABLED",
+    classification: "OPTIONAL",
+    kind: "boolean",
+    defaultValue: "false",
+    description: "Allows discovery runs to start. Off by default.",
+  },
+  {
+    key: "DISCOVERY_ALLOW_NETWORK",
+    classification: "OPTIONAL",
+    kind: "boolean",
+    defaultValue: "false",
+    description:
+      "Allows outbound retrieval from registered sources. Off by default so a local run never crawls.",
+  },
+  {
+    key: "DISCOVERY_USER_AGENT",
+    classification: "OPTIONAL",
+    kind: "string",
+    defaultValue: "CaravanDiscovery/0.1",
+    description: "User-Agent sent with discovery requests.",
+  },
+  {
+    key: "DISCOVERY_CONTACT_URL",
+    classification: "OPTIONAL",
+    kind: "url",
+    description: "Where a source operator can complain about discovery requests.",
+  },
+  {
+    key: "DISCOVERY_MAX_BYTES",
+    classification: "OPTIONAL",
+    kind: "integer",
+    defaultValue: "2000000",
+    description: "Maximum response body size in bytes.",
+  },
+  {
+    key: "DISCOVERY_TIMEOUT_MS",
+    classification: "OPTIONAL",
+    kind: "integer",
+    defaultValue: "10000",
+    description: "Per-request timeout in milliseconds.",
+  },
+  {
+    key: "DISCOVERY_MAX_REDIRECTS",
+    classification: "OPTIONAL",
+    kind: "integer",
+    defaultValue: "3",
+    description: "Maximum redirect hops for one retrieval.",
+  },
 ];
 
 export const ENV_KEYS: readonly string[] = ENV_SPECS.map((spec) => spec.key);

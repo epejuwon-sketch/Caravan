@@ -425,3 +425,45 @@ in `tests/db/security-audit.test.ts`.
 | N-7 | `/status` publishes the readiness report, including which environment variable is missing and the configured provider names, without credentials | Deliberate operational transparency from P03; contains no secret values. Decide at P17 whether details stay public | P17 |
 | N-8 | The catalogue falls back to an empty result set when the database read fails, which a monitoring system could misread as "no data" | The page shows an explicit unavailable callout (M-09); alerting should key on the log event `Opportunity catalogue query failed` | P18 |
 | N-9 | Audit events are written after the domain transaction commits, so a crash in between leaves a mutation without its `audit_events` row. The affected rows carry their own actor (`reviewer_user_id`, `opportunity_status_history.actor_user_id`), so the trail is reconstructable, and every service function follows this pattern today | Fixing it means passing a transaction into `recordAuditEvent` at nine call sites; do it as one change, not piecemeal | P17 |
+
+## N. P07 discovery, ingestion and provenance (branch `p07-discovery-ingestion`, 2026-12-03)
+
+Baseline: `462928a` (`p06-1-security-audit`). All commands were run in this workspace against the
+local development database (`caravan_dev`, 7 migrations) and the test database (`caravan_test`).
+No command contacted a funder, a payment provider or any external service: the pipeline tests inject
+a fetcher.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| N-01 | The discovery schema applies cleanly and the database is current | `npm run db:migrate`; `npm run db:status` | `applied 7 / expected 7`, `state UP_TO_DATE` | VERIFIED |
+| N-02 | The schema matches the declared table inventory | `npm run test:db -- tests/db/schema.test.ts tests/db/migrations.test.ts` | table list includes the six `discovery_*` tables; migration suite re-applies 0001–0006 in a temporary database | TESTED |
+| N-03 | One candidate row per source and canonical URL, with provenance | `tests/db/discovery.test.ts` › "keeps one candidate row per source and canonical URL"; "creates drafts with a pending source and unaccepted claims" | 2 candidates for 2 pages, 1 after a re-run; each has URL, hash, method and run id | TESTED |
+| N-04 | SSRF protection rejects private, loopback, link-local and metadata targets | `tests/unit/discovery-retrieval.test.ts` | 12 address classes blocked; credentials, non-default port, plain http and look-alike domains refused; redirect to `169.254.169.254` refused before the second request | TESTED |
+| N-05 | Redirects are re-validated and bounded; retries are bounded | same file | redirect to a non-allow-listed host refused; `maxRedirects` exceeded raises `too_many_redirects`; 503 retried once, 404 not retried | TESTED |
+| N-06 | Feed, HTML and XML readers behave deterministically and safely | `tests/unit/discovery-parsers.test.ts` | RSS/Atom/JSON Feed/sitemap parsed; relative links resolved; CDATA and summaries handled; `script`/`style` excluded; XXE not expanded; unclosed and multi-root documents rejected | TESTED |
+| N-07 | Extraction never guesses an unstated or ambiguous value | `tests/unit/discovery-extraction.test.ts` | mixed-currency award `ambiguous`; `03/04/2026` `ambiguous`; unlabelled year `not_stated`; script-only deadline `not_stated` | TESTED |
+| N-08 | Page text cannot act as an instruction | same file › "prompt-injection resistance" | `suspiciousInstruction = true`, warning recorded, title and deadline unchanged | TESTED |
+| N-09 | Curated CSV/JSON import reuses the draft path and reports bad rows | `tests/unit/discovery-import.test.ts`; `tests/db/discovery.test.ts` › "curated import" | quoted CSV and JSON parsed; invalid row fails alone, run `partial`; imported draft has a pending source and `curated_import` method; second import creates no draft | TESTED |
+| N-10 | The change log records drift and is append-only | `tests/db/discovery.test.ts` › "records a changed source…"; `tests/db/discovery-security.test.ts` › "keeps the change log append-only" | one change row with `deadline.value` previous/current; `UPDATE` and `DELETE` rejected with SQLSTATE 55000 | TESTED |
+| N-11 | Duplicate assessment flags but never merges | `tests/unit/discovery-normalisation.test.ts` › "duplicate assessment"; `tests/db/discovery.test.ts` › "does not create a second draft…" | canonical URL and provider+title exact matches; near-title `possible`/`strong`; provider-only `related`; 2 exact matches queued `pending_review`; opportunity count unchanged | TESTED |
+| N-12 | The discovery context cannot verify, publish, accept evidence or update records | `tests/db/discovery-security.test.ts` › "discovery authorisation boundary" | 8 denials (accept source, verify/publish, update draft, update provider, read evidence, record source check, resolve match, assert provider verification) all `NOT_FOUND`/`FORBIDDEN`; the admin path still succeeds | TESTED |
+| N-13 | One live run per source; abandoned runs are reaped | `tests/db/discovery-security.test.ts` › "run coordination" | second `startRun` raises `CONFLICT`; a stale running run is marked `failed` with a time-limit summary | TESTED |
+| N-14 | The partner adapter interface exists and registers nothing | `src/modules/discovery/connectors/adapter.ts`; `npx tsc --noEmit` | interface, descriptor and registry compile; `adapterRegistry.list()` is empty | IMPLEMENTED |
+| N-15 | Nothing is published by discovery | `tests/db/discovery-security.test.ts` › "never publishes a discovery draft" | draft `status = draft`, `published_at` null, `findPublishedOpportunityBySlug` undefined | TESTED |
+| N-16 | The full suites still pass | `npm run test:unit`; `npm run test:db`; `npm run test:e2e` | 284 unit, 214 database, 43 browser tests pass | TESTED |
+| N-17 | Type, lint and formatting gates are clean | `npm run typecheck`; `npm run lint`; `npm run format:check`; `npm run build` | all exit 0; production build succeeds | VERIFIED |
+| N-18 | Discovery is off by default and refuses to run | `src/modules/discovery/services/discovery-service.ts` (`assertCanRun`); `scripts/discovery-run.ts` | without `DISCOVERY_ENABLED`/`DISCOVERY_ALLOW_NETWORK` the CLI prints `DISABLED` and exits 1 | IMPLEMENTED |
+| N-19 | No live funder page has ever been fetched | `grep` for `fetch(` in `src/modules/discovery`; test suite design | the only HTTP client is `createNodeHttpClient`, and every test injects a fake fetcher or transport | VERIFIED |
+
+### Findings deferred from P07
+
+| ID | Finding | Why it is deferred | Milestone |
+|---|---|---|---|
+| O-1 | No reviewer or admin screen for candidates, matches or runs | Needs the verification workflow and admin console; building a throwaway UI now would be rework | P08, P15 |
+| O-2 | No hosted scheduler; `--due` must be called by a platform cron | Requires a deployment target and job credentials | P18 |
+| O-3 | `withdrawn` still does not exist as an opportunity state | Schema and workflow change, not a discovery fix | P08 |
+| O-4 | Source drift is recorded but does not demote a published record | Needs the staleness policy and re-check job | P08 |
+| O-5 | No partner adapter, and no partner agreement to justify one | Blocked on B-08 | P08+ |
+| O-6 | Pages that render opportunities only in JavaScript produce no candidate | A headless browser would add a large, unverifiable dependency; the limitation is recorded per run | P08+ |
+| O-7 | Candidate matching is bounded to 1,000 opportunities and 5,000 source URLs per run | Correct for the current catalogue size; needs a blocking key before the catalogue is large | P09 |
+| O-8 | A curated import trusts the reviewer's row for the amount and deadline | The row still carries the official URL and the draft is unverified; the reviewer accepts the claim explicitly | P08 |

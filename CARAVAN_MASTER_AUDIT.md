@@ -745,3 +745,59 @@ P07 (discovery, ingestion and provenance), with one dependency to respect: the i
 drafts only and record discovery channel, run id and fetch time, and it must not be given a path that
 satisfies the reviewer requirement. P15 (admin console) remains the gate before any real curator can
 work, so P07 output will sit in `draft`/`pending_review` until then.
+
+## 17. P07 update — discovery, ingestion and provenance (2026-12-03, branch `p07-discovery-ingestion`)
+
+This stage built the engine that turns a registered funder page into a draft opportunity, and nothing
+beyond that. The design question was not "can it fetch a page" but "what is the most it may do with
+what it read". The answer is: create a candidate, a draft, a pending source and pending claims, and
+nothing else. Every capability that would turn a heuristic into a public claim is denied to the
+discovery context and asserted by a test.
+
+### 17.1 What was built
+
+- `src/modules/database/schema/discovery.ts` and `drizzle/0005_discovery_engine.sql`: six tables
+  (`discovery_sources`, `discovery_candidates`, `discovery_candidate_changes`,
+  `discovery_candidate_matches`, `discovery_runs`, `discovery_run_errors`), with append-only triggers
+  on the change and error logs, an updated-at trigger, a partial unique index for one live run per
+  source, and checks for hashes, statuses, score ranges, allow-lists and URL schemes.
+  `drizzle/0006_curated_import.sql` extends the extraction-method check with `curated_import`.
+- `src/modules/discovery/retrieval/`: SSRF policy (`assertSafeUrl`, `classifyAddress`,
+  `validateHop`), a Node HTTP client that validates and pins every hop, and a fetcher with an
+  allow-list, content-type allow-list, robots, bounded retries and content hashing.
+- `src/modules/discovery/parsers/`: a bounded XML reader (no DTD, no external entities), an HTML
+  reader that discards script/style/template/iframe, and feed/sitemap parsing for RSS, Atom and JSON
+  Feed.
+- `src/modules/discovery/normalisation/`: text, money (BigInt minor units), date (strict, ambiguity
+  rejecting) and vocabulary mapping to the seeded reference slugs.
+- `src/modules/discovery/extraction/`: deterministic field extraction with `found`, `ambiguous`,
+  `invalid` and `not_stated`, plus injection detection.
+- `src/modules/discovery/deduplication/`: Jaccard title similarity, duplicate bands and field-level
+  change detection.
+- `src/modules/discovery/repositories/`, `ingestion/pipeline.ts`, `import/curated.ts`,
+  `scheduling/scheduler.ts`, `services/discovery-service.ts`, `connectors/adapter.ts` and
+  `scripts/discovery-run.ts`.
+
+### 17.2 What was deliberately not built
+
+- No admin or reviewer UI. The frontend stays untouched until P08/P15, as the programme requires.
+- No admin API. Registration, runs and imports are service and CLI operations, because there is no
+  admin role to guard a route.
+- No AI extraction, no headless browser, no recursive crawl. Each would add an unverifiable step to a
+  path that must remain deterministic and bounded.
+- No partner adapter. The interface exists; the agreement and the endpoint do not.
+- No live fetch. Discovery is off by default, and every test injects a fetcher.
+
+### 17.3 Verification
+
+`npm run typecheck`, `npm run lint`, `npm run format:check` and `npm run build` are clean. The suites
+pass: 284 unit, 214 database and 43 browser tests, of which 97 unit and 31 database tests are new for
+discovery. `npm run db:status` reports 7 of 7 migrations applied. Evidence and the deferred findings
+are in `CARAVAN_VERIFICATION_LEDGER.md` §N; risks R-101…R-114 were added to the risk register.
+
+### 17.4 What this does not prove
+
+No funder page has been fetched. No opportunity exists in any environment. A successful ingestion test
+proves the pipeline handles a fixture; it does not prove that any real source is readable, that its
+markup matches the extractor, or that a reviewer would accept the result. That is P08's work, and the
+first live source should be treated as a pilot with a human reading every candidate.

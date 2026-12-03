@@ -54,7 +54,20 @@ export async function createProvider(
   context: AccessContext,
   input: CreateProviderInput,
 ): Promise<FundingProvider> {
-  requireSystemContext(context, ["admin_console"]);
+  const internal = requireSystemContext(context, ["admin_console", "discovery"]);
+
+  // Discovery may add an unverified provider so a draft has something to point
+  // at. It may not assert a verification state, and it may not manage the
+  // provider afterwards.
+  if (
+    internal.purpose === "discovery" &&
+    input.verificationStatus !== undefined &&
+    input.verificationStatus !== "unverified"
+  ) {
+    throw new AppError("Discovery cannot set a provider verification status.", {
+      code: "FORBIDDEN",
+    });
+  }
 
   const officialName = input.officialName.trim();
   const [row] = await db
@@ -73,7 +86,9 @@ export async function createProvider(
       ...(input.status ? { status: input.status } : {}),
       ...(input.verificationStatus
         ? { verificationStatus: input.verificationStatus }
-        : {}),
+        : internal.purpose === "discovery"
+          ? { verificationStatus: "unverified" as const }
+          : {}),
     })
     .returning();
 

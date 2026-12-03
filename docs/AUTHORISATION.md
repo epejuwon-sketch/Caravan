@@ -31,11 +31,11 @@ type SystemContext = { kind: "system"; purpose: SystemPurpose };
 
 - `Actor` — a signed-in user, scoped to their own records and to organisations
   where they hold an active membership.
-- `SystemContext` — an internal context built by server code with one of five
+- `SystemContext` — an internal context built by server code with one of six
   purposes: `authentication`, `account_lifecycle`, `authorisation`,
-  `background_job`, `admin_console`. Each repository narrows the list it accepts,
-  so `background_job` cannot read credentials and `authentication` cannot read
-  audit trails.
+  `background_job`, `admin_console`, `discovery`. Each repository narrows the
+  list it accepts, so `background_job` cannot read credentials, `authentication`
+  cannot read audit trails, and `discovery` cannot accept evidence or publish.
 
 Rules enforced in the repositories themselves:
 

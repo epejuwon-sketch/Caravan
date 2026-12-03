@@ -30,6 +30,12 @@ export async function captureError(operation: Promise<unknown>): Promise<unknown
 
 export async function truncateRegistry(): Promise<void> {
   await getSqlClient().unsafe(`truncate table
+    discovery_candidate_changes,
+    discovery_run_errors,
+    discovery_candidate_matches,
+    discovery_candidates,
+    discovery_runs,
+    discovery_sources,
     audit_events,
     provider_sources,
     opportunity_evidence,

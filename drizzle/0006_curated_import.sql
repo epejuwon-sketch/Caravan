@@ -1,0 +1,2 @@
+ALTER TABLE "discovery_candidates" DROP CONSTRAINT "discovery_candidates_extraction_method_valid";--> statement-breakpoint
+ALTER TABLE "discovery_candidates" ADD CONSTRAINT "discovery_candidates_extraction_method_valid" CHECK ("discovery_candidates"."extraction_method" in ('rss','atom','json_feed','html','xml','text','curated_import'));

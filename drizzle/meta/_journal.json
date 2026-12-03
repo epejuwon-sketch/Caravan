@@ -36,6 +36,20 @@
       "when": 1796330294381,
       "tag": "0004_salty_changeling",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796333643445,
+      "tag": "0005_discovery_engine",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796334514790,
+      "tag": "0006_curated_import",
+      "breakpoints": true
     }
   ]
 }

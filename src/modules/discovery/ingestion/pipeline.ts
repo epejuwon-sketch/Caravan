@@ -1,0 +1,743 @@
+import "server-only";
+
+import { eq } from "drizzle-orm";
+
+import { requireSystemContext, type AccessContext } from "@/modules/auth/access";
+import type { Database } from "@/modules/database/client";
+import {
+  applicantTypes,
+  countries,
+  fundingCategories,
+  fundingProviders,
+  opportunities,
+  opportunitySources,
+  type DiscoveryRun,
+  type DiscoverySource,
+} from "@/modules/database/schema";
+import * as repo from "@/modules/database/repositories";
+
+import {
+  discoverDocuments,
+  type ConnectorMethod,
+  type ConnectorStrategy,
+} from "../connectors";
+import { documentFromFeedItem, documentFromHtml } from "../extraction/document";
+import {
+  extractOpportunity,
+  isFound,
+  type ExtractedOpportunity,
+  type SourceDocument,
+} from "../extraction/extract";
+import {
+  assessDuplicate,
+  type ExistingOpportunityIdentity,
+} from "../deduplication/match";
+import { canonicaliseUrl } from "../normalisation/url";
+import {
+  normaliseProviderName,
+  sha256Hex,
+  slugify,
+  truncate,
+} from "../normalisation/text";
+import type { Fetcher } from "../retrieval/fetcher";
+import { RetrievalError } from "../retrieval/http-client";
+import { isHostAllowed } from "../retrieval/url-safety";
+import type { CandidateDraft } from "../schemas";
+import * as discoveryRepo from "../repositories";
+
+/**
+ * The ingestion pipeline.
+ *
+ * A run reads one registered source, turns what it finds into candidates, and
+ * - only when nothing already covers the opportunity - creates a DRAFT with a
+ * pending source and unaccepted claims. It cannot verify, publish, update or
+ * delete an opportunity, and it never touches an existing record because of a
+ * match. Everything it writes is attributable to the run and the URL it read.
+ */
+
+export interface PipelineDependencies {
+  readonly fetcher: Fetcher;
+  readonly now?: () => Date;
+}
+
+export interface RunSourceOptions {
+  readonly trigger: "manual" | "schedule";
+  readonly requestId?: string | null;
+  readonly dryRun?: boolean;
+  readonly maxDocuments?: number;
+}
+
+export interface RunSourceResult {
+  readonly run: DiscoveryRun;
+  readonly status: "succeeded" | "partial" | "failed";
+  readonly counts: discoveryRepo.RunCounts;
+}
+
+const HARD_MAX_DOCUMENTS = 25;
+
+const TYPE_TO_STRUCTURE: Readonly<
+  Record<string, "grant" | "loan" | "equity" | "prize" | "in_kind" | "none">
+> = {
+  grant: "grant",
+  fellowship: "grant",
+  scholarship: "grant",
+  loan: "loan",
+  equity_investment: "equity",
+  prize: "prize",
+  award: "prize",
+  competition: "prize",
+  equipment_support: "in_kind",
+  training_programme: "none",
+  technical_assistance: "none",
+  support_programme: "none",
+  accelerator: "none",
+  incubator: "none",
+};
+
+export interface Vocabulary {
+  readonly categories: ReadonlySet<string>;
+  readonly applicantTypes: ReadonlySet<string>;
+  readonly countries: ReadonlySet<string>;
+}
+
+export async function loadVocabulary(db: Database): Promise<Vocabulary> {
+  const [categories, applicants, countryRows] = await Promise.all([
+    db.select({ slug: fundingCategories.slug }).from(fundingCategories),
+    db.select({ slug: applicantTypes.slug }).from(applicantTypes),
+    db.select({ code: countries.code }).from(countries),
+  ]);
+  return {
+    categories: new Set(categories.map((row) => row.slug)),
+    applicantTypes: new Set(applicants.map((row) => row.slug)),
+    countries: new Set(countryRows.map((row) => row.code)),
+  };
+}
+
+export async function loadExistingIdentities(
+  db: Database,
+): Promise<ExistingOpportunityIdentity[]> {
+  const rows = await db
+    .select({
+      id: opportunities.id,
+      title: opportunities.title,
+      applicationUrl: opportunities.applicationUrl,
+      providerName: fundingProviders.officialName,
+    })
+    .from(opportunities)
+    .innerJoin(fundingProviders, eq(opportunities.providerId, fundingProviders.id))
+    .limit(1000);
+
+  const sources = await db
+    .select({
+      opportunityId: opportunitySources.opportunityId,
+      sourceUrl: opportunitySources.sourceUrl,
+      canonicalUrl: opportunitySources.canonicalUrl,
+    })
+    .from(opportunitySources)
+    .limit(5000);
+
+  const byOpportunity = new Map<string, string[]>();
+  for (const source of sources) {
+    const list = byOpportunity.get(source.opportunityId) ?? [];
+    list.push(source.canonicalUrl ?? source.sourceUrl);
+    byOpportunity.set(source.opportunityId, list);
+  }
+
+  return rows.map((row) => ({
+    id: row.id,
+    canonicalUrls: byOpportunity.get(row.id) ?? [],
+    title: row.title,
+    providerName: row.providerName,
+    applicationUrl: row.applicationUrl,
+  }));
+}
+
+function providerFor(extraction: ExtractedOpportunity, source: DiscoverySource): string {
+  return isFound(extraction.providerName) ? extraction.providerName.value : source.name;
+}
+
+async function ensureProvider(
+  db: Database,
+  context: AccessContext,
+  source: DiscoverySource,
+  extraction: ExtractedOpportunity,
+): Promise<string> {
+  const name = providerFor(extraction, source);
+  const normalised = normaliseProviderName(name);
+
+  const [existing] = await db
+    .select({ id: fundingProviders.id })
+    .from(fundingProviders)
+    .where(eq(fundingProviders.normalisedName, normalised))
+    .limit(1);
+  if (existing) return existing.id;
+
+  const slug =
+    `${slugify(name) || "provider"}-${sha256Hex(normalised).slice(0, 8)}`.slice(0, 120);
+  try {
+    const provider = await repo.createProvider(db, context, {
+      slug,
+      officialName: truncate(name, 200),
+      providerTypeSlug: "other",
+      officialWebsiteUrl: `${new URL(source.baseUrl).origin}/`,
+      countryCode: source.countryCode,
+    });
+    return provider.id;
+  } catch (error) {
+    // A concurrent run may have created the same provider between the lookup
+    // and the insert; re-read instead of failing the candidate.
+    const [raced] = await db
+      .select({ id: fundingProviders.id })
+      .from(fundingProviders)
+      .where(eq(fundingProviders.normalisedName, normalised))
+      .limit(1);
+    if (raced) return raced.id;
+    throw error;
+  }
+}
+
+function isoToDate(iso: string, endOfDay: boolean): Date | null {
+  const parsed = new Date(`${iso}T${endOfDay ? "23:59:59" : "00:00:00"}.000Z`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function fundingFields(extraction: ExtractedOpportunity) {
+  const currencyCode = isFound(extraction.funding.currencyCode)
+    ? extraction.funding.currencyCode.value
+    : null;
+  const kind = isFound(extraction.funding.kind) ? extraction.funding.kind.value : null;
+
+  // An amount without a stated currency is left out entirely: inventing NGN
+  // because the source is Nigerian would misstate the award.
+  if (!currencyCode) {
+    return {
+      currencyCode: null,
+      fundingMinMinor: null,
+      fundingMaxMinor: null,
+      fixedAwardMinor: null,
+    };
+  }
+
+  if (kind === "fixed" && isFound(extraction.funding.fixedMinor)) {
+    return {
+      currencyCode,
+      fundingMinMinor: null,
+      fundingMaxMinor: null,
+      fixedAwardMinor: extraction.funding.fixedMinor.value,
+    };
+  }
+  if (
+    kind === "range" &&
+    isFound(extraction.funding.minMinor) &&
+    isFound(extraction.funding.maxMinor)
+  ) {
+    return {
+      currencyCode,
+      fundingMinMinor: extraction.funding.minMinor.value,
+      fundingMaxMinor: extraction.funding.maxMinor.value,
+      fixedAwardMinor: null,
+    };
+  }
+  if (kind === "min" && isFound(extraction.funding.minMinor)) {
+    return {
+      currencyCode,
+      fundingMinMinor: extraction.funding.minMinor.value,
+      fundingMaxMinor: null,
+      fixedAwardMinor: null,
+    };
+  }
+  if (kind === "max" && isFound(extraction.funding.maxMinor)) {
+    return {
+      currencyCode,
+      fundingMinMinor: null,
+      fundingMaxMinor: extraction.funding.maxMinor.value,
+      fixedAwardMinor: null,
+    };
+  }
+  return {
+    currencyCode,
+    fundingMinMinor: null,
+    fundingMaxMinor: null,
+    fixedAwardMinor: null,
+  };
+}
+
+function buildCandidateDraft(
+  document: SourceDocument,
+  extraction: ExtractedOpportunity,
+  contentSha256: string,
+  httpStatus: number | null,
+): CandidateDraft {
+  const canonicalUrl = canonicaliseUrl(document.url) ?? document.url;
+  const title = isFound(extraction.title) ? extraction.title.value : null;
+  const description = isFound(extraction.description)
+    ? extraction.description.value
+    : null;
+  const extractionStatus =
+    title !== null && description !== null
+      ? "extracted"
+      : title !== null
+        ? "partial"
+        : "failed";
+
+  return {
+    originalUrl: document.url,
+    canonicalUrl,
+    title,
+    providerName: isFound(extraction.providerName) ? extraction.providerName.value : null,
+    httpStatus,
+    contentSha256,
+    extractionMethod: "html",
+    extractionStatus,
+    evidenceExcerpt: extraction.excerpt.length > 0 ? extraction.excerpt : null,
+    extracted: { ...extraction, warnings: [...extraction.warnings] },
+  };
+}
+
+export interface DraftContext {
+  readonly db: Database;
+  readonly context: AccessContext;
+  readonly source: DiscoverySource;
+  readonly vocabulary: Vocabulary;
+  readonly canonicalUrl: string;
+  readonly document: SourceDocument;
+  readonly extraction: ExtractedOpportunity;
+  readonly contentSha256: string;
+  readonly now: Date;
+}
+
+export async function createDraftFromCandidate(
+  draft: DraftContext,
+): Promise<string | null> {
+  const { db, context, source, vocabulary, extraction, document, canonicalUrl } = draft;
+  const title = isFound(extraction.title) ? extraction.title.value : null;
+  if (!title) return null;
+
+  const providerId = await ensureProvider(db, context, source, extraction);
+  const providerName = providerFor(extraction, source);
+  const slug = `${slugify(`${providerName} ${title}`).slice(0, 100) || "opportunity"}-${sha256Hex(canonicalUrl).slice(0, 8)}`;
+
+  const existing = await repo.findOpportunityBySlug(db, context, slug);
+  if (existing) return existing.id;
+
+  const deadline = isFound(extraction.deadline)
+    ? isoToDate(extraction.deadline.value, true)
+    : null;
+  const opensAt = isFound(extraction.opensAt)
+    ? isoToDate(extraction.opensAt.value, false)
+    : null;
+  const rolling = isFound(extraction.rollingDeadline) && extraction.rollingDeadline.value;
+  const closesAt = rolling ? null : deadline;
+  const validOpensAt = opensAt && closesAt && opensAt >= closesAt ? null : opensAt;
+
+  const description = isFound(extraction.description)
+    ? extraction.description.value
+    : `No description was stated at the source. See ${canonicalUrl}.`;
+  const summary = truncate(description, 280);
+
+  const money = fundingFields(extraction);
+  const countryCodes = isFound(extraction.countries)
+    ? extraction.countries.value.filter((code) => vocabulary.countries.has(code))
+    : [];
+  const global = isFound(extraction.countries) && extraction.countries.value.length === 0;
+  const opportunityType = isFound(extraction.opportunityType)
+    ? extraction.opportunityType.value
+    : "other";
+  const applicationUrl =
+    isFound(extraction.applicationUrl) &&
+    /^https?:\/\//.test(extraction.applicationUrl.value)
+      ? extraction.applicationUrl.value
+      : null;
+
+  const created = await repo.createOpportunity(db, context, {
+    slug,
+    title,
+    summary,
+    description,
+    providerId,
+    opportunityType,
+    opensAt: validOpensAt,
+    closesAt,
+    rollingDeadline: rolling,
+    ...(isFound(extraction.deadlineTimezone) &&
+    extraction.deadlineTimezone.value.length <= 64
+      ? { deadlineTimezone: extraction.deadlineTimezone.value }
+      : {}),
+    ...money,
+    fundingStructure: TYPE_TO_STRUCTURE[opportunityType] ?? "other",
+    ...(global
+      ? { geographicScope: "international" as const }
+      : countryCodes.length > 0
+        ? { geographicScope: "national" as const }
+        : {}),
+    applicationInstructions: isFound(extraction.applicationInstructions)
+      ? extraction.applicationInstructions.value
+      : null,
+    applicationUrl,
+    informationUrl: canonicalUrl,
+    categorySlugs: isFound(extraction.categories)
+      ? extraction.categories.value.filter((slugValue) =>
+          vocabulary.categories.has(slugValue),
+        )
+      : [],
+    countryCodes,
+    beneficiaryTypeSlugs: isFound(extraction.applicantTypes)
+      ? extraction.applicantTypes.value.filter((slugValue) =>
+          vocabulary.applicantTypes.has(slugValue),
+        )
+      : [],
+  });
+
+  const evidenceSource = await repo.addSource(db, context, {
+    opportunityId: created.id,
+    sourceUrl: document.url,
+    canonicalUrl,
+    sourceTitle: truncate(title, 300),
+    sourceType:
+      source.strategy === "feed_items" ? "programme_announcement" : "provider_page",
+    publisherName: providerName,
+    reliability: source.reliability,
+    retrievedAt: draft.now,
+    contentSha256: draft.contentSha256,
+  });
+
+  const claims: {
+    claim: Parameters<typeof repo.addEvidenceClaim>[2]["claim"];
+    text: string;
+  }[] = [];
+  if (isFound(extraction.deadline))
+    claims.push({ claim: "deadline", text: extraction.deadline.value });
+  if (isFound(extraction.opensAt))
+    claims.push({ claim: "opening_date", text: extraction.opensAt.value });
+  if (isFound(extraction.funding.fixedMinor)) {
+    claims.push({ claim: "award_amount", text: extraction.funding.fixedMinor.raw ?? "" });
+  }
+  if (isFound(extraction.funding.maxMinor)) {
+    claims.push({ claim: "award_amount", text: extraction.funding.maxMinor.raw ?? "" });
+  }
+  if (isFound(extraction.countries) && extraction.countries.value.length > 0) {
+    claims.push({
+      claim: "eligible_countries",
+      text: extraction.countries.value.join(", "),
+    });
+  }
+  if (isFound(extraction.applicantTypes)) {
+    claims.push({
+      claim: "applicant_category",
+      text: extraction.applicantTypes.value.join(", "),
+    });
+  }
+  if (applicationUrl) claims.push({ claim: "application_url", text: applicationUrl });
+  if (isFound(extraction.description)) {
+    claims.push({
+      claim: "programme_purpose",
+      text: truncate(extraction.description.value, 500),
+    });
+  }
+
+  for (const entry of claims) {
+    if (entry.text.trim().length === 0) continue;
+    await repo.addEvidenceClaim(db, context, {
+      opportunityId: created.id,
+      sourceId: evidenceSource.id,
+      claim: entry.claim,
+      valueText: truncate(entry.text, 500),
+      excerpt: extraction.excerpt.length > 0 ? extraction.excerpt : null,
+      sourceLocation: canonicalUrl,
+      capturedAt: draft.now,
+    });
+  }
+
+  return created.id;
+}
+
+export async function runSource(
+  db: Database,
+  context: AccessContext,
+  source: DiscoverySource,
+  options: RunSourceOptions,
+  dependencies: PipelineDependencies,
+): Promise<RunSourceResult> {
+  requireSystemContext(context, ["discovery", "admin_console"]);
+  const now = dependencies.now?.() ?? new Date();
+  const maxDocuments = Math.min(options.maxDocuments ?? 10, HARD_MAX_DOCUMENTS);
+  const policy = { allowedDomains: source.allowedDomains };
+
+  const run = await discoveryRepo.startRun(db, context, {
+    sourceId: source.id,
+    trigger: options.trigger,
+    requestId: options.requestId ?? null,
+  });
+  await discoveryRepo.recordAttempt(db, context, source.id, now);
+
+  const counts = {
+    retrievedCount: 0,
+    extractedCount: 0,
+    failedCount: 0,
+    duplicateCount: 0,
+    draftCount: 0,
+    changedCount: 0,
+  };
+
+  const recordError = async (
+    stage: Parameters<typeof discoveryRepo.addRunError>[2]["stage"],
+    code: string,
+    message: string,
+    url?: string,
+  ) => {
+    counts.failedCount += 1;
+    await discoveryRepo.addRunError(db, context, {
+      runId: run.id,
+      stage,
+      code,
+      message,
+      url: url ?? null,
+    });
+  };
+
+  const finish = async (
+    status: "succeeded" | "partial" | "failed",
+    errorSummary: string | null,
+  ) => {
+    const finished = await discoveryRepo.finishRun(db, context, {
+      runId: run.id,
+      status,
+      counts,
+      errorSummary,
+    });
+    return { run: finished, status, counts } satisfies RunSourceResult;
+  };
+
+  let listing;
+  try {
+    listing = await dependencies.fetcher.fetch(source.baseUrl, policy);
+  } catch (error) {
+    const code = error instanceof RetrievalError ? error.code : "retrieval_failed";
+    await recordError(
+      "retrieval",
+      code,
+      error instanceof Error ? error.message : "Retrieval failed.",
+      source.baseUrl,
+    );
+    return finish("failed", "The source could not be retrieved.");
+  }
+
+  if (listing.status >= 400) {
+    await recordError(
+      "retrieval",
+      "http_error",
+      `The source returned ${listing.status}.`,
+      listing.finalUrl,
+    );
+    return finish("failed", `The source returned HTTP ${listing.status}.`);
+  }
+
+  let documents;
+  let feedTitle: string | null = null;
+  try {
+    const discovered = discoverDocuments(
+      source.retrievalMethod as ConnectorMethod,
+      source.strategy as ConnectorStrategy,
+      {
+        content: listing.body,
+        url: listing.finalUrl,
+        contentType: listing.contentType,
+        maxItems: maxDocuments,
+      },
+    );
+    documents = discovered.documents;
+    feedTitle = discovered.feedTitle;
+    for (const warning of discovered.warnings) {
+      await discoveryRepo.addRunError(db, context, {
+        runId: run.id,
+        stage: "parsing",
+        code: warning,
+        message: `The connector reported ${warning}.`,
+        url: listing.finalUrl,
+      });
+    }
+  } catch (error) {
+    await recordError(
+      "parsing",
+      "parse_failed",
+      error instanceof Error ? error.message : "The source could not be parsed.",
+      listing.finalUrl,
+    );
+    return finish("failed", "The source could not be parsed.");
+  }
+
+  const vocabulary = await loadVocabulary(db);
+  const existing = await loadExistingIdentities(db);
+  const singlePageDocument = documentFromHtml(listing.body, listing.finalUrl);
+
+  for (const item of documents) {
+    counts.retrievedCount += 1;
+
+    let sourceDocument: SourceDocument;
+    let httpStatus: number | null = null;
+    let contentSha256: string;
+
+    if (source.strategy === "single_page") {
+      sourceDocument = singlePageDocument;
+      httpStatus = listing.status;
+      contentSha256 = sha256Hex(listing.body);
+    } else if (isHostAllowed(new URL(item.url).hostname, source.allowedDomains)) {
+      try {
+        const page = await dependencies.fetcher.fetch(item.url, policy);
+        if (page.status >= 400) {
+          await recordError(
+            "retrieval",
+            "http_error",
+            `The page returned ${page.status}.`,
+            item.url,
+          );
+          continue;
+        }
+        const parsed = documentFromHtml(page.body, page.finalUrl);
+        sourceDocument = {
+          ...parsed,
+          title: parsed.title ?? item.title,
+          siteName: parsed.siteName ?? feedTitle,
+          publishedAt: parsed.publishedAt ?? item.publishedAt,
+          updatedAt: parsed.updatedAt ?? item.updatedAt,
+        };
+        httpStatus = page.status;
+        contentSha256 = sha256Hex(page.body);
+      } catch (error) {
+        const code = error instanceof RetrievalError ? error.code : "retrieval_failed";
+        await recordError(
+          "retrieval",
+          code,
+          error instanceof Error ? error.message : "Retrieval failed.",
+          item.url,
+        );
+        continue;
+      }
+    } else {
+      sourceDocument = documentFromFeedItem({ ...item, feedTitle });
+      contentSha256 = sha256Hex(`${item.title ?? ""}\n${item.summary ?? ""}`);
+    }
+
+    const extraction = extractOpportunity(sourceDocument);
+    const draft = buildCandidateDraft(
+      sourceDocument,
+      extraction,
+      contentSha256,
+      httpStatus,
+    );
+
+    if (draft.extractionStatus === "failed") {
+      await recordError(
+        "extraction",
+        "no_title",
+        "The page did not state a title.",
+        sourceDocument.url,
+      );
+      if (!options.dryRun) {
+        const saved = await discoveryRepo.upsertCandidate(db, context, {
+          ...draft,
+          runId: run.id,
+          sourceId: source.id,
+          retrievedAt: listing.retrievedAt,
+        });
+        await discoveryRepo.setCandidateStatus(db, context, saved.candidate.id, "error");
+      }
+      continue;
+    }
+
+    counts.extractedCount += 1;
+    if (options.dryRun) continue;
+
+    const saved = await discoveryRepo.upsertCandidate(db, context, {
+      ...draft,
+      runId: run.id,
+      sourceId: source.id,
+      retrievedAt: listing.retrievedAt,
+    });
+    if (saved.changed) counts.changedCount += 1;
+
+    const match = assessDuplicate(
+      {
+        canonicalUrl: draft.canonicalUrl,
+        title: draft.title,
+        providerName: draft.providerName,
+        applicationUrl: isFound(extraction.applicationUrl)
+          ? extraction.applicationUrl.value
+          : null,
+      },
+      existing,
+    );
+
+    if (match.outcome !== "no_match" && match.matchedOpportunityId) {
+      await discoveryRepo.recordMatch(db, context, {
+        candidateId: saved.candidate.id,
+        matchedOpportunityId: match.matchedOpportunityId,
+        method: match.method ?? "title_similarity",
+        scoreBasisPoints: match.scoreBasisPoints,
+        evidence: match.evidence,
+      });
+
+      // "related" means the same provider ran a different programme. That is
+      // context for a reviewer, not a reason to suppress a new draft.
+      if (match.outcome !== "related") {
+        await discoveryRepo.setCandidateStatus(
+          db,
+          context,
+          saved.candidate.id,
+          match.outcome === "possible_duplicate" ? "related" : "duplicate",
+        );
+        counts.duplicateCount += 1;
+        continue;
+      }
+    }
+
+    const opportunityId = await createDraftFromCandidate({
+      db,
+      context,
+      source,
+      vocabulary,
+      canonicalUrl: draft.canonicalUrl,
+      document: sourceDocument,
+      extraction,
+      contentSha256,
+      now,
+    });
+
+    if (opportunityId) {
+      await discoveryRepo.linkCandidateToOpportunity(
+        db,
+        context,
+        saved.candidate.id,
+        opportunityId,
+      );
+      counts.draftCount += 1;
+      existing.push({
+        id: opportunityId,
+        canonicalUrls: [draft.canonicalUrl],
+        title: draft.title ?? "",
+        providerName: draft.providerName ?? source.name,
+        applicationUrl: isFound(extraction.applicationUrl)
+          ? extraction.applicationUrl.value
+          : null,
+      });
+    }
+  }
+
+  if (counts.failedCount === 0) {
+    await discoveryRepo.recordSuccess(db, context, source.id, now);
+  }
+
+  const status: "succeeded" | "partial" | "failed" =
+    counts.failedCount > 0
+      ? counts.extractedCount > 0
+        ? "partial"
+        : "failed"
+      : "succeeded";
+
+  return finish(
+    status,
+    counts.failedCount > 0
+      ? `${counts.failedCount} document(s) could not be processed.`
+      : null,
+  );
+}

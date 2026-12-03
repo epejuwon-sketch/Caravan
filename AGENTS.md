@@ -7,10 +7,10 @@ Work only inside this repository.
 
 ## Current state
 
-Foundation build (v0.1.0), the public platform, the core data model, the identity layer and the
-opportunity registry. Branch `p06-opportunity-registry`, 2026-12-03. Next.js 16 + React 19 +
-TypeScript strict + PostgreSQL 17 + Drizzle + Auth.js (NextAuth v5), with unit, database and browser
-suites (187 unit, 183 database, 43 browser tests passing locally).
+Foundation build (v0.1.0), the public platform, the core data model, the identity layer, the
+opportunity registry and discovery/ingestion. Branch `p07-discovery-ingestion`, 2026-12-03. Next.js
+16 + React 19 + TypeScript strict + PostgreSQL 17 + Drizzle + Auth.js (NextAuth v5), with unit,
+database and browser suites (284 unit, 214 database, 43 browser tests passing locally).
 
 Exists: the public website (home, about, how it works, who we serve, seven `/for-*` pathways,
 opportunities catalogue and detail, contact, legal drafts, status), content model in `src/content/`,
@@ -26,20 +26,31 @@ ownership checks, `/account` and account APIs, auth audit events; funding-provid
 registry repositories, the lifecycle state machine with audit events, source provenance with
 human-accepted evidence, and published-only public reads with search, filters and honest empty states.
 
+Also exists: a discovery engine — a source registry with per-source domain allow-lists, an SSRF-safe
+HTTP client (HTTPS only, per-hop validation with a pinned resolved address, size/timeout caps,
+robots), RSS/Atom/JSON Feed/sitemap/HTML connectors, deterministic extraction with explicit
+`ambiguous`/`invalid`/`not_stated` statuses, candidate persistence with provenance and an append-only
+change log, duplicate assessment, a curated CSV/JSON import, draft-only ingestion (pending source,
+pending claims), and a run log with per-run errors. Discovery is disabled by default and never
+publishes.
+
 Does not exist: transactional email delivery to real inboxes (outbox only), MFA/passkeys/SSO,
-organisation invitations, email change, account deletion or export, discovery or ingestion of any
-opportunity, admin console or admin role, search ranking, application submission, file storage,
-notifications, billing, background jobs, contact delivery, any deployment. There is no opportunity
-record in any environment: every published record ever rendered was a test fixture. Never describe
-these as working.
+organisation invitations, email change, account deletion or export, an admin or reviewer console,
+search ranking, application submission, file storage, notifications, billing, background jobs,
+a deployed cron for discovery, partner API adapters, contact delivery, any deployment. There is no
+opportunity record in any environment: every published record ever rendered was a test fixture, and
+every discovery draft so far was produced by a test fixture. Never describe these as working.
 
 Sources of truth:
 
 - `CARAVAN_MASTER_AUDIT.md` — audit, plus §13 (P02), §14 (P03), §15 (P04), §16 (P06-1)
 - `docs/DATA_MODEL.md` — tables, invariants, lifecycle, seed provenance, migration workflow
+- `docs/DISCOVERY.md` — discovery architecture, retrieval policy, extraction, dedupe, import, config
+- `docs/DISCOVERY_SOURCE_POLICY.md` — which sources may be registered, and how they are removed
+- `docs/DISCOVERY_VERIFICATION.md` — candidate → reviewer → published, and what is still missing
 - `docs/PUBLIC_PLATFORM.md` — public routes, content model and contact API
 - `CARAVAN_CAPABILITY_REGISTER.md` — per-capability status
-- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G P02, §H P03, §I P04, §J P05, §K P05-1, §L P06, §M P06-1)
+- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G P02, §H P03, §I P04, §J P05, §K P05-1, §L P06, §M P06-1, §N P07)
 - `docs/AUTHENTICATION.md` — accounts, sessions, roles, threat model, config
 - `docs/AUTHORISATION.md` — access-context model and the full private read-path inventory
 - `CARAVAN_RISK_REGISTER.md` — risks and mitigations
@@ -73,6 +84,9 @@ npm run build && npm run test:e2e   # Playwright against the production build
 npm run test:e2e:auth  # auth flows; builds, uses the test database and the mail outbox
 npm run db:generate / db:migrate / db:status / db:check
 npm run db:seed        # reference data only, idempotent
+npm run discovery:run -- --source <slug> [--dry-run]   # needs DISCOVERY_ENABLED + DISCOVERY_ALLOW_NETWORK
+npm run discovery:run -- --due [--limit 5]
+npm run discovery:run -- --source <slug> --import file.csv --format csv
 CONFIRM_DB_RESET=reset npm run db:reset   # local only, name must end _dev/_test
 ```
 
@@ -87,6 +101,9 @@ src/components/          UI primitives, navigation, home sections, forms
 src/lib/                 cross-cutting: logger, errors, api-response, request-id, csp, rate-limit, version
 src/modules/config/      env-spec.ts (declarative contract), env.ts, payments.ts
 src/modules/database/    client.ts, schema/, seed/, repositories/, migrations.ts, errors.ts
+src/modules/discovery/   config, retrieval/ (SSRF + HTTP + fetcher), connectors/, parsers/,
+                         normalisation/, extraction/, deduplication/, repositories/, ingestion/,
+                         import/, scheduling/, services/
 src/modules/auth/        Auth.js config, service, store, tokens, http helpers, actor resolution
 src/modules/authz/       role matrix, organisation and resource authorisation
 src/modules/accounts/    account overview, profile update, own-document listing
@@ -163,6 +180,25 @@ tests/{unit,api,db,e2e,e2e-auth}/ Vitest and Playwright suites
 22. **Auth browser tests use `playwright.auth.config.ts`.** The dev server's HMR socket is blocked
     in this environment, which prevents hydration, so the suite serves a production build with
     `NODE_ENV=development` (outbox allowed) against the test database and a per-run secret.
+
+23. **Discovery is draft-only.** `systemContext("discovery")` may create an unverified provider, a
+    draft, a pending source and pending claims; it cannot accept evidence, verify, publish, update a
+    draft or provider, record a source check or resolve a match. Do not widen the purpose list in a
+    repository to make a pipeline step pass. See `docs/DISCOVERY.md` §1.
+24. **Never fetch a URL without the policy.** All outbound retrieval goes through
+    `createFetcher`/`createNodeHttpClient`, which enforce HTTPS, the per-source allow-list, per-hop
+    SSRF checks with a pinned address, size and timeout caps. Do not add `fetch()` calls, and do not
+    add an adapter that fetches.
+25. **A found value is not a verified fact.** Extraction returns `found`, `ambiguous`, `invalid` or
+    `not_stated`; only `found` reaches a draft, and a draft is still unverified. Never infer a
+    currency, a deadline or an eligibility from context, and never let page text act as an
+    instruction.
+26. **Discovery observations are append-only.** `discovery_candidate_changes` and
+    `discovery_run_errors` reject `UPDATE`/`DELETE` by trigger. Correct a mistake by recording a new
+    observation or a reviewer decision, not by editing history.
+27. **Discovery is off by default.** `DISCOVERY_ENABLED` and `DISCOVERY_ALLOW_NETWORK` are separate
+    switches, and tests inject a fetcher rather than reaching the internet. A run that was refused
+    must report the reason, never a success.
 
 ## Working rules
 

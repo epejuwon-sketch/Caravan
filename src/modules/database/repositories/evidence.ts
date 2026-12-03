@@ -88,7 +88,9 @@ export async function addSource(
   context: AccessContext,
   input: AddSourceInput,
 ): Promise<OpportunitySource> {
-  requireSystemContext(context, ["admin_console"]);
+  // Discovery may propose a source, always as `pending`. Acceptance is a
+  // separate, reviewer-only call that does not accept a discovery context.
+  requireSystemContext(context, ["admin_console", "discovery"]);
 
   const now = new Date();
   const [row] = await db
@@ -288,7 +290,7 @@ export async function addEvidenceClaim(
   context: AccessContext,
   input: AddEvidenceClaimInput,
 ): Promise<OpportunityEvidence> {
-  requireSystemContext(context, ["admin_console"]);
+  requireSystemContext(context, ["admin_console", "discovery"]);
 
   const [row] = await db
     .insert(opportunityEvidence)

@@ -81,6 +81,12 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await getSqlClient().unsafe(`truncate table
+    discovery_candidate_changes,
+    discovery_run_errors,
+    discovery_candidate_matches,
+    discovery_candidates,
+    discovery_runs,
+    discovery_sources,
     audit_events,
     auth_tokens,
     auth_sessions,
@@ -126,6 +132,12 @@ describe("schema inventory", () => {
       "cities",
       "countries",
       "currencies",
+      "discovery_candidate_changes",
+      "discovery_candidate_matches",
+      "discovery_candidates",
+      "discovery_run_errors",
+      "discovery_runs",
+      "discovery_sources",
       "document_categories",
       "documents",
       "eligibility_criteria",

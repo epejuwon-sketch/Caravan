@@ -20,16 +20,16 @@
 | Status | Count |
 |---|---|
 | IMPLEMENTED | 2 |
-| TESTED | 41 |
+| TESTED | 57 |
 | VERIFIED | 3 (public opportunity listing and detail, L-07/L-08; published-only catalogue reads, M-09) |
-| PARTIALLY_IMPLEMENTED | 18 |
+| PARTIALLY_IMPLEMENTED | 19 |
 | SIMULATED | 0 |
 | BLOCKED | 8 (blocked capability dependencies B-01…B-08) |
-| NOT_IMPLEMENTED | 56 |
+| NOT_IMPLEMENTED | 62 |
 
-Total capability rows: 120. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities. Counts last recomputed at P06-1 by parsing every capability row in this file.
+Total capability rows: 143. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities. Counts last recomputed at P07 by parsing every capability row in this file.
 
-Last updated: P06-1 security and regression audit (branch `p06-opportunity-registry`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I, P05 in §J, P05-1 in §K, P06 in §L and P06-1 in §M. VERIFIED still means "exercised locally against a production build", not "deployed": nothing is deployed and no transactional email provider is connected.
+Last updated: P07 discovery and ingestion (branch `p07-discovery-ingestion`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I, P05 in §J, P05-1 in §K, P06 in §L, P06-1 in §M and P07 in §N. VERIFIED still means "exercised locally against a production build", not "deployed": nothing is deployed and no transactional email provider is connected.
 
 ## Platform foundation
 
@@ -222,3 +222,35 @@ trusted to do today; the operator surface that would use them does not exist unt
 | V-08 | Public catalogue: published-only reads with search, filters and honest empty states | VERIFIED | `/opportunities` and `/opportunities/[slug]` render published records only; filters round-trip through the URL; a failed read shows an unavailable callout rather than an empty catalogue (L-06…L-09, M-09) | P06 |
 | V-09 | Public detail provenance (funder, amount, availability, required documents, sources with check date) | VERIFIED | Rendered in a production build with a synthetic fixture and exercised by Playwright (L-07, L-08) | P06 |
 | V-10 | Operator console for review, verification and publication | NOT_IMPLEMENTED | No admin role, grant or route exists; the registry is callable only from server code (N-2, R-96) | P15 |
+
+## Discovery and ingestion (P07)
+
+Evidence: `CARAVAN_VERIFICATION_LEDGER.md` §N. Rows here describe the engine only. There is no
+admin or reviewer screen, no hosted scheduler and no partner adapter; nothing in this section has
+been exercised against a live funder page.
+
+| ID | Capability | Status | Evidence | Milestone |
+|---|---|---|---|---|
+| D-01 | Source registry with a per-source domain allow-list | TESTED | `discovery_sources` (18 columns, 3 indexes, FK) with a base-URL-inside-allow-list check; registration requires `admin_console` and the discovery context is refused (N-02, N-12) | P07 |
+| D-02 | Curated CSV/JSON import (draft-only) | TESTED | `importCuratedOpportunities` validates each row, reuses the candidate/draft path and records `curated_import`; a bad row fails alone and the run is `partial` (N-09) | P07 |
+| D-03 | SSRF-safe retrieval | TESTED | HTTPS only, credentials and non-default ports refused, per-hop validation, resolved address pinned, loopback/private/link-local/CGNAT/metadata blocked, redirect re-validation (N-04) | P07 |
+| D-04 | robots.txt and bounded retry policy | TESTED | `parseRobots`/`isPathAllowed`; 5xx retried with backoff, 4xx returned; body and timeout caps (N-05) | P07 |
+| D-05 | RSS/Atom/JSON Feed connector | TESTED | Relative links resolved, CDATA and HTML summaries stripped, malformed feed rejected (N-06) | P07 |
+| D-06 | HTML listing and single-page connectors | TESTED | Programme-looking links only; script/style/template/iframe discarded (N-06) | P07 |
+| D-07 | Bounded XML/sitemap reader | TESTED | Hand-written tokenizer; no DTD, no external entities; unclosed or multi-root documents rejected (N-06) | P07 |
+| D-08 | Deterministic extraction with explicit uncertainty | TESTED | `found`/`ambiguous`/`invalid`/`not_stated`; no currency inference; slash-date ambiguity rejected; unlabelled dates ignored (N-07) | P07 |
+| D-09 | Prompt-injection resistance | TESTED | Instruction-like page text sets `suspiciousInstruction` and a warning; extraction and capabilities are unchanged; page text has no instruction channel (N-08) | P07 |
+| D-10 | Candidate persistence with provenance | TESTED | One row per `(source, canonical_url)`; original and canonical URL, HTTP status, content hash, extraction, excerpt, method, run id, first/last seen (N-03) | P07 |
+| D-11 | Append-only change detection | TESTED | Field-level diff; previous and current values stored; `UPDATE`/`DELETE` rejected with SQLSTATE 55000 (N-10) | P07 |
+| D-12 | Duplicate assessment with a review queue | TESTED | Canonical URL, provider+title, application URL, title similarity bands, provider-only `related`; matches start `pending_review` and only an admin can resolve (N-11, N-12) | P07 |
+| D-13 | Draft-only ingestion | TESTED | Discovery creates an unverified provider, a `draft`, a `pending` source and `pending` claims; it cannot accept, verify, publish, update or read evidence (N-12) | P07 |
+| D-14 | Run and error logs | TESTED | `discovery_runs` with counts and status; `discovery_run_errors` append-only; one live run per source enforced transactionally; stale runs reaped (N-13) | P07 |
+| D-15 | Scheduler orchestration | TESTED | `runDueSources` reaps stale runs, selects due sources and tolerates a lost claim; invoked by CLI, not by a hosted cron (N-13) | P07 |
+| D-16 | Partner/API adapter interface | TESTED | `OpportunitySourceAdapter` + registry, with a documented rule that an adapter may not fetch or bypass the allow-list; registry is empty (N-14) | P07 |
+| D-17 | Partner adapter for a named funder | NOT_IMPLEMENTED | No adapter is registered; requires a documented endpoint and partner permission (B-08) | P08+ |
+| D-18 | Reviewer/admin console for candidates and duplicates | NOT_IMPLEMENTED | No admin role, route or screen; review is a repository call today | P08, P15 |
+| D-19 | Candidate notifications | NOT_IMPLEMENTED | No email or in-app notification on a new candidate or duplicate | P12 |
+| D-20 | AI-assisted extraction | NOT_IMPLEMENTED | Deliberately absent; any future model output would remain a candidate with a status | P08+ |
+| D-21 | JavaScript-rendered page support | NOT_IMPLEMENTED | No headless browser; such pages simply yield no candidate and a recorded warning | P08+ |
+| D-22 | Recursive crawling | NOT_IMPLEMENTED | Deliberately absent; only programme-like links from a registered page are followed | P08+ |
+| D-23 | Automatic staleness downgrade of published records | PARTIALLY_IMPLEMENTED | Drift is detected and recorded per candidate, but nothing demotes or re-checks a published opportunity automatically (N-10) | P08 |

@@ -110,7 +110,8 @@ export async function createOpportunity(
   context: AccessContext,
   input: CreateOpportunityInput,
 ): Promise<Opportunity> {
-  requireSystemContext(context, ["admin_console", "background_job"]);
+  // Discovery may only ever create a draft; it cannot update or transition one.
+  requireSystemContext(context, ["admin_console", "background_job", "discovery"]);
 
   return db.transaction(async (tx) => {
     await requireActiveProvider(tx, input.providerId);

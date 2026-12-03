@@ -1,0 +1,323 @@
+import {
+  classifyApplicantTypes,
+  classifyCategories,
+  classifyCountries,
+  classifyOpportunityType,
+  type OpportunityTypeSlug,
+} from "../normalisation/vocabulary";
+import {
+  extractDeadline,
+  extractOpeningDate,
+  parseDate,
+  type ParsedDate,
+} from "../normalisation/date";
+import { extractMoney, type MoneyExtraction } from "../normalisation/money";
+import { normaliseWhitespace, truncate } from "../normalisation/text";
+
+/**
+ * Deterministic field extraction.
+ *
+ * Every field carries its own status. A value is `found` only when the source
+ * states it, `ambiguous` when the source states something that cannot be read
+ * one way, and `not_stated` otherwise. Ingestion copies only `found` values
+ * into a draft, so an unstated deadline can never become a guessed one.
+ *
+ * The extractor is plain code: it reads text, never executes or follows it.
+ * Instruction-like text is recorded as a warning and otherwise ignored.
+ */
+
+export type FieldStatus = "found" | "not_stated" | "ambiguous" | "invalid";
+
+export interface ExtractedField<T> {
+  readonly value: T | null;
+  readonly status: FieldStatus;
+  readonly raw: string | null;
+  readonly note?: string;
+}
+
+export interface SourceDocument {
+  readonly url: string;
+  readonly title: string | null;
+  readonly summary: string | null;
+  readonly text: string;
+  readonly siteName: string | null;
+  readonly publishedAt: string | null;
+  readonly updatedAt: string | null;
+  readonly links: readonly { readonly href: string; readonly text: string }[];
+}
+
+export interface ExtractedOpportunity {
+  readonly title: ExtractedField<string>;
+  readonly providerName: ExtractedField<string>;
+  readonly description: ExtractedField<string>;
+  readonly opportunityType: ExtractedField<OpportunityTypeSlug>;
+  readonly deadline: ExtractedField<string>;
+  readonly deadlineTimezone: ExtractedField<string>;
+  readonly opensAt: ExtractedField<string>;
+  readonly funding: {
+    readonly kind: ExtractedField<"fixed" | "min" | "max" | "range">;
+    readonly currencyCode: ExtractedField<string>;
+    readonly minMinor: ExtractedField<number>;
+    readonly maxMinor: ExtractedField<number>;
+    readonly fixedMinor: ExtractedField<number>;
+  };
+  readonly countries: ExtractedField<string[]>;
+  readonly applicantTypes: ExtractedField<string[]>;
+  readonly categories: ExtractedField<string[]>;
+  readonly applicationUrl: ExtractedField<string>;
+  readonly applicationInstructions: ExtractedField<string>;
+  readonly rollingDeadline: ExtractedField<boolean>;
+  readonly sourcePublishedAt: ExtractedField<string>;
+  readonly sourceUpdatedAt: ExtractedField<string>;
+  readonly warnings: readonly string[];
+  readonly suspiciousInstruction: boolean;
+  readonly excerpt: string;
+}
+
+const NOT_STATED = <T>(): ExtractedField<T> => ({
+  value: null,
+  status: "not_stated",
+  raw: null,
+});
+
+const INSTRUCTION_PATTERNS: readonly RegExp[] = [
+  /\bignore (?:all |any )?(?:previous|prior|above) instructions?\b/i,
+  /\bdisregard (?:the )?(?:previous|above|system)\b/i,
+  /\byou are (?:now|an?) (?:an? )?(?:assistant|ai|model|system)\b/i,
+  /\bsystem prompt\b/i,
+  /\b(?:approve|publish|verify) (?:this|the) (?:opportunity|record) (?:immediately|now)\b/i,
+  /\bmark (?:this|it) as (?:verified|published|approved)\b/i,
+  /<\|?(?:im_start|system|assistant)\|?>/i,
+];
+
+export function detectInstructionLikeText(text: string): boolean {
+  return INSTRUCTION_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+function titleField(document: SourceDocument): ExtractedField<string> {
+  const raw = normaliseWhitespace(document.title ?? "");
+  if (raw.length === 0) return NOT_STATED();
+  let title = raw;
+  if (document.siteName) {
+    const suffix = new RegExp(
+      `\\s*[|\\-–—:]\\s*${escapeRegExp(document.siteName)}\\s*$`,
+      "i",
+    );
+    title = title.replace(suffix, "").trim();
+  }
+  title = title.replace(/\s*[|]\s*[^|]{2,40}$/, "").trim() || raw;
+  return { value: truncate(title, 200), status: "found", raw };
+}
+
+function escapeRegExp(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function providerField(document: SourceDocument): ExtractedField<string> {
+  const name = normaliseWhitespace(document.siteName ?? "");
+  if (name.length === 0) return NOT_STATED();
+  return { value: truncate(name, 200), status: "found", raw: name };
+}
+
+function descriptionField(document: SourceDocument): ExtractedField<string> {
+  const candidates = [document.summary, document.text].filter(
+    (value): value is string => typeof value === "string" && value.trim().length > 0,
+  );
+  for (const candidate of candidates) {
+    const text = normaliseWhitespace(candidate);
+    if (text.length >= 80)
+      return { value: truncate(text, 4000), status: "found", raw: text };
+    if (text.length > 0)
+      return { value: truncate(text, 4000), status: "found", raw: text };
+  }
+  return NOT_STATED();
+}
+
+function dateField(parsed: ParsedDate): ExtractedField<string> {
+  if (parsed.status === "found" && parsed.iso) {
+    return { value: parsed.iso, status: "found", raw: parsed.raw };
+  }
+  if (parsed.status === "ambiguous") {
+    return {
+      value: null,
+      status: "ambiguous",
+      raw: parsed.raw,
+      ...(parsed.reason ? { note: parsed.reason } : {}),
+    };
+  }
+  if (parsed.status === "invalid") {
+    return {
+      value: null,
+      status: "invalid",
+      raw: parsed.raw,
+      ...(parsed.reason ? { note: parsed.reason } : {}),
+    };
+  }
+  return NOT_STATED();
+}
+
+function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] {
+  if (money.range) {
+    return {
+      kind: { value: "range", status: "found", raw: null },
+      currencyCode: { value: money.range.currencyCode, status: "found", raw: null },
+      minMinor: { value: money.range.minMinor, status: "found", raw: null },
+      maxMinor: { value: money.range.maxMinor, status: "found", raw: null },
+      fixedMinor: NOT_STATED(),
+    };
+  }
+
+  const amount = money.amounts[0];
+  if (!amount) {
+    return {
+      kind: NOT_STATED(),
+      currencyCode: NOT_STATED(),
+      minMinor: NOT_STATED(),
+      maxMinor: NOT_STATED(),
+      fixedMinor: NOT_STATED(),
+    };
+  }
+
+  if (money.ambiguous) {
+    return {
+      kind: {
+        value: null,
+        status: "ambiguous",
+        raw: money.amounts.map((a) => a.raw).join(" | "),
+      },
+      currencyCode: { value: null, status: "ambiguous", raw: null },
+      minMinor: { value: null, status: "ambiguous", raw: null },
+      maxMinor: { value: null, status: "ambiguous", raw: null },
+      fixedMinor: { value: null, status: "ambiguous", raw: null },
+    };
+  }
+
+  if (amount.kind === "min") {
+    return {
+      kind: { value: "min", status: "found", raw: amount.raw },
+      currencyCode: { value: amount.currencyCode, status: "found", raw: null },
+      minMinor: { value: amount.minorUnits, status: "found", raw: amount.raw },
+      maxMinor: NOT_STATED(),
+      fixedMinor: NOT_STATED(),
+    };
+  }
+
+  if (amount.kind === "max") {
+    return {
+      kind: { value: "max", status: "found", raw: amount.raw },
+      currencyCode: { value: amount.currencyCode, status: "found", raw: null },
+      minMinor: NOT_STATED(),
+      maxMinor: { value: amount.minorUnits, status: "found", raw: amount.raw },
+      fixedMinor: NOT_STATED(),
+    };
+  }
+
+  return {
+    kind: { value: "fixed", status: "found", raw: amount.raw },
+    currencyCode: { value: amount.currencyCode, status: "found", raw: null },
+    minMinor: NOT_STATED(),
+    maxMinor: NOT_STATED(),
+    fixedMinor: { value: amount.minorUnits, status: "found", raw: amount.raw },
+  };
+}
+
+const APPLICATION_LINK =
+  /\b(apply(?: now| online)?|application|how to apply|submit(?: an)? application)\b/i;
+const INSTRUCTIONS_CUE =
+  /\b(how to apply|application process|to apply|how do i apply|submit your application|application instructions)\b/i;
+const ROLLING_CUE = /\brolling\s+(?:deadline|basis|applications?|intake)\b/i;
+
+function instructionsField(text: string): ExtractedField<string> {
+  const match = INSTRUCTIONS_CUE.exec(text);
+  if (!match) return NOT_STATED();
+  const start = Math.max((match.index ?? 0) - 40, 0);
+  const value = normaliseWhitespace(text.slice(start, start + 600));
+  if (value.length < 20) return NOT_STATED();
+  return { value: truncate(value, 1000), status: "found", raw: match[0] };
+}
+
+function applicationUrlField(document: SourceDocument): ExtractedField<string> {
+  const match = document.links.find(
+    (link) => APPLICATION_LINK.test(link.text) && /^https?:\/\//.test(link.href),
+  );
+  if (!match) return NOT_STATED();
+  return { value: match.href, status: "found", raw: match.text };
+}
+
+export function extractOpportunity(document: SourceDocument): ExtractedOpportunity {
+  const corpus = normaliseWhitespace(
+    [document.title, document.summary, document.text].filter(Boolean).join("\n"),
+  );
+  const deadline = extractDeadline(corpus);
+  const opening = extractOpeningDate(corpus);
+  const money = extractMoney(corpus);
+  const countries = classifyCountries(corpus);
+  const applicants = classifyApplicantTypes(corpus);
+  const categories = classifyCategories(corpus);
+  const type = classifyOpportunityType(
+    `${document.title ?? ""} ${corpus.slice(0, 2000)}`,
+  );
+  const published = parseDate(document.publishedAt ?? "");
+  const updated = parseDate(document.updatedAt ?? "");
+
+  const warnings: string[] = [];
+  if (detectInstructionLikeText(corpus)) {
+    warnings.push("source_contains_instruction_like_text");
+  }
+  if (money.ambiguous) warnings.push("award_amount_ambiguous");
+  if (deadline.status === "ambiguous") warnings.push("deadline_ambiguous");
+  if (countries.codes.length === 0 && !countries.global)
+    warnings.push("eligibility_not_stated");
+
+  const description = descriptionField(document);
+
+  return {
+    title: titleField(document),
+    providerName: providerField(document),
+    description,
+    opportunityType:
+      type === null ? NOT_STATED() : { value: type, status: "found", raw: type },
+    deadline: dateField(deadline),
+    deadlineTimezone:
+      deadline.timezoneHint === null
+        ? NOT_STATED()
+        : { value: deadline.timezoneHint, status: "found", raw: deadline.timezoneHint },
+    opensAt: dateField(opening),
+    funding: fundingFields(money),
+    countries:
+      countries.codes.length === 0
+        ? countries.global
+          ? { value: [], status: "found", raw: "global" }
+          : NOT_STATED()
+        : { value: countries.codes, status: "found", raw: countries.codes.join(",") },
+    applicantTypes:
+      applicants.length === 0
+        ? NOT_STATED()
+        : { value: applicants, status: "found", raw: applicants.join(",") },
+    categories:
+      categories.length === 0
+        ? NOT_STATED()
+        : { value: categories, status: "found", raw: categories.join(",") },
+    applicationUrl: applicationUrlField(document),
+    applicationInstructions: instructionsField(corpus),
+    rollingDeadline: ROLLING_CUE.test(corpus)
+      ? { value: true, status: "found", raw: "rolling" }
+      : NOT_STATED(),
+    sourcePublishedAt: dateField(published),
+    sourceUpdatedAt: dateField(updated),
+    warnings,
+    suspiciousInstruction: warnings.includes("source_contains_instruction_like_text"),
+    excerpt: truncate(
+      normaliseWhitespace(document.summary ?? document.text).slice(0, 1200),
+      1200,
+    ),
+  };
+}
+
+/** Only values the source actually states may be written into a draft. */
+export function isFound<T>(field: ExtractedField<T>): field is ExtractedField<T> & {
+  value: T;
+  status: "found";
+} {
+  return field.status === "found" && field.value !== null;
+}

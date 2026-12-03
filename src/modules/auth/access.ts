@@ -22,7 +22,13 @@ export type SystemPurpose =
   | "account_lifecycle"
   | "authorisation"
   | "background_job"
-  | "admin_console";
+  | "admin_console"
+  /**
+   * Automated discovery. The narrowest internal context in the system: it may
+   * create drafts, propose sources and record unaccepted claims, and it is
+   * refused by acceptance, verification, publication and provider management.
+   */
+  | "discovery";
 
 /**
  * Runtime brand for internal contexts. A symbol is not representable in JSON,

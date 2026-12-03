@@ -198,24 +198,32 @@ unchanged: no admin role (P15), no ingestion (P07), no re-check job (P08).
 
 ## P07 — Discovery, ingestion and provenance
 
-1. **Objective.** Bring opportunities in from controlled sources with full provenance, starting with the lowest-risk channels.
-2. **Features and modules.** Source registry with domain allow-list; manual entry; curated CSV/JSON import; partner/API adapter interface; dedupe service; provenance records; ingestion run log. Crawling and AI assistance are designed but gated.
-3. **Dependencies.** P06.
-4. **Files and systems likely affected.** `src/server/ingestion/*`, `src/server/sources/*`, `src/jobs/ingest/*`, `src/app/api/admin/sources/*`.
-5. **Database changes.** `opportunity_sources` (domain, type, trust level, fetch policy), `ingestion_runs`, draft `opportunity_evidence` rows, dedupe keys.
-6. **API changes.** Admin endpoints to register a source, trigger an import and review an ingestion run.
-7. **Frontend changes.** Functional admin screen: sources list, run history, review-queue count.
-8. **Security requirements.** Outbound fetch restricted to allow-listed domains; SSRF protection (no internal addresses, no redirects to private ranges); response size and timeout caps; per-source rate limits; ingested content treated as untrusted text (escaped, never rendered as HTML); robots and terms respected.
-9. **Automated tests.** Dedupe with near-duplicate fixtures; SSRF guard; provenance completeness (every ingested record has source, fetched-at, hash, channel); allow-list enforcement.
-10. **Browser tests.** Admin registers a source, runs an import against a local fixture server, and sees new `DISCOVERED` records awaiting review.
-11. **Acceptance criteria.** Every ingested opportunity carries complete provenance and lands in `DISCOVERED` only; duplicates are flagged, not silently merged; no non-allow-listed domain is contacted.
-12. **External dependencies and blockers.** AI-assisted discovery scope decision (B8); partner agreements if a partner API is used; legal review of crawl targets.
+**Status: implemented and tested (2026-12-03, branch `p07-discovery-ingestion`).**
 
-**Carried in from P06-1.** Ingested records must land in the draft state only, with discovery
-provenance (channel, run id, fetched-at, extractor version) recorded on the source row; nothing an
-ingester writes may satisfy the reviewer requirement. The evidence tables are internal-only, so an
-ingestion adapter must never be handed a public read path. Record the discovery channel on every
-source — the schema does not carry it yet.
+1. **Objective.** Bring opportunities in from controlled sources with full provenance, starting with the lowest-risk channels.
+2. **Features and modules.** Source registry with domain allow-list; curated CSV/JSON import; RSS/Atom/JSON Feed, sitemap and HTML connectors; SSRF-safe retrieval; deterministic extraction with explicit uncertainty; candidate persistence with provenance; append-only change detection; duplicate assessment with a review queue; draft-only ingestion; run and error logs; partner adapter interface (no adapter registered); scheduler orchestration callable from a CLI.
+3. **Dependencies.** P06.
+4. **Files and systems affected.** `src/modules/discovery/{config,retrieval,connectors,parsers,normalisation,extraction,deduplication,repositories,ingestion,import,scheduling,services}`, `src/modules/database/schema/discovery.ts`, `drizzle/0005_discovery_engine.sql`, `drizzle/0006_curated_import.sql`, `scripts/discovery-run.ts`.
+5. **Database changes.** Six tables (`discovery_sources`, `discovery_candidates`, `discovery_candidate_changes`, `discovery_candidate_matches`, `discovery_runs`, `discovery_run_errors`), two append-only triggers, one updated-at trigger, a partial unique index for one live run per source. `opportunity_sources`, `opportunity_evidence` and `opportunities` were reused unchanged; no column was added to them.
+6. **API changes.** None. There is no admin API or route; registration, runs and imports are service and CLI operations. This is a deliberate deviation from the original sketch: an admin API without an admin role and console would be an unguarded write path.
+7. **Frontend changes.** None. The admin/reviewer screens are deferred to P08/P15 so the frontend is not reworked twice.
+8. **Security requirements (implemented).** HTTPS only; per-hop validation with a pinned resolved address; loopback/private/link-local/CGNAT/metadata blocked; per-source domain allow-list; redirect, size and timeout caps; content-type allow-list; robots respected; bounded retries; ingested text treated as data (script/style discarded, no HTML rendering, no instruction channel); `systemContext("discovery")` cannot accept evidence, verify, publish, update a draft or provider, record a source check or resolve a match.
+9. **Automated tests.** 97 unit tests (normalisation, parsers, retrieval/SSRF, extraction, import) and 31 database tests (ingestion, provenance, idempotency, change log, dedupe, curated import, authorisation denials, run coordination, append-only triggers).
+10. **Browser tests.** None, because there is no UI. The browser suite is unchanged (43 tests).
+11. **Acceptance criteria (met).** Every ingested opportunity carries a source URL, retrieval time, content hash, run id and extraction method; it lands as `draft` with a `pending` source and `pending` claims; duplicates are flagged, never merged; no non-allow-listed domain is contacted; no discovery context can publish.
+12. **External dependencies and blockers.** Partner agreements for any partner API (B8 remains open); legal review before enabling any source in a live environment; a hosted scheduler for `--due` (none exists yet).
+
+**Delivered.** `docs/DISCOVERY.md`, `docs/DISCOVERY_SOURCE_POLICY.md`,
+`docs/DISCOVERY_VERIFICATION.md`; evidence in `CARAVAN_VERIFICATION_LEDGER.md` §N.
+
+**Deviations from the original sketch, recorded deliberately.**
+
+- No admin API or frontend in P07. The review UI arrives with the verification workflow (P08) and the admin console (P15); building it twice would be waste.
+- Discovery stores `initiated_by` as an internal purpose on the run, not a "channel" column on the source. The channel is implied by `retrieval_method` and `strategy`, both of which are recorded per run.
+- `withdrawn` is still not an opportunity state; a withdrawal is out of scope here (R-95, P08).
+- No AI assistance and no headless browser. Both would add an unverifiable step to a path that must stay deterministic.
+
+**Carried into P08.** The change log now detects source drift, but nothing acts on it: a published record is not demoted when its source changes. `last_checked_at` is still not refreshed by discovery (discovery writes candidates, not checks). The reviewer queue exists in the database (`discovery_candidate_matches`, candidate statuses) but has no screen.
 
 ## P08 — Verification workflow, evidence and lifecycle jobs
 
@@ -238,6 +246,15 @@ a published record can show a stale check date (R-94); and the re-check job must
 record whose source changed rather than leave it published. Reviewer accounts must be verified before
 they can sign off, which means the console needs a way to resend verification and to see who is
 eligible.
+
+**Carried in from P07.** Discovery now produces candidates with an append-only change log, duplicate
+matches and per-run error records, and every draft has a pending source and pending claims. P08 must
+consume those records rather than re-deriving them: the reviewer queue is
+`discovery_candidate_matches` + candidate status, the drift signal is
+`discovery_candidate_changes.changed_fields`, and the evidence excerpt is already on the candidate.
+P08 must also add what P07 deliberately left out: a `withdrawn` state, `last_checked_at` refresh,
+automatic demotion on material change, and the reviewer screen. Nothing in P07 wrote `accepted`
+evidence, so P08 starts from a clean, unverified queue.
 
 ## P09 — Search, filtering and discovery experience
 

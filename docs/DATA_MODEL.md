@@ -11,7 +11,9 @@ today, which invariants the database itself enforces, and what is deliberately s
 2. **Provenance is structural.** An opportunity cannot reach `published` without a human-accepted
    source row. That is enforced by a trigger, not by convention.
 3. **Append-only history.** `audit_events`, `opportunity_status_history`,
-   `application_status_history` and `opportunity_source_checks` reject `UPDATE` and `DELETE`.
+   `application_status_history`, `opportunity_source_checks`,
+   `discovery_candidate_changes` and `discovery_run_errors` reject `UPDATE` and
+   `DELETE`.
    Corrections are new rows.
 4. **Money is exact.** Amounts are `bigint` minor units plus an ISO 4217 code. Floats are never
    used. A ceiling of 10^15 minor units keeps every value inside the JavaScript safe-integer range.
@@ -111,6 +113,21 @@ selected by public queries.
 | `opportunity_sources`        | `source_url`, `source_title`, `source_type`, `retrieved_at`, `last_checked_at`, `status`, `reviewer_user_id`, `reviewed_at` | URL unique per opportunity, `http(s)` only, checked ≥ retrieved, `accepted` requires a reviewer and review timestamp                                          |
 | `opportunity_source_checks`  | `source_id`, `outcome`, `http_status`, `content_sha256`                                                                     | append-only, HTTP status 100–599                                                                                                                              |
 | `eligibility_criteria`       | `criterion_type`, `requirement`, one payload column                                                                         | exactly the payload column matching the type is present, all others null; age range ordered                                                                   |
+
+### Discovery
+
+| Table                         | Key columns                                                                                                        | Notable constraints                                                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `discovery_sources`           | `slug`, `base_url`, `retrieval_method`, `strategy`, `allowed_domains`, `polling_interval_minutes`, `status`        | slug unique, https base URL, allow-list non-empty, interval 5 min–30 days, base host inside the allow-list              |
+| `discovery_candidates`        | `source_id`, `canonical_url`, `content_sha256`, `extracted` jsonb, `extraction_method`, `status`, `opportunity_id` | one row per `(source, canonical_url)`, ingestion requires an opportunity id, SHA-256 hex, extraction status vocabulary  |
+| `discovery_candidate_changes` | `candidate_id`, `previous_sha256`, `current_sha256`, `changed_fields`, `previous_values`, `current_values`         | append-only; a change must alter the hash or name at least one field                                                    |
+| `discovery_candidate_matches` | `candidate_id`, `matched_candidate_id` xor `matched_opportunity_id`, `method`, `score_basis_points`                | exactly one match target, score 0–1000, unique per candidate/method/target, resolution timestamp required when resolved |
+| `discovery_runs`              | `source_id`, `trigger`, `status`, `counts`, `started_at`, `finished_at`, `initiated_by`                            | one live run per source (partial unique index), `initiated_by` is an internal purpose, finished runs have an end time   |
+| `discovery_run_errors`        | `run_id`, `stage`, `code`, `message`, `url`                                                                        | append-only                                                                                                             |
+
+Discovery may create a provider (`unverified`), a draft opportunity, a pending
+source and pending claims. It cannot accept evidence or change a status; see
+`docs/DISCOVERY.md` §1.
 
 ### Applications, documents, audit
 

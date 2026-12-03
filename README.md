@@ -15,25 +15,29 @@ repository should be read as a working funding service.
 
 ## What exists today
 
-| Area                                                                 | State                          |
-| -------------------------------------------------------------------- | ------------------------------ |
-| Next.js 16 application shell (App Router, TypeScript strict)         | Implemented                    |
-| Environment contract with classification and validation              | Implemented                    |
-| PostgreSQL 17 connection, Drizzle migrations, baseline migration     | Implemented                    |
-| Core domain schema: 30 tables, constraints, publication guard        | Implemented (no data)          |
-| Reference seed (currencies, countries, regions, vocabularies)        | Implemented                    |
-| Readiness model with honest per-subsystem states                     | Implemented                    |
-| `GET /api/health` (liveness) and `GET /api/health/ready` (readiness) | Implemented                    |
-| Security headers, nonce-based CSP, request IDs, structured logging   | Implemented                    |
-| Registration, email verification, sign-in, password reset            | Implemented (outbox mail only) |
-| Server-side sessions, revocation, account lockout                    | Implemented                    |
-| Organisation roles, permission matrix, resource ownership checks     | Implemented                    |
-| Account area (`/account`) and account APIs                           | Implemented                    |
-| Public website: 7 pathways, about, how it works, legal drafts        | Implemented                    |
-| SEO: canonical metadata, Open Graph image, sitemap, robots           | Implemented                    |
-| Contact form with shared client/server validation                    | Implemented (no delivery)      |
-| Unit, database and browser test suites                               | Implemented                    |
-| Accounts, opportunities, applications, documents, billing            | Not implemented                |
+| Area                                                                 | State                           |
+| -------------------------------------------------------------------- | ------------------------------- |
+| Next.js 16 application shell (App Router, TypeScript strict)         | Implemented                     |
+| Environment contract with classification and validation              | Implemented                     |
+| PostgreSQL 17 connection, Drizzle migrations, baseline migration     | Implemented                     |
+| Core domain schema: 43 tables, constraints, publication guard        | Implemented (no data)           |
+| Reference seed (currencies, countries, regions, vocabularies)        | Implemented                     |
+| Readiness model with honest per-subsystem states                     | Implemented                     |
+| `GET /api/health` (liveness) and `GET /api/health/ready` (readiness) | Implemented                     |
+| Security headers, nonce-based CSP, request IDs, structured logging   | Implemented                     |
+| Registration, email verification, sign-in, password reset            | Implemented (outbox mail only)  |
+| Server-side sessions, revocation, account lockout                    | Implemented                     |
+| Organisation roles, permission matrix, resource ownership checks     | Implemented                     |
+| Account area (`/account`) and account APIs                           | Implemented                     |
+| Public website: 7 pathways, about, how it works, legal drafts        | Implemented                     |
+| SEO: canonical metadata, Open Graph image, sitemap, robots           | Implemented                     |
+| Contact form with shared client/server validation                    | Implemented (no delivery)       |
+| Unit, database and browser test suites                               | Implemented                     |
+| Funding-provider and opportunity registry with evidence and review   | Implemented (no data)           |
+| Public opportunity catalogue with search and published-only reads    | Implemented (no data)           |
+| Discovery: source registry, SSRF-safe retrieval, connectors, dedupe  | Implemented (disabled, no data) |
+| Curated CSV/JSON opportunity import (draft-only)                     | Implemented                     |
+| Reviewer/admin console, applications, documents, billing             | Not implemented                 |
 
 The `/status` page renders the live readiness report, including subsystems that are
 deliberately not configured yet.
@@ -80,6 +84,9 @@ Full instructions, including database creation, test databases and troubleshooti
 - [`docs/AUTHENTICATION.md`](docs/AUTHENTICATION.md) — accounts, sessions, roles, authorisation
 - [`docs/AUTHORISATION.md`](docs/AUTHORISATION.md) — access-context model and private read-path inventory
 - [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) — tables, constraints, lifecycle, seed, migrations
+- [`docs/DISCOVERY.md`](docs/DISCOVERY.md) — discovery architecture, retrieval policy, extraction, dedupe
+- [`docs/DISCOVERY_SOURCE_POLICY.md`](docs/DISCOVERY_SOURCE_POLICY.md) — which sources may be registered
+- [`docs/DISCOVERY_VERIFICATION.md`](docs/DISCOVERY_VERIFICATION.md) — candidate → reviewer → published
 - [`docs/SECURITY.md`](docs/SECURITY.md) — security posture, controls, reporting
 - [`docs/ENGINEERING_GOVERNANCE.md`](docs/ENGINEERING_GOVERNANCE.md) — definition of done, evidence rules
 - [`docs/adr/0001-foundation-architecture.md`](docs/adr/0001-foundation-architecture.md) — stack decision
