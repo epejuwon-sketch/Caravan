@@ -188,11 +188,44 @@ production without `ALLOW_PROD_SEED=true`.
 - Plans, prices, subscriptions, entitlements, payments — P13/P14. The audit found no approved
   pricing, so no commercial schema was invented.
 - Notifications, saved searches, search indexes — P09/P12.
-- Admin UI, API routes, background jobs. P04 adds no HTTP surface; the public site is unchanged.
+- Admin console, background scheduler. P08 adds an internal `/review` screen and CLI provisioning;
+  it adds no public HTTP surface.
 - Row-level security. Authorisation is enforced in the application layer in P05/P06 and must be
   backed by tests before any multi-tenant read path ships.
 
-## 8. Adding a migration
+## 8. Review domain (P08)
+
+Eleven tables carry the human review workflow. All are additive; nothing existing was deleted.
+
+| Table                          | Purpose                                                        | Notes                                                                   |
+| ------------------------------ | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `reviewers`                    | One row per user granted review authority                      | `status` is `active`, `suspended` or `revoked`; unique on `user_id`     |
+| `reviewer_permissions`         | The specific things a reviewer may do                          | Unique on (`reviewer_user_id`, `permission`) where `revoked_at is null` |
+| `reviewer_events`              | Grant, suspend, reactivate, revoke and permission changes      | Append-only trigger                                                     |
+| `review_assignments`           | Who holds a record, and since when                             | Partial unique index: one active holder per subject                     |
+| `review_decisions`             | Candidate and record decisions                                 | Append-only trigger; stores previous/new state                          |
+| `evidence_decisions`           | Accept/reject/inconclusive/request-more for a claim            | Append-only trigger; reason is required                                 |
+| `claim_conflicts`              | Two accepted claims that disagree                              | Open conflicts block verification                                       |
+| `duplicate_resolutions`        | One row per resolved candidate match                           | Unique on `match_id`                                                    |
+| `discovery_change_assessments` | Impact of a `discovery_candidate_changes` row                  | Unique on `change_id`; idempotent sweeps                                |
+| `opportunity_status_history`   | Every lifecycle transition with actor and reason               | Append-only trigger                                                     |
+| `review_tasks`                 | Recheck, conflict, material-change and source-unavailable work | Optimistic `version` for concurrent closes                              |
+
+Columns added to existing tables: `opportunities.published_at`, `opportunities.archived_at`,
+`opportunity_sources.last_attempted_at`, `opportunity_sources.last_success_at`,
+`opportunity_evidence.last_attempted_at`, plus `opportunities.merged_into_opportunity_id` (P07).
+
+Check constraints worth knowing:
+
+- `opportunities_published_at_matches_status`: `published`/`expired`/`suspended`/`withdrawn` must
+  have `published_at`; `draft`/`pending_review`/`verified`/`rejected` must not. `archived` may have
+  either, because archiving a published record keeps its publication date.
+- `opportunity_sources_attempt_after_retrieval`: a check attempt cannot precede retrieval.
+
+Enums extended in P08: `evidence_status` gains `inconclusive`, `requires_recheck`, `superseded`;
+`opportunity_status` gains `suspended`, `withdrawn`. Enum values are appended, never reordered.
+
+## 9. Adding a migration
 
 ```bash
 # 1. edit or add a file under src/modules/database/schema/ and export it from index.ts
@@ -203,5 +236,8 @@ npm run db:status
 npm run test:db                # fresh-database + upgrade coverage
 ```
 
-`drizzle-kit` does not model triggers. The three trigger groups in `0001_core_domain.sql` are
-maintained by hand and must be copied into any migration that recreates those tables.
+`drizzle-kit` does not model triggers. The three trigger groups in `0001_core_domain.sql` and the
+six review triggers appended by hand to `0008_human_verification.sql` must be copied into any
+migration that recreates those tables. P08 also split a generated migration in two
+(`0007_enum_extensions.sql` adds enum values; `0008_human_verification.sql` creates the tables that
+use them) because PostgreSQL refuses to use a new enum value in the transaction that adds it.

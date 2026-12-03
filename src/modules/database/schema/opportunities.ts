@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   uuid,
   varchar,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 import {
@@ -90,6 +91,15 @@ export const opportunities = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
+    /**
+     * Set when a reviewer confirms this record duplicates another. The record is
+     * kept (with its sources and evidence) but archived, so it can never be
+     * published and the mapping can be reversed.
+     */
+    mergedIntoOpportunityId: uuid("merged_into_opportunity_id").references(
+      (): AnyPgColumn => opportunities.id,
+      { onDelete: "restrict", onUpdate: "cascade" },
+    ),
   },
   (table) => [
     uniqueIndex("opportunities_slug_unique_idx").on(table.slug),
@@ -149,7 +159,15 @@ export const opportunities = pgTable(
     ),
     check(
       "opportunities_published_at_matches_status",
-      sql`(${table.status} in ('published', 'expired', 'archived')) = (${table.publishedAt} is not null)`,
+      sql`(${table.status} not in ('published', 'expired', 'suspended', 'withdrawn') or ${table.publishedAt} is not null) and (${table.status} not in ('draft', 'pending_review', 'verified', 'rejected') or ${table.publishedAt} is null)`,
+    ),
+    check(
+      "opportunities_merge_not_self",
+      sql`${table.mergedIntoOpportunityId} is null or ${table.mergedIntoOpportunityId} <> ${table.id}`,
+    ),
+    check(
+      "opportunities_merged_not_published",
+      sql`${table.mergedIntoOpportunityId} is null or ${table.status} <> 'published'`,
     ),
     check(
       "opportunities_archived_at_matches_status",

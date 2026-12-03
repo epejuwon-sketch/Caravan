@@ -1,0 +1,2 @@
+ALTER TABLE "opportunities" DROP CONSTRAINT "opportunities_published_at_matches_status";--> statement-breakpoint
+ALTER TABLE "opportunities" ADD CONSTRAINT "opportunities_published_at_matches_status" CHECK (("opportunities"."status" not in ('published', 'expired', 'suspended', 'withdrawn') or "opportunities"."published_at" is not null) and ("opportunities"."status" not in ('draft', 'pending_review', 'verified', 'rejected') or "opportunities"."published_at" is null));

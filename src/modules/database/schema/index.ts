@@ -13,3 +13,4 @@ export * from "./applications";
 export * from "./audit";
 export * from "./auth";
 export * from "./discovery";
+export * from "./review";

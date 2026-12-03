@@ -37,7 +37,8 @@ repository should be read as a working funding service.
 | Public opportunity catalogue with search and published-only reads    | Implemented (no data)           |
 | Discovery: source registry, SSRF-safe retrieval, connectors, dedupe  | Implemented (disabled, no data) |
 | Curated CSV/JSON opportunity import (draft-only)                     | Implemented                     |
-| Reviewer/admin console, applications, documents, billing             | Not implemented                 |
+| Reviewer console (`/review`), verification workflow, source recheck  | Implemented (CLI provisioning)  |
+| Admin console, applications, documents, billing                      | Not implemented                 |
 
 The `/status` page renders the live readiness report, including subsystems that are
 deliberately not configured yet.
@@ -75,6 +76,8 @@ Full instructions, including database creation, test databases and troubleshooti
 | `npm run db:seed`                | Seed reference data only (idempotent)                  |
 | `npm run db:migrate`             | Apply pending migrations                               |
 | `npm run db:status` / `db:check` | Read-only migration and connectivity checks            |
+| `npm run reviewer:provision`     | Grant, suspend or revoke reviewer authority (CLI only) |
+| `npm run review:sweep`           | Classify source changes and open recheck tasks         |
 | `npm run verify`                 | Format check, lint, typecheck, unit tests, build       |
 
 ## Documentation
@@ -87,6 +90,7 @@ Full instructions, including database creation, test databases and troubleshooti
 - [`docs/DISCOVERY.md`](docs/DISCOVERY.md) — discovery architecture, retrieval policy, extraction, dedupe
 - [`docs/DISCOVERY_SOURCE_POLICY.md`](docs/DISCOVERY_SOURCE_POLICY.md) — which sources may be registered
 - [`docs/DISCOVERY_VERIFICATION.md`](docs/DISCOVERY_VERIFICATION.md) — candidate → reviewer → published
+- [`docs/REVIEW_WORKFLOW.md`](docs/REVIEW_WORKFLOW.md) — reviewer grants, evidence, checklist, freshness, `/review`
 - [`docs/SECURITY.md`](docs/SECURITY.md) — security posture, controls, reporting
 - [`docs/ENGINEERING_GOVERNANCE.md`](docs/ENGINEERING_GOVERNANCE.md) — definition of done, evidence rules
 - [`docs/adr/0001-foundation-architecture.md`](docs/adr/0001-foundation-architecture.md) — stack decision

@@ -8,14 +8,15 @@ Work only inside this repository.
 ## Current state
 
 Foundation build (v0.1.0), the public platform, the core data model, the identity layer, the
-opportunity registry and discovery/ingestion. Branch `p07-discovery-ingestion`, 2026-12-03. Next.js
-16 + React 19 + TypeScript strict + PostgreSQL 17 + Drizzle + Auth.js (NextAuth v5), with unit,
-database and browser suites (284 unit, 214 database, 43 browser tests passing locally).
+opportunity registry, discovery/ingestion and the human review workflow. Branch
+`p08-human-verification`, 2026-12-03. Next.js 16 + React 19 + TypeScript strict + PostgreSQL 17 +
+Drizzle + Auth.js (NextAuth v5), with unit, database and browser suites (302 unit, 251 database,
+47 browser tests passing locally).
 
 Exists: the public website (home, about, how it works, who we serve, seven `/for-*` pathways,
 opportunities catalogue and detail, contact, legal drafts, status), content model in `src/content/`,
 SEO (metadata, sitemap, robots, Open Graph image), contact form with shared validation, environment
-contract, database client, the core domain schema (37 tables, 21 enums, check constraints, append-only
+contract, database client, the core domain schema (54 tables, 39 enum types, check constraints, append-only
 triggers, publication guard), idempotent reference seed, typed repositories, liveness and readiness
 endpoints, security headers/CSP, structured logging with redaction, request IDs, payment mode
 detection with a live-key safety gate, tooling and CI workflows.
@@ -34,8 +35,16 @@ change log, duplicate assessment, a curated CSV/JSON import, draft-only ingestio
 pending claims), and a run log with per-run errors. Discovery is disabled by default and never
 publishes.
 
+Also exists: the human review workflow — reviewer grants with per-permission authority (no
+reviewer role), an append-only decision trail, evidence accept/reject with a meaningful-excerpt
+rule, claim conflict detection and resolution, duplicate confirmation with a non-destructive merge,
+a seven-item verification checklist that refuses waivers on identity/funding/eligibility/dates,
+publication as a separate permission gated on source freshness, material-change demotion to
+`suspended`, `withdrawn` as a first-class state, source recheck tasks, and a `/review` queue and
+record screen. Reviewer provisioning is a CLI action; nothing in the UI can grant authority.
+
 Does not exist: transactional email delivery to real inboxes (outbox only), MFA/passkeys/SSO,
-organisation invitations, email change, account deletion or export, an admin or reviewer console,
+organisation invitations, email change, account deletion or export, an admin console,
 search ranking, application submission, file storage, notifications, billing, background jobs,
 a deployed cron for discovery, partner API adapters, contact delivery, any deployment. There is no
 opportunity record in any environment: every published record ever rendered was a test fixture, and
@@ -48,9 +57,10 @@ Sources of truth:
 - `docs/DISCOVERY.md` — discovery architecture, retrieval policy, extraction, dedupe, import, config
 - `docs/DISCOVERY_SOURCE_POLICY.md` — which sources may be registered, and how they are removed
 - `docs/DISCOVERY_VERIFICATION.md` — candidate → reviewer → published, and what is still missing
+- `docs/REVIEW_WORKFLOW.md` — reviewer grants, evidence rules, checklist, freshness, sweeps, `/review`
 - `docs/PUBLIC_PLATFORM.md` — public routes, content model and contact API
 - `CARAVAN_CAPABILITY_REGISTER.md` — per-capability status
-- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G P02, §H P03, §I P04, §J P05, §K P05-1, §L P06, §M P06-1, §N P07)
+- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G P02, §H P03, §I P04, §J P05, §K P05-1, §L P06, §M P06-1, §N P07, §O P08)
 - `docs/AUTHENTICATION.md` — accounts, sessions, roles, threat model, config
 - `docs/AUTHORISATION.md` — access-context model and the full private read-path inventory
 - `CARAVAN_RISK_REGISTER.md` — risks and mitigations
@@ -95,7 +105,7 @@ Setup and troubleshooting: `docs/DEVELOPMENT.md`.
 ## Structure
 
 ```
-src/app/                 App Router pages and route handlers
+src/app/                 App Router pages and route handlers (`/review` is internal, noindex)
 src/content/             All public copy and page registry (never inline copy in components)
 src/components/          UI primitives, navigation, home sections, forms
 src/lib/                 cross-cutting: logger, errors, api-response, request-id, csp, rate-limit, version
@@ -104,6 +114,8 @@ src/modules/database/    client.ts, schema/, seed/, repositories/, migrations.ts
 src/modules/discovery/   config, retrieval/ (SSRF + HTTP + fetcher), connectors/, parsers/,
                          normalisation/, extraction/, deduplication/, repositories/, ingestion/,
                          import/, scheduling/, services/
+src/modules/review/      permissions, authorisation, shared (freshness/hashing), evidence,
+                         verification, changes, duplicates, assignment, queue
 src/modules/auth/        Auth.js config, service, store, tokens, http helpers, actor resolution
 src/modules/authz/       role matrix, organisation and resource authorisation
 src/modules/accounts/    account overview, profile update, own-document listing
@@ -212,13 +224,25 @@ tests/{unit,api,db,e2e,e2e-auth}/ Vitest and Playwright suites
    and a recorded approval exists.
 5. Frontend changes are functional only until P19 (consolidation, responsive, accessibility).
 6. Every capability change updates the ledger and the capability register.
+7. Review authority is a grant, never a role. Provisioning is CLI-only and needs a verified
+   operator; every grant change writes `reviewer_events` and `audit_events`. Suspension takes
+   effect on the next request, not the next sign-in.
+8. Nothing may move a record to `verified` or `published` without an `Actor` (session-derived) and
+   the specific permission. A `SystemContext` is refused for those two states. Never add an
+   "auto-approve" path, not even behind a flag.
+9. Review history is append-only in the database (triggers on `evidence_decisions`,
+   `review_decisions`, `opportunity_status_history`, `reviewer_events`). Never write an UPDATE or
+   DELETE against those tables; correct a decision by recording another one.
+10. A failed source check updates `last_attempted_at` only. Only a successful check moves
+    `last_checked_at`, `last_success_at` and `opportunities.last_source_checked_at`.
 
 ## Next milestone
 
-P07 — discovery, ingestion and provenance: a source registry with a domain allow-list, manual entry,
-curated CSV/JSON import, a partner adapter interface, dedupe and an ingestion run log, all landing in
-`draft` only. Open owner decisions: hosting, managed PostgreSQL provider, transactional email provider,
-licence, AI-assisted discovery scope, and the location of the Freebuff programme specification.
+P09 — search, filtering and the discovery experience: weighted Postgres full-text search over
+published records, facets (country, region, sector, entity type, funding range, currency, deadline
+window, funder), sorting, pagination and honest zero-result states. Open owner decisions: hosting,
+managed PostgreSQL provider, transactional email provider, licence, AI-assisted discovery scope,
+reviewer staffing, and the location of the Freebuff programme specification.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

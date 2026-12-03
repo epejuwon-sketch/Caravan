@@ -1,0 +1,4 @@
+ALTER TABLE "opportunity_sources" ADD COLUMN "last_attempted_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "opportunity_sources" ADD COLUMN "last_success_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "opportunity_sources" ADD CONSTRAINT "opportunity_sources_attempt_after_retrieval" CHECK ("opportunity_sources"."last_attempted_at" is null or "opportunity_sources"."last_attempted_at" >= "opportunity_sources"."retrieved_at");--> statement-breakpoint
+ALTER TABLE "opportunity_sources" ADD CONSTRAINT "opportunity_sources_success_matches_checked" CHECK ("opportunity_sources"."last_success_at" is null or "opportunity_sources"."last_success_at" = "opportunity_sources"."last_checked_at");

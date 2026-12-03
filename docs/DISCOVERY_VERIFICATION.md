@@ -64,3 +64,11 @@ Discovery never writes `accepted` evidence, never writes `verified` or
 
 These are tracked in `CARAVAN_IMPLEMENTATION_ROADMAP.md`; none of them is
 simulated or claimed as working.
+
+## 6. P08 implementation
+
+The workflow described above is now implemented: reviewer grants, evidence decisions, claim
+conflicts, duplicate resolution, the verification checklist, publication gated on freshness,
+material-change demotion, `withdrawn`, recheck tasks and the `/review` screen. The operational
+detail — permission names, CLI commands, freshness thresholds and the sweep behaviour — is in
+[`docs/REVIEW_WORKFLOW.md`](REVIEW_WORKFLOW.md). Discovery still never verifies or publishes.

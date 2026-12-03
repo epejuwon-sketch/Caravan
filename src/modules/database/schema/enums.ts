@@ -126,6 +126,8 @@ export const opportunityStatus = pgEnum("opportunity_status", [
   "pending_review",
   "verified",
   "published",
+  "suspended",
+  "withdrawn",
   "rejected",
   "expired",
   "archived",
@@ -152,6 +154,9 @@ export const evidenceStatus = pgEnum("evidence_status", [
   "pending",
   "accepted",
   "rejected",
+  "inconclusive",
+  "requires_recheck",
+  "superseded",
   "stale",
   "unreachable",
 ]);
@@ -160,6 +165,113 @@ export const sourceCheckOutcome = pgEnum("source_check_outcome", [
   "ok",
   "changed",
   "unreachable",
+]);
+
+/**
+ * Reviewer authority. A reviewer grant is separate from an organisation role:
+ * it is platform-wide, granted by an operator, and carries an explicit
+ * permission set. Suspension is distinct from revocation so a reviewer can be
+ * paused without losing the record of who they were.
+ */
+export const reviewerStatus = pgEnum("reviewer_status", [
+  "active",
+  "suspended",
+  "revoked",
+]);
+
+export const reviewerPermission = pgEnum("reviewer_permission", [
+  "review_queue.read",
+  "review_candidate.inspect",
+  "review_candidate.assign",
+  "review_candidate.edit",
+  "review_evidence.accept",
+  "review_evidence.reject",
+  "review_duplicate.resolve",
+  "review_opportunity.verify",
+  "review_opportunity.reject",
+  "review_opportunity.archive",
+  "review_opportunity.publish",
+  "review_opportunity.withdraw",
+  "review_source.recheck",
+]);
+
+export const reviewSubjectType = pgEnum("review_subject_type", [
+  "candidate",
+  "opportunity",
+]);
+
+export const reviewTaskType = pgEnum("review_task_type", [
+  "material_change",
+  "recheck",
+  "conflict",
+  "duplicate",
+  "reverification",
+  "source_unavailable",
+  "reconsideration",
+]);
+
+export const reviewTaskStatus = pgEnum("review_task_status", [
+  "open",
+  "in_progress",
+  "resolved",
+  "dismissed",
+]);
+
+export const reviewDecision = pgEnum("review_decision", [
+  "accept",
+  "reject",
+  "request_information",
+  "return_to_draft",
+  "defer",
+  "inconclusive",
+]);
+
+export const evidenceDecisionKind = pgEnum("evidence_decision_kind", [
+  "accept",
+  "reject",
+  "inconclusive",
+  "request_more",
+]);
+
+export const duplicateDecision = pgEnum("duplicate_decision", [
+  "confirmed_duplicate",
+  "not_duplicate",
+  "related_programme",
+  "keep_separate",
+  "request_more",
+]);
+
+export const claimConflictStatus = pgEnum("claim_conflict_status", ["open", "resolved"]);
+
+export const claimConflictResolution = pgEnum("claim_conflict_resolution", [
+  "accepted_primary",
+  "accepted_secondary",
+  "reviewer_corrected",
+  "dismissed",
+]);
+
+export const changeImpact = pgEnum("change_impact", ["material", "non_material"]);
+
+export const verificationOutcome = pgEnum("verification_outcome", [
+  "verified",
+  "rejected",
+  "deferred",
+]);
+
+export const verificationItem = pgEnum("verification_item", [
+  "provider_identity",
+  "programme_identity",
+  "funding",
+  "eligibility",
+  "dates",
+  "application",
+  "availability",
+]);
+
+export const checklistItemStatus = pgEnum("checklist_item_status", [
+  "satisfied",
+  "not_applicable",
+  "failed",
 ]);
 
 export const eligibilityCriterionType = pgEnum("eligibility_criterion_type", [
@@ -235,6 +347,20 @@ export type DocumentUploadStatus = (typeof documentUploadStatus.enumValues)[numb
 export type DocumentVerificationStatus =
   (typeof documentVerificationStatus.enumValues)[number];
 export type ApplicationStatus = (typeof applicationStatus.enumValues)[number];
+export type ReviewerStatus = (typeof reviewerStatus.enumValues)[number];
+export type ReviewerPermission = (typeof reviewerPermission.enumValues)[number];
+export type ReviewSubjectType = (typeof reviewSubjectType.enumValues)[number];
+export type ReviewTaskType = (typeof reviewTaskType.enumValues)[number];
+export type ReviewTaskStatus = (typeof reviewTaskStatus.enumValues)[number];
+export type ReviewDecisionKind = (typeof reviewDecision.enumValues)[number];
+export type EvidenceDecision = (typeof evidenceDecisionKind.enumValues)[number];
+export type DuplicateDecision = (typeof duplicateDecision.enumValues)[number];
+export type ClaimConflictStatus = (typeof claimConflictStatus.enumValues)[number];
+export type ClaimConflictResolution = (typeof claimConflictResolution.enumValues)[number];
+export type ChangeImpact = (typeof changeImpact.enumValues)[number];
+export type VerificationOutcome = (typeof verificationOutcome.enumValues)[number];
+export type VerificationItem = (typeof verificationItem.enumValues)[number];
+export type ChecklistItemStatus = (typeof checklistItemStatus.enumValues)[number];
 
 export const authTokenPurpose = pgEnum("auth_token_purpose", [
   "email_verification",

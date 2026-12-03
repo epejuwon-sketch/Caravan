@@ -467,3 +467,54 @@ a fetcher.
 | O-6 | Pages that render opportunities only in JavaScript produce no candidate | A headless browser would add a large, unverifiable dependency; the limitation is recorded per run | P08+ |
 | O-7 | Candidate matching is bounded to 1,000 opportunities and 5,000 source URLs per run | Correct for the current catalogue size; needs a blocking key before the catalogue is large | P09 |
 | O-8 | A curated import trusts the reviewer's row for the amount and deadline | The row still carries the official URL and the draft is unverified; the reviewer accepts the claim explicitly | P08 |
+
+## O. P08 human verification, review workflow and lifecycle control (branch `p08-human-verification`, 2026-12-03)
+
+Baseline: `b018817` (`p07-discovery-ingestion`). Commands were run in this workspace against the
+local development database (`caravan_dev`, 11 migrations) and the test database. No command
+contacted a funder, a payment provider or any external service. Every fixture is synthetic.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| O-01 | The review schema applies cleanly and the database is current | `npm run db:migrate`; `npm run db:status` | `state UP_TO_DATE`, `applied 11 / expected 11` | VERIFIED |
+| O-02 | Enum values were added without rewriting the enum | `drizzle/0007_enum_extensions.sql`; `tests/db/schema.test.ts` | `opportunity_status` = draft, pending_review, verified, published, suspended, withdrawn, rejected, expired, archived; `evidence_status` = pending, accepted, rejected, inconclusive, requires_recheck, superseded, stale, unreachable | TESTED |
+| O-03 | The review tables exist with the declared columns | `tests/db/schema.test.ts`; `tests/db/migrations.test.ts` | table inventory now lists 54 tables including the eleven review tables; the migration suite re-applies 0001–0010 in a temporary database | TESTED |
+| O-04 | Review history is append-only in the database | `tests/db/review-authorisation.test.ts` › "keeps reviewer events append-only"; `tests/db/review-evidence.test.ts` › "keeps evidence decisions append-only" | `UPDATE` on `reviewer_events` and `evidence_decisions` raises a trigger error; the six review triggers were created by `0008_human_verification.sql` | TESTED |
+| O-05 | A reviewer grant is required before any review read or write | `tests/db/review-authorisation.test.ts` › "denies the queue to an account with no grant"; "denies an action the reviewer was not granted" | both return `FORBIDDEN` | TESTED |
+| O-06 | Suspension and revocation take effect without a new sign-in | same file › "suspends a reviewer immediately, including an existing session"; "revokes authority and every active permission together" | queue call before suspension succeeds, after suspension returns `FORBIDDEN`; revocation sets `status = revoked` and closes every active permission row | TESTED |
+| O-07 | Only a verified operator can grant authority, and only once | same file › "refuses a grant from an operator without a verified email"; "refuses a second grant while the reviewer is active" | `FORBIDDEN` for the unverified operator; `CONFLICT` for the duplicate grant; no `reviewer.granted` audit row in the refused case | TESTED |
+| O-08 | A bare link cannot be accepted as evidence | `tests/db/review-evidence.test.ts` › "refuses to accept a bare link as evidence" | `BAD_REQUEST` | TESTED |
+| O-09 | Accepting and rejecting a claim records the decision and the reason | same file › "accepts a claim that carries source text…"; "rejects a claim and records why" | evidence status becomes `accepted`/`rejected`; one `evidence_decisions` row each; `evidence.accept` audit event | TESTED |
+| O-10 | Contradictory accepted claims raise a conflict and block verification | same file › "detects contradictory claims and blocks verification until resolved" | 1 conflict created; `verifyOpportunity` returns `CONFLICT`; after resolution the conflict list is empty and `opportunity.conflict_resolved` is audited | TESTED |
+| O-11 | Two claims that agree do not raise a conflict | same file › "does not flag two sources that say the same thing" | `created = 0` | TESTED |
+| O-12 | A confirmed duplicate is archived, not deleted, and cannot be published | same file › "merges the duplicate draft into the canonical record without deleting it" | duplicate draft `status = archived`, `merged_into_opportunity_id` set, candidate `status = duplicate`; a second resolution returns `CONFLICT` | TESTED |
+| O-13 | A "not duplicate" decision leaves both records intact | same file › "keeps two records separate when they are not duplicates" | candidate stays `new`; `merged_into_opportunity_id` null | TESTED |
+| O-14 | Confirming a duplicate without a canonical record is refused | same file › "refuses a confirmed duplicate with no canonical record" | `BAD_REQUEST` | TESTED |
+| O-15 | A complete checklist backed by accepted claims verifies the record | `tests/db/review-lifecycle.test.ts` › "verifies a record when every checklist item cites accepted evidence" | status `verified`; one `opportunity_verifications` row; `opportunity.verified` audit; history row present | TESTED |
+| O-16 | Incomplete, waived, pending and stale checklists are refused | same file › four refusal tests | each returns `BAD_REQUEST` or `CONFLICT` with a stated problem | TESTED |
+| O-17 | Verification and publication are separate permissions | same file › "separates verification from publication" | a reviewer with the default grant is refused `FORBIDDEN` on publish | TESTED |
+| O-18 | Publication sets `published_at` and is audited | same file › "publishes a verified record and records the audit event" | status `published`, `published_at` non-null, `opportunity.published` audit event | TESTED |
+| O-19 | Publication is refused when the last successful source check is older than 60 days | same file › "refuses to publish a record whose source check is overdue" | `CONFLICT` | TESTED |
+| O-20 | Withdrawal hides a published record and preserves its history | same file › "withdraws a published record and removes it from the public catalogue" | status `withdrawn`, `published_at` retained, `findPublishedOpportunityBySlug` returns undefined, `opportunity.withdrawn` audited | TESTED |
+| O-21 | A material source change suspends a published record once | same file › "suspends a published record when its deadline changes materially" | status `suspended`; one `material_change` task; deadline claim `requires_recheck`; a second sweep assesses 0 and creates 0 | TESTED |
+| O-22 | A presentational change does nothing | same file › "does not open work for a presentational change" | `material = 0`, `tasksCreated = 0`, record stays `published` | TESTED |
+| O-23 | A failed source check never moves the successful check time | same file › "does not move the successful check time when a check fails"; "opens a recheck task for an unreachable source…" | `last_checked_at` unchanged after a `changed` outcome; an `unreachable` outcome sets the source status, opens one task, and leaves the opportunity `published` | TESTED |
+| O-24 | The queue filters by category, assignment and free text | same file › "lists pending evidence and supports category and assignment filters" | pending claim appears; category filter returns only that category; unassigned and assigned-reviewer filters both find the record | TESTED |
+| O-25 | Change classification and checklist rules are unit-tested | `tests/unit/review-policy.test.ts` | 18 tests: material vs presentational fields, unknown field conservatism, every checklist refusal path, freshness thresholds | TESTED |
+| O-26 | The review area is gated and excluded from indexing | `npx playwright test tests/e2e/review.spec.ts` | 4 tests pass: signed-out redirect with `next`, detail-page redirect, unknown subject type 404, `/review` absent from `sitemap.xml` | TESTED |
+| O-27 | The production build includes the review routes | `npm run build` | route list contains `ƒ /review` and `ƒ /review/[subjectType]/[id]` | VERIFIED |
+| O-28 | The full suites still pass | `npm run test:unit`; `npm run test:db`; `npx playwright test tests/e2e/review.spec.ts` | 302 unit, 251 database, 4 new browser tests pass (47 browser tests total when the rest of the e2e suite is run) | TESTED |
+| O-29 | Type, lint and format gates are clean | `npm run typecheck`; `npm run lint`; `npm run format:check` | all exit 0 | VERIFIED |
+| O-30 | No auto-publish path exists | `grep` for `verified`/`published` transitions; `transitionOpportunityStatus` guard | `verified` and `published` are refused unless `actorType = "user"`; no service, job or script calls them without an `Actor` | VERIFIED |
+
+### Findings deferred from P08
+
+| ID | Finding | Why it is deferred | Milestone |
+|---|---|---|---|
+| P-1 | The sweeps have no scheduler | Needs a deployment target and job credentials | P18 |
+| P-2 | No email when review work is waiting | Needs a transactional email provider | P12 |
+| P-3 | Reviewer provisioning is a CLI, not a console | The admin console does not exist; a CLI with an audit trail is safer than a half-built screen | P15 |
+| P-4 | Publication is a single-person decision | A second approver is a product and staffing decision, not a code gap | P21 |
+| P-5 | The review screen is functional, not designed | Frontend consolidation and responsive verification belong to the designated frontend stage | P19 |
+| P-6 | `expired` is a state with no scheduled job | The public catalogue already hides closed records; the job needs a scheduler | P18 |
+| P-7 | No bulk review tools | Deliberate: bulk approval is the behaviour this stage exists to prevent | Not planned |

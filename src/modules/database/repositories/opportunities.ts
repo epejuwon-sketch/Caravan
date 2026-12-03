@@ -663,8 +663,12 @@ export async function findPublishedOpportunityBySlug(
 const ALLOWED_TRANSITIONS: Record<OpportunityStatus, readonly OpportunityStatus[]> = {
   draft: ["pending_review", "rejected", "archived"],
   pending_review: ["verified", "rejected", "draft"],
-  verified: ["published", "rejected", "archived"],
-  published: ["expired", "archived"],
+  // A verified record returns to review when its source changes materially.
+  verified: ["published", "rejected", "archived", "pending_review"],
+  // A published record leaves public view when suspended or withdrawn.
+  published: ["expired", "archived", "suspended", "withdrawn"],
+  suspended: ["published", "pending_review", "archived", "withdrawn"],
+  withdrawn: ["archived"],
   rejected: ["draft", "archived"],
   expired: ["archived"],
   archived: ["draft"],
@@ -696,7 +700,18 @@ export async function transitionOpportunityStatus(
   context: AccessContext,
   input: TransitionOpportunityInput,
 ): Promise<Opportunity> {
-  requireSystemContext(context, ["admin_console"]);
+  requireSystemContext(context, ["admin_console", "background_job"]);
+
+  // Verification and publication are human decisions. A system context may
+  // expire, suspend or archive, but it may never assert that a person approved.
+  if (
+    (input.toStatus === "verified" || input.toStatus === "published") &&
+    input.actorType !== "user"
+  ) {
+    throw new AppError("Verification and publication require a named human actor.", {
+      code: "FORBIDDEN",
+    });
+  }
 
   return db.transaction(async (tx) => {
     const [current] = await tx

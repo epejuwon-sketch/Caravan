@@ -256,6 +256,40 @@ P08 must also add what P07 deliberately left out: a `withdrawn` state, `last_che
 automatic demotion on material change, and the reviewer screen. Nothing in P07 wrote `accepted`
 evidence, so P08 starts from a clean, unverified queue.
 
+### P08 status (2026-12-03, branch `p08-human-verification`)
+
+Delivered:
+
+- Reviewer grants with per-permission authority (`reviewers`, `reviewer_permissions`,
+  `reviewer_events`), provisioned only by CLI behind `REVIEWER_PROVISIONING_ENABLED` and a verified
+  operator. Suspension and revocation apply on the next request.
+- Evidence decisions (accept / reject / inconclusive / request more) with a meaningful-excerpt rule,
+  an append-only decision table, and audit events.
+- Claim conflict detection and resolution; open conflicts block verification.
+- Duplicate confirmation with a non-destructive merge (`archived` + `merged_into_opportunity_id`),
+  and a refusal to publish a merged record.
+- A seven-item verification checklist stored with the decision; identity, programme, funding,
+  eligibility, dates and application cannot be waived.
+- Publication as a separate permission, gated on a successful source check within 60 days, no open
+  material change and no open recheck.
+- `suspended` and `withdrawn` states; withdrawal hides a published record and keeps `published_at`.
+- Source checks that separate attempt from success, a freshness classification, a material-change
+  sweep that suspends published records and marks affected claims `requires_recheck`, and a recheck
+  sweep that opens tasks.
+- `/review` queue and `/review/[subjectType]/[id]` record screen with server actions; every action
+  delegates to a service that checks the grant and permission.
+- 37 new database tests, 18 new unit tests and 4 new browser tests; 302 unit, 251 database and 47
+  browser tests pass locally.
+
+Not delivered, and why: no scheduler (P18), no review notification email (P12), no reviewer console
+for provisioning (P15), no second-approver rule (product decision, P21), no frontend redesign (P19).
+The review screen is functional, keyboard-operable and labelled, but it has not been through the
+responsive and accessibility verification pass.
+
+**Carried into P09.** Search and facets must read only `published` records — the public read path
+already enforces that — and must not surface `suspended`, `withdrawn`, `expired` or merged records.
+P09 should also add a blocking key for duplicate assessment before the catalogue grows.
+
 ## P09 — Search, filtering and discovery experience
 
 1. **Objective.** Let users find relevant, currently valid opportunities quickly and understand why each result matched.

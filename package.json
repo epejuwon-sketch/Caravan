@@ -29,7 +29,9 @@
     "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test:unit && npm run build",
     "db:seed": "tsx scripts/db-seed.ts",
     "test:e2e:auth": "playwright test --config playwright.auth.config.ts",
-    "discovery:run": "tsx scripts/discovery-run.ts"
+    "discovery:run": "tsx scripts/discovery-run.ts",
+    "reviewer:provision": "tsx scripts/reviewer-provision.ts",
+    "review:sweep": "tsx scripts/review-sweep.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

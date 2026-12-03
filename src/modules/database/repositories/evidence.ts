@@ -185,17 +185,21 @@ export async function recordSourceCheck(
     if (!check)
       throw new AppError("Source check insert returned no row.", { code: "INTERNAL" });
 
+    // A failed check is an attempt, not a success. Only `ok` moves the
+    // successful timestamps, so a dead link cannot make a record look current.
+    const succeeded = input.outcome === "ok";
     const [source] = await tx
       .update(opportunitySources)
       .set({
-        lastCheckedAt: checkedAt,
+        lastAttemptedAt: checkedAt,
+        ...(succeeded ? { lastCheckedAt: checkedAt, lastSuccessAt: checkedAt } : {}),
         ...(input.outcome === "unreachable" ? { status: "unreachable" as const } : {}),
         ...(input.outcome === "changed" ? { status: "stale" as const } : {}),
       })
       .where(eq(opportunitySources.id, input.sourceId))
       .returning({ opportunityId: opportunitySources.opportunityId });
 
-    if (source) {
+    if (succeeded && source) {
       await tx
         .update(opportunities)
         .set({ lastSourceCheckedAt: checkedAt })

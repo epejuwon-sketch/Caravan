@@ -20,16 +20,16 @@
 | Status | Count |
 |---|---|
 | IMPLEMENTED | 2 |
-| TESTED | 57 |
-| VERIFIED | 3 (public opportunity listing and detail, L-07/L-08; published-only catalogue reads, M-09) |
+| TESTED | 74 |
+| VERIFIED | 3 (public opportunity listing and detail; published-only catalogue reads) |
 | PARTIALLY_IMPLEMENTED | 19 |
 | SIMULATED | 0 |
 | BLOCKED | 8 (blocked capability dependencies B-01…B-08) |
-| NOT_IMPLEMENTED | 62 |
+| NOT_IMPLEMENTED | 53 |
 
-Total capability rows: 143. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities. Counts last recomputed at P07 by parsing every capability row in this file.
+Total capability rows: 151. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities. Counts last recomputed at P08 by parsing every capability row in this file.
 
-Last updated: P07 discovery and ingestion (branch `p07-discovery-ingestion`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I, P05 in §J, P05-1 in §K, P06 in §L, P06-1 in §M and P07 in §N. VERIFIED still means "exercised locally against a production build", not "deployed": nothing is deployed and no transactional email provider is connected.
+Last updated: P08 human verification (branch `p08-human-verification`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I, P05 in §J, P05-1 in §K, P06 in §L, P06-1 in §M, P07 in §N and P08 in §O. VERIFIED still means "exercised locally against a production build", not "deployed": nothing is deployed and no transactional email provider is connected.
 
 ## Platform foundation
 
@@ -77,24 +77,32 @@ Last updated: P07 discovery and ingestion (branch `p07-discovery-ingestion`, 202
 |---|---|---|---|---|
 | O-01 | Opportunity data model (canonical field contract) | TESTED | `opportunities` covers title, provider, type, funding structure and amount, currency, opening and closing dates, rolling deadline, application URL and process; reference joins for categories, countries, beneficiary types and required documents (I-01, L-01) | P04 |
 | O-02 | Funder / funding-organisation registry | TESTED | `funding_providers` with normalised name, unique slug index, duplicate candidates that are never merged, archive with timestamp and provider source references (L-03) | P04 |
-| O-03 | Opportunity lifecycle state machine (draft → pending_review → verified → published → expired/archived) | TESTED | `ALLOWED_TRANSITIONS` in the repository rejects illegal jumps with `CONFLICT`; transitions need an `admin_console` system context, append a history row and write an audit event (L-02) | P06 |
-| O-04 | Provenance capture (manual, curated feed, partner API, crawler, AI-assisted) | NOT_IMPLEMENTED | No code | P07 |
-| O-05 | Source registry with domain allow-list | NOT_IMPLEMENTED | No code | P07 |
+| O-03 | Opportunity lifecycle state machine (draft → pending_review → verified → published → suspended/withdrawn/expired/archived) | TESTED | `ALLOWED_TRANSITIONS` rejects illegal jumps with `CONFLICT`; `verified` and `published` are refused unless the caller supplies a named human actor; every transition appends an append-only history row and an audit event (L-02, O-05) | P06, P08 |
+| O-04 | Provenance capture (manual, curated feed, partner API, crawler, AI-assisted) | TESTED | Every candidate records source, run, URL, canonical URL, content hash, extraction method and excerpt; curated CSV/JSON import and HTML/feed/sitemap crawlers write the same provenance; partner API adapters are an interface only and AI assistance does not exist (N-03, N-09, N-14) | P07 |
+| O-05 | Source registry with domain allow-list | TESTED | `discovery_sources` with per-source allow-lists, registration refused outside `admin_console`, plain HTTP refused, retire/suspend transitions (N-02, N-12) | P07 |
 | O-06 | Manual curation / admin entry | PARTIALLY_IMPLEMENTED | Create, update and transition exist as service and repository calls only; no admin route or UI, because no admin role exists (L-01, blocked on P15) | P15 |
-| O-07 | Curated feed / partner API ingestion | NOT_IMPLEMENTED | No integration code | P07 |
-| O-08 | Automated crawling / discovery | NOT_IMPLEMENTED | No crawler | P07 (later) |
+| O-07 | Curated feed / partner API ingestion | PARTIALLY_IMPLEMENTED | Curated CSV/JSON import reuses the draft path and reports bad rows per row; partner adapters exist as an interface with an empty registry (N-09, N-14) | P07, P08+ |
+| O-08 | Automated crawling / discovery | TESTED | SSRF-safe HTTP client, RSS/Atom/JSON Feed/sitemap/HTML connectors, deterministic extraction and draft-only ingestion; disabled by default and exercised only with injected fetchers (N-03…N-08, N-18) | P07 |
 | O-09 | AI-assisted discovery (advisory only) | NOT_IMPLEMENTED | No model integration | P07 (gated) |
-| O-10 | Deduplication across sources | NOT_IMPLEMENTED | No code | P07 |
+| O-10 | Deduplication across sources | TESTED | Canonical URL, provider+title and title-similarity matching writes `discovery_candidate_matches`; matches are flagged, never merged automatically; resolution is P08 (N-11, O-25) | P07, P08 |
 | O-11 | Evidence snapshotting (content hash + archived copy) | PARTIALLY_IMPLEMENTED | `opportunity_sources`, `opportunity_evidence` and `opportunity_source_checks` record publisher, reliability, retrieval time and last-checked time with database checks; no content hash and no archived copy (L-04, L-05) | P08 |
-| O-12 | Human verification workflow and reviewer sign-off | PARTIALLY_IMPLEMENTED | Source acceptance records a reviewer and is refused without one; the reviewer must be a real, active account with a verified email (M-02); the reviewer UI and review queue do not exist (L-05) | P08 |
-| O-13 | Source re-check / staleness detection | NOT_IMPLEMENTED | No scheduler | P08 |
-| O-14 | Expiry and withdrawal handling | NOT_IMPLEMENTED | No scheduler, no states | P08 |
-| O-15 | Verification audit trail | PARTIALLY_IMPLEMENTED | Every transition and evidence addition writes an append-only `audit_events` row; there is no reviewer-facing history view (L-02) | P08 |
+| O-12 | Human verification workflow and reviewer sign-off | TESTED | Reviewer grants with per-permission authority; seven-item checklist that refuses waivers on identity, funding, eligibility, dates and application; verification and publication are separate permissions; a `SystemContext` is refused for both (O-05…O-09) | P08 |
+| O-13 | Source re-check / staleness detection | TESTED | `recordSourceCheck` moves `last_attempted_at` on every attempt and `last_checked_at`/`last_success_at` only on success; `freshnessOf` classifies fresh/due/overdue/unavailable; the sweep opens recheck tasks but never withdraws or publishes (O-13, O-14) | P08 |
+| O-14 | Expiry and withdrawal handling | TESTED | `withdrawn` and `suspended` are first-class states; withdrawal hides a published record from the public catalogue while preserving `published_at` and history; expiry still has no scheduled job (O-14, O-15) | P08, P18 |
+| O-15 | Verification audit trail | TESTED | Append-only `evidence_decisions`, `review_decisions`, `opportunity_status_history` and `reviewer_events` enforced by database triggers; the record screen shows status and decision history (O-19) | P08 |
 | O-16 | Public opportunity listing | VERIFIED | `/opportunities` and `/opportunities/[slug]` render published records only, with funder, amount, availability, documents, application links and source evidence; exercised in a production build with a synthetic fixture and by Playwright (L-07, L-08) | P06 |
 | O-17 | Search (full text) | PARTIALLY_IMPLEMENTED | Keyword search over title, summary and provider name with `ILIKE` and escaped wildcards; no ranking, stemming or index (L-06) | P09 |
 | O-18 | Faceted filtering (geography, sector, eligibility, amount, deadline) | PARTIALLY_IMPLEMENTED | Category, country, applicant type, keyword and closing-after filters are applied in SQL and round-trip through the URL; amount and sector facets are not built (L-06, L-08) | P09 |
 | O-19 | Saved searches and alerts | NOT_IMPLEMENTED | No code | P12 |
 | O-20 | Eligibility matching (explainable, deterministic) | NOT_IMPLEMENTED | No code | P10 |
+| O-21 | Reviewer grants and per-permission authority | TESTED | `reviewers` + `reviewer_permissions` + append-only `reviewer_events`; no reviewer role; suspension applies on the next request; provisioning is CLI-only behind `REVIEWER_PROVISIONING_ENABLED` and a verified operator (O-05) | P08 |
+| O-22 | Review queue and record screen | TESTED | `/review` lists ten categories with category/status/country/source/age/assignee/text filters; `/review/[subjectType]/[id]` renders sources, claims, conflicts, duplicates, checklist, publication and lifecycle forms. Browser tests cover the access gate and sitemap exclusion only (O-06, O-20) | P08 |
+| O-23 | Evidence accept / reject with a meaningful-excerpt rule | TESTED | `decideEvidence` requires an eligible reviewer, a reason, and source text that is more than a bare link; decisions are append-only and audit-logged (O-07) | P08 |
+| O-24 | Claim conflict detection and resolution | TESTED | Accepted claims that disagree produce a `claim_conflicts` row and a task; open conflicts block verification; resolution needs a code and a note (O-08) | P08 |
+| O-25 | Duplicate confirmation with non-destructive merge | TESTED | `confirmed_duplicate` requires a canonical record, archives the duplicate with `merged_into_opportunity_id`, marks the candidate `duplicate`, and refuses publication of a merged record; nothing is deleted (O-10) | P08 |
+| O-26 | Material-change demotion and recheck tasks | TESTED | `sweepMaterialChanges` classifies changed fields, suspends published records, marks affected claims `requires_recheck`, opens one task and is idempotent; presentational changes do nothing (O-13) | P08 |
+| O-27 | Reviewer provisioning CLI | TESTED | `npm run reviewer:provision` with grant/suspend/reactivate/revoke/grant-permission/revoke-permission/list; refuses an unverified operator, a deleted target and a duplicate grant (O-21) | P08 |
+| O-28 | Append-only review history | TESTED | Database triggers reject `UPDATE` and `DELETE` on `evidence_decisions`, `review_decisions`, `opportunity_status_history` and `reviewer_events`; verified in the db suite (O-19) | P08 |
 
 ## Application workflow
 
@@ -221,7 +229,7 @@ trusted to do today; the operator surface that would use them does not exist unt
 | V-07 | Purpose separation between admin console and background jobs | TESTED | Accepting or rejecting a source demands `admin_console`; a `background_job` context is refused (M-04) | P06-1 |
 | V-08 | Public catalogue: published-only reads with search, filters and honest empty states | VERIFIED | `/opportunities` and `/opportunities/[slug]` render published records only; filters round-trip through the URL; a failed read shows an unavailable callout rather than an empty catalogue (L-06…L-09, M-09) | P06 |
 | V-09 | Public detail provenance (funder, amount, availability, required documents, sources with check date) | VERIFIED | Rendered in a production build with a synthetic fixture and exercised by Playwright (L-07, L-08) | P06 |
-| V-10 | Operator console for review, verification and publication | NOT_IMPLEMENTED | No admin role, grant or route exists; the registry is callable only from server code (N-2, R-96) | P15 |
+| V-10 | Operator console for review, verification and publication | PARTIALLY_IMPLEMENTED | `/review` provides a queue and a record screen with verification, publication and lifecycle actions; reviewer authority is granted by CLI, and there is no general admin console (O-05, O-06) | P08, P15 |
 
 ## Discovery and ingestion (P07)
 
@@ -248,7 +256,7 @@ been exercised against a live funder page.
 | D-15 | Scheduler orchestration | TESTED | `runDueSources` reaps stale runs, selects due sources and tolerates a lost claim; invoked by CLI, not by a hosted cron (N-13) | P07 |
 | D-16 | Partner/API adapter interface | TESTED | `OpportunitySourceAdapter` + registry, with a documented rule that an adapter may not fetch or bypass the allow-list; registry is empty (N-14) | P07 |
 | D-17 | Partner adapter for a named funder | NOT_IMPLEMENTED | No adapter is registered; requires a documented endpoint and partner permission (B-08) | P08+ |
-| D-18 | Reviewer/admin console for candidates and duplicates | NOT_IMPLEMENTED | No admin role, route or screen; review is a repository call today | P08, P15 |
+| D-18 | Reviewer/admin console for candidates and duplicates | TESTED | `/review/candidate/[id]` shows provenance, matches, changes and decisions, and records candidate decisions and duplicate resolutions; no bulk tools and no general admin console (O-06, O-10) | P08 |
 | D-19 | Candidate notifications | NOT_IMPLEMENTED | No email or in-app notification on a new candidate or duplicate | P12 |
 | D-20 | AI-assisted extraction | NOT_IMPLEMENTED | Deliberately absent; any future model output would remain a candidate with a status | P08+ |
 | D-21 | JavaScript-rendered page support | NOT_IMPLEMENTED | No headless browser; such pages simply yield no candidate and a recorded warning | P08+ |

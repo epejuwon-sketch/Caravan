@@ -48,10 +48,15 @@ export interface RecordAuditEventInput {
   readonly metadata?: Record<string, unknown>;
 }
 
-export async function recordAuditEvent(
-  db: Database,
-  input: RecordAuditEventInput,
-): Promise<AuditEvent> {
+/** Anything that can insert rows: the client or an open transaction. */
+type AuditExecutor = Pick<Database, "insert">;
+
+/**
+ * Validates and shapes an audit row. Kept separate so a caller inside a
+ * transaction can write the audit event atomically with the change it
+ * describes.
+ */
+export function auditValues(input: RecordAuditEventInput) {
   const metadata = input.metadata ?? {};
   assertSafeMetadata(metadata);
 
@@ -61,19 +66,23 @@ export async function recordAuditEvent(
     });
   }
 
-  const [row] = await db
-    .insert(auditEvents)
-    .values({
-      eventType: input.eventType,
-      entityType: input.entityType,
-      entityId: input.entityId ?? null,
-      entityRef: input.entityRef ?? null,
-      actorType: input.actorType ?? "system",
-      actorUserId: input.actorUserId ?? null,
-      requestId: input.requestId ?? null,
-      metadata,
-    })
-    .returning();
+  return {
+    eventType: input.eventType,
+    entityType: input.entityType,
+    entityId: input.entityId ?? null,
+    entityRef: input.entityRef ?? null,
+    actorType: input.actorType ?? "system",
+    actorUserId: input.actorUserId ?? null,
+    requestId: input.requestId ?? null,
+    metadata,
+  } as const;
+}
+
+export async function recordAuditEvent(
+  db: AuditExecutor,
+  input: RecordAuditEventInput,
+): Promise<AuditEvent> {
+  const [row] = await db.insert(auditEvents).values(auditValues(input)).returning();
 
   if (!row) throw new AppError("Audit insert returned no row.", { code: "INTERNAL" });
   return row;

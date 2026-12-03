@@ -48,7 +48,10 @@ export const opportunitySources = pgTable(
     publishedAt: timestamp("published_at", { withTimezone: true }),
     reliability: sourceReliability("reliability").notNull().default("unknown"),
     retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
+    /** Last successful retrieval. Never moved by a failed attempt. */
     lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }).notNull(),
+    lastAttemptedAt: timestamp("last_attempted_at", { withTimezone: true }),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
     status: evidenceStatus("status").notNull().default("pending"),
     reviewerUserId: uuid("reviewer_user_id").references(() => users.id, {
       onDelete: "set null",
@@ -89,6 +92,14 @@ export const opportunitySources = pgTable(
       sql`${table.lastCheckedAt} >= ${table.retrievedAt}`,
     ),
     check(
+      "opportunity_sources_attempt_after_retrieval",
+      sql`${table.lastAttemptedAt} is null or ${table.lastAttemptedAt} >= ${table.retrievedAt}`,
+    ),
+    check(
+      "opportunity_sources_success_matches_checked",
+      sql`${table.lastSuccessAt} is null or ${table.lastSuccessAt} = ${table.lastCheckedAt}`,
+    ),
+    check(
       "opportunity_sources_hash_format",
       sql`${table.contentSha256} is null or ${table.contentSha256} ~ '^[0-9a-f]{64}$'`,
     ),
@@ -114,6 +125,11 @@ export const opportunitySourceChecks = pgTable(
     httpStatus: smallint("http_status"),
     contentSha256: char("content_sha256", { length: 64 }),
     note: text("note"),
+    /** The reviewer who performed the check, when a human did it. */
+    checkedByUserId: uuid("checked_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
   },
   (table) => [
     index("opportunity_source_checks_source_idx").on(table.sourceId, table.checkedAt),

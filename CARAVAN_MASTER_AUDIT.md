@@ -801,3 +801,70 @@ No funder page has been fetched. No opportunity exists in any environment. A suc
 proves the pipeline handles a fixture; it does not prove that any real source is readable, that its
 markup matches the extractor, or that a reviewer would accept the result. That is P08's work, and the
 first live source should be treated as a pilot with a human reading every candidate.
+
+## 18. P08 update — human verification, review workflow and lifecycle control (2026-12-03, branch `p08-human-verification`)
+
+### 18.1 What changed
+
+The repository gained the human side of the opportunity pipeline. P07 produced candidates, drafts,
+pending sources and pending claims; P08 turns those into decisions.
+
+- **Reviewer authority is a grant, not a role.** `reviewers`, `reviewer_permissions` and an
+  append-only `reviewer_events` table. Fifteen permissions. Provisioning is a CLI action
+  (`npm run reviewer:provision`) that requires a verified operator and refuses a duplicate grant.
+- **Evidence decisions.** A reviewer accepts or rejects a claim with a written reason. A bare URL is
+  refused as evidence. Decisions are append-only at the database level.
+- **Conflicts.** Two accepted claims for the same kind with different values create a
+  `claim_conflicts` row and a task; verification is refused until the conflict is resolved with a
+  code and a note.
+- **Duplicates.** `confirmed_duplicate` requires a canonical record and merges by archiving the
+  duplicate with `merged_into_opportunity_id`. Nothing is deleted and a merged record cannot be
+  published.
+- **Verification.** A fixed seven-item checklist, stored with the decision. Identity, programme,
+  funding, eligibility, dates and application are required and cannot be waived; `availability` may
+  rest on a recent source check with a note. Every `satisfied` item must cite an accepted claim of
+  the right kind that belongs to the same record.
+- **Publication.** A separate permission. Refused unless the record is `verified`, the last
+  successful source check is within 60 days, there is no open material change or recheck, and the
+  record is not merged.
+- **Lifecycle.** `suspended` and `withdrawn` are states. Withdrawal hides a published record from the
+  public catalogue and preserves `published_at`; `verified` and `published` are refused to any
+  caller that is not a named human.
+- **Drift.** `sweepMaterialChanges` classifies changed fields, suspends published records on a
+  material change, marks the affected claims `requires_recheck`, opens one task and is idempotent.
+  Presentational changes are recorded and ignored. `sweepSourceFreshness` opens recheck and
+  source-unavailable tasks and never changes a record's state.
+- **UI.** `/review` queue with ten categories and filters; `/review/[subjectType]/[id]` record screen
+  with sources, claims, conflicts, duplicates, checklist, publication, lifecycle and history.
+  Server actions resolve the actor and delegate to services that enforce the same permissions.
+
+### 18.2 Security findings at P08
+
+| ID | Finding | Severity | State |
+|---|---|---|---|
+| S-40 | Review pages and services are reachable only with an active grant; a missing grant returns `FORBIDDEN` at the service, not just the page | High | CLOSED (db tests) |
+| S-41 | A suspended or revoked reviewer loses access on the next request, not the next sign-in | High | CLOSED (db test) |
+| S-42 | Review history cannot be rewritten: triggers reject `UPDATE` and `DELETE` on the four history tables | High | CLOSED (db tests) |
+| S-43 | A merged duplicate cannot be published | Medium | CLOSED (db test) |
+| S-44 | Provisioning has no HTTP surface; a crafted request cannot grant authority | High | CLOSED (by construction) |
+| S-45 | Reviewer offboarding is manual; nothing links HR records to CARAVAN | High | OPEN (R-117, P17) |
+| S-46 | No scheduler runs the sweeps, so drift handling depends on a human or a cron | High | OPEN (R-126, P18) |
+| S-47 | Publication is a single-person decision | Critical (residual) | OPEN (R-116, product decision, P21) |
+| S-48 | The review screen has not had the responsive and accessibility verification pass | Medium | OPEN (R-127, P19) |
+
+### 18.3 Verification
+
+`npm run db:migrate` reports `UP_TO_DATE` with 11 of 11 migrations. `npm run typecheck`,
+`npm run lint`, `npm run format:check` and `npm run build` are clean. The suites pass: 302 unit, 251
+database and 47 browser tests, of which 18 unit, 37 database and 4 browser tests are new for P08.
+Evidence is in `CARAVAN_VERIFICATION_LEDGER.md` §O; risks R-115…R-127 were added to the risk
+register; capability rows O-03…O-28 and V-10/D-18 were updated.
+
+### 18.4 What this does not prove
+
+No opportunity exists in any environment. Every verified and published record in these tests is a
+synthetic fixture created inside a transaction. P08 proves that the workflow refuses to verify
+without evidence and refuses to publish without freshness and a separate permission; it does not
+prove that any real funder page will pass review, that reviewers will agree with the checklist, or
+that the queue is usable under real volume. The first live source remains a pilot with a person
+reading every candidate.

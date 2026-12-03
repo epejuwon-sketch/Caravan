@@ -158,3 +158,24 @@ accounts. It covers, in both directions: own reads, foreign reads, foreign
 writes, foreign deletes, forged user ids, forged record ids, unauthenticated
 routes, organisation isolation and unpublished opportunities. Results are
 recorded in `CARAVAN_VERIFICATION_LEDGER.md` §K.
+
+## 11. Reviewer grants (P08)
+
+Reviewer authority is not a role on `users` and not a membership role. It is a grant:
+
+- `reviewers` holds one row per person, with `status` `active`, `suspended` or `revoked`;
+- `reviewer_permissions` holds the specific permission strings;
+- `reviewer_events` records every change, append-only.
+
+`getReviewerAccess(db, actor)` is called on every review request. It returns `undefined` for a
+missing or revoked grant, and services call `requireReviewer(db, actor, permission)` before doing
+anything. Suspension is checked at request time, so a live session cannot outlive a suspension.
+
+The only way to create or change a grant is `npm run reviewer:provision`, which requires
+`REVIEWER_PROVISIONING_ENABLED=true` and an operator account with a verified email. No HTTP route
+exists for provisioning, and the review screen renders forms only when the actor holds the matching
+permission — but the services and repositories enforce the same checks, so a crafted POST is
+refused just the same.
+
+The permission list, the default grant, and the checklist each permission unlocks are in
+[`docs/REVIEW_WORKFLOW.md`](REVIEW_WORKFLOW.md).
