@@ -1,0 +1,469 @@
+# CARAVAN — Master Audit
+
+| Field | Value |
+|---|---|
+| Document | CARAVAN_MASTER_AUDIT.md |
+| Programme | Caravan Master Programme — Prompt 01 (Audit & Planning) |
+| Audit date | 2026-12-03 |
+| Auditor | OpenHands agent |
+| Repository | `epejuwon-sketch/Caravan` (public) |
+| Branch | `main` |
+| Commit | `041943ae7f4ee060ec1ca39ee1985b4d95f97a96` |
+| Commit date | 2026-12-03T17:50:51Z |
+| Project version | **Unversioned** — no `package.json`, no git tags, no releases |
+| Scope | CARAVAN only. E.V. and ULTRON were not modified |
+| Stage | Audit and planning only. No implementation, no redesign, no data changes |
+
+---
+
+## 0. Executive summary
+
+**The CARAVAN repository is empty.** It contains exactly one commit, one file (`README.md`, 9 bytes, content `# Caravan`), and no application code of any kind.
+
+Every product capability described in the programme brief — frontend, backend, database, migrations, authentication, organisations, admin, opportunity discovery, verification, search, applications, documents, notifications, subscriptions, payments, marketing, analytics, integrations, background jobs, deployment, tests, accessibility — is **NOT_IMPLEMENTED**, because there is no code in which it could be implemented.
+
+This audit therefore cannot "preserve existing working functionality", "preserve the existing Freebuff programme", or "inspect existing subscription plans and payment infrastructure", because **none of those artifacts exist in this repository**. They are not reported as broken or missing-by-bug; they are reported as **absent**.
+
+Two consequences follow:
+
+1. **No production risk can be assessed at code level**, because there is no code to assess. Repository-level and governance-level findings are recorded in §5 and in `CARAVAN_RISK_REGISTER.md`.
+2. The programme must start from a **foundation stage**, not a repair stage. `CARAVAN_IMPLEMENTATION_ROADMAP.md` is a greenfield, sequenced build programme that still honours every constraint in the brief: verification before publication, no live billing without readiness gates, frontend completion confined to its designated stage, and no fabricated metrics.
+
+**Honesty statement.** Nothing in this audit should be read as evidence that any CARAVAN feature works. No integration was exercised, no payment provider was contacted, no charge was initiated, and no user data was read (there is none).
+
+---
+
+## 1. Method and evidence
+
+### 1.1 Commands executed (read-only)
+
+```
+git rev-parse --is-shallow-repository   -> true
+git branch -a                           -> main; remotes/origin/main
+git status --short                      -> (empty)
+git log --oneline                       -> 041943a (grafted, HEAD -> main, origin/main) Initial commit
+git ls-tree -r --name-only HEAD         -> README.md
+git show --stat HEAD                    -> README.md | 1 +
+git for-each-ref                        -> refs/heads/main, refs/remotes/origin/HEAD, refs/remotes/origin/main (all 041943a)
+git stash list                          -> (empty)
+git reflog --all                        -> clone and checkout entries only
+git fsck --lost-found                   -> (no dangling objects)
+git count-objects -v                    -> in-pack: 3
+git ls-remote --heads --tags origin     -> refs/heads/main only; no tags
+git remote -v                           -> https://github.com/epejuwon-sketch/Caravan.git
+cat README.md                           -> "# Caravan"
+```
+
+### 1.2 Remote verification (GitHub REST API)
+
+```
+GET /repos/epejuwon-sketch/Caravan
+  full_name        epejuwon-sketch/Caravan
+  private          false
+  fork             false
+  size             0            (kilobytes)
+  default_branch   main
+  created_at       2026-12-03T17:50:50Z
+  pushed_at        2026-12-03T17:50:52Z
+  language         null
+  license          null
+  has_wiki         true
+  topics           []
+
+GET /repos/epejuwon-sketch/Caravan/commits  -> 1 commit (041943a, "Initial commit")
+
+GET /repos/epejuwon-sketch/Caravan/branches/main/protection -> HTTP 403
+  "Resource not accessible by integration"
+```
+
+### 1.3 Cross-repository check (boundary respected)
+
+The account has three public repositories: `Caravan` (0 KB), `e.v` (294 KB, JavaScript), `jarvis-pwa` (20 KB, HTML).
+
+- `e.v` was inspected **read-only** through the GitHub API, top-level tree only. It is a separate Node/`.mjs` server project (`server.mjs`, `db.mjs`, `neon.mjs`, `verify.mjs`, `vault.mjs`, `sentinel.mjs`, and others).
+- A GitHub code search for `caravan` inside `e.v` returned **`total_count: 0`**.
+- **Conclusion:** CARAVAN has no existing implementation hidden in E.V. No file in E.V. or ULTRON was modified.
+
+### 1.4 Evidence standard
+
+Every status in `CARAVAN_CAPABILITY_REGISTER.md` and `CARAVAN_VERIFICATION_LEDGER.md` carries either a command with observed output, or an explicit statement that no evidence exists.
+
+Status vocabulary: `IMPLEMENTED`, `TESTED`, `VERIFIED`, `PARTIALLY_IMPLEMENTED`, `SIMULATED`, `BLOCKED`, `NOT_IMPLEMENTED`.
+
+---
+
+## 2. Repository baseline
+
+### 2.1 Structure
+
+```
+/workspace/project/Caravan
+├── .git/
+└── README.md          (9 bytes: "# Caravan")
+```
+
+There is no `src/`, `app/`, `pages/`, `api/`, `server/`, `db/`, `migrations/`, `prisma/`, `public/`, `tests/`, `docs/`, `.github/`, `docker/`, `infra/`, or any configuration file.
+
+### 2.2 Expected artifacts and their presence
+
+| Expected artifact | Present |
+|---|---|
+| `package.json` / `pyproject.toml` / `go.mod` | No |
+| `next.config.*` / `vite.config.*` / server entry point | No |
+| Database schema / migrations | No |
+| `.env.example` | No |
+| `.gitignore` | No |
+| `LICENSE` | No |
+| `SECURITY.md` | No |
+| `CONTRIBUTING.md` / `AGENTS.md` | No |
+| `.github/workflows/*` (CI) | No |
+| `Dockerfile` / deployment config | No |
+| Test framework config and tests | No |
+| Any TypeScript / JavaScript / Python source | No |
+
+### 2.3 Git and history
+
+- Shallow clone, 1 grafted commit, 3 objects in total.
+- No branches other than `main`; no tags; no stashes; no dangling objects; no reflog history beyond the clone.
+- **Implication:** there is no prior work to recover. Any claim that earlier CARAVAN code existed in this repository is unverified and currently unsupported by evidence.
+
+### 2.4 Repository governance (remote)
+
+| Control | State | Evidence |
+|---|---|---|
+| Visibility | Public | API `private: false` |
+| License | None | API `license: null` |
+| Branch protection on `main` | UNKNOWN / unverified | API returned 403 with the available token scope; not evidence of absence |
+| CI / required checks | None | No `.github/` directory in the tree |
+| Secrets scanning / Dependabot | UNKNOWN | API `security_and_analysis: null` |
+| CODEOWNERS | None | No file |
+| Issue templates / PR template | None | No `.github/` directory |
+| Topics / description | Empty | API `topics: []`, `description: null` |
+
+---
+
+## 3. Audit findings by domain
+
+All "No code" findings share one root evidence: `git ls-tree -r HEAD` returns only `README.md`.
+
+| # | Domain | Finding | Status |
+|---|---|---|---|
+| 1 | Repository structure | Single README, no source tree | NOT_IMPLEMENTED |
+| 2 | Branch / Git status | `main` @ `041943a`, clean, 1 commit, shallow | VERIFIED (fact) |
+| 3 | Recent commits | 1 ("Initial commit") | VERIFIED (fact) |
+| 4 | Frontend architecture | No framework, pages, components or styles | NOT_IMPLEMENTED |
+| 5 | Backend architecture | No server, routes, services or runtime | NOT_IMPLEMENTED |
+| 6 | Database & migrations | No schema, migration files, ORM or DB config | NOT_IMPLEMENTED |
+| 7 | Authentication | No auth library, session handling or credentials | NOT_IMPLEMENTED |
+| 8 | Authorisation / RBAC | No roles, policies or guards | NOT_IMPLEMENTED |
+| 9 | User profiles | No user model | NOT_IMPLEMENTED |
+| 10 | Organisation profiles | No organisation or tenant model | NOT_IMPLEMENTED |
+| 11 | Admin functionality | No admin routes, UI or roles | NOT_IMPLEMENTED |
+| 12 | Opportunity discovery | No ingestion, source registry or schedulers | NOT_IMPLEMENTED |
+| 13 | Opportunity verification | No state machine, reviewer workflow or evidence capture | NOT_IMPLEMENTED |
+| 14 | Search & filtering | No search index, query layer or filters | NOT_IMPLEMENTED |
+| 15 | Application workflows | No application model, stages or submission flow | NOT_IMPLEMENTED |
+| 16 | Document management | No storage, upload validation or signed URLs | NOT_IMPLEMENTED |
+| 17 | Notifications | No email/SMS/in-app transport, templates or queue | NOT_IMPLEMENTED |
+| 18 | Subscription infrastructure | No plans, entitlements or billing state | NOT_IMPLEMENTED |
+| 19 | Payment integrations | No Paystack or Flutterwave code, keys, webhooks or records | NOT_IMPLEMENTED |
+| 20 | Marketing infrastructure | No landing pages, SEO or campaign tooling | NOT_IMPLEMENTED |
+| 21 | Analytics | No analytics SDK, event schema or consent gate | NOT_IMPLEMENTED |
+| 22 | External integrations | None | NOT_IMPLEMENTED |
+| 23 | API routes | None | NOT_IMPLEMENTED |
+| 24 | Background jobs | No cron, queue or worker | NOT_IMPLEMENTED |
+| 25 | Deployment configuration | No CI, Dockerfile, hosting config or env contract | NOT_IMPLEMENTED |
+| 26 | Tests & coverage | No runner, no tests, 0% coverage of 0 lines | NOT_IMPLEMENTED |
+| 27 | Security controls | No application controls exist; governance gaps in §5 | NOT_IMPLEMENTED |
+| 28 | Accessibility / responsive | No UI to assess | NOT_IMPLEMENTED |
+
+### 3.1 Unfinished, duplicated, disconnected, simulated, broken, unverified
+
+| Category | Count | Detail |
+|---|---|---|
+| Unfinished | 0 | Nothing exists to be unfinished |
+| Duplicated | 0 | Nothing exists to be duplicated |
+| Disconnected | 0 | Nothing exists to be disconnected |
+| Simulated | 0 | No mock data, stub integrations or fake metrics present |
+| Broken | 0 | Nothing to break |
+| Unverified claims | All product claims in the brief | No artifact supports any of them |
+
+**Important:** because there is no simulated or stub payment code, there is also **no risk of accidental live charging from existing code**. That risk becomes real only once payment code is written; controls are specified in §6 and roadmap P14.
+
+---
+
+## 4. Opportunity data integrity — required design (nothing implemented)
+
+No opportunity model exists. The brief's required field set is adopted as the canonical contract for the future `opportunities` domain, recorded here so implementation cannot drift.
+
+### 4.1 Required fields (target contract)
+
+| Field | Type / notes |
+|---|---|
+| Unique identifier | UUID v7 (time-ordered) primary key plus human-readable slug |
+| Opportunity title | Text, required |
+| Funding organisation | FK to `funders` (name, type, country, website) |
+| Official source URL | URL, required, resolving to the funder's own domain or an official programme page |
+| Geographic eligibility | Structured ISO 3166 country/region codes, not free text |
+| Applicant eligibility | Structured rules (entity type, size, sector, turnover, age, registration) plus verbatim eligibility text |
+| Funding amount / structure | Min/max amount or structured description, plus verbatim text |
+| Currency | ISO 4217 code |
+| Opening date | Date, nullable |
+| Closing date | Date, required for `PUBLISHED` unless explicitly rolling |
+| Application requirements | Ordered list |
+| Required documents | List of document types (drives readiness checklist) |
+| Application instructions | Text plus official apply URL |
+| Source evidence | Immutable snapshot: URL, fetched-at, content hash, archived copy reference, extractor version |
+| Last checked date | Timestamp of last successful re-validation |
+| Verification status | Enum, see §4.2 |
+| Discovery provenance | `MANUAL`, `CURATED_FEED`, `PARTNER_API`, `CRAWLER`, `AI_ASSISTED` plus model/version/confidence where applicable |
+
+### 4.2 Lifecycle state machine
+
+```
+DISCOVERED ──► UNDER_REVIEW ──► VERIFIED ──► PUBLISHED ──► EXPIRED
+                    │               │            │
+                    └──► REJECTED   └──► UNDER_REVIEW      └──► WITHDRAWN
+```
+
+Rules to enforce in code and database constraints:
+
+1. `PUBLISHED` requires `VERIFIED`, a named human reviewer, non-empty source evidence, and a `last_checked_at` inside policy.
+2. `AI_ASSISTED` discovery can only ever produce `DISCOVERED`. **An AI model must never be able to set `VERIFIED`** — enforced by a database check constraint and an application guard, not by convention.
+3. Every transition writes an append-only audit record (actor, from, to, reason, timestamp, evidence hash).
+4. Expiry is time-driven and reversible only by re-verification; expired records stay visible in admin and leave public search.
+5. Withdrawal requires a reason and preserves history (soft state, never hard delete).
+
+---
+
+## 5. Security and trust
+
+### 5.1 Control-by-control state
+
+There is no application code, so there are no application vulnerabilities to report — and equally, **no security controls exist**.
+
+| Control area | State | Note |
+|---|---|---|
+| Authentication | NOT_IMPLEMENTED | No auth code or dependency |
+| RBAC | NOT_IMPLEMENTED | No roles or policies |
+| Admin access control | NOT_IMPLEMENTED | No admin surface |
+| Session security | NOT_IMPLEMENTED | No session mechanism |
+| Password handling | NOT_IMPLEMENTED | No credential storage |
+| Database access control | NOT_IMPLEMENTED | No database |
+| File upload validation | NOT_IMPLEMENTED | No upload path |
+| Malware / unsafe-file protection | NOT_IMPLEMENTED | No scanning pipeline |
+| API security | NOT_IMPLEMENTED | No API |
+| Rate limiting | NOT_IMPLEMENTED | No limiter |
+| Audit logging | NOT_IMPLEMENTED | No logging layer |
+| Personal-data handling | NOT_IMPLEMENTED | No data |
+| Consent | NOT_IMPLEMENTED | No consent capture |
+| Data retention | NOT_IMPLEMENTED | No policy in code |
+| Backup and recovery | NOT_IMPLEMENTED | No database to back up |
+| Payment security | NOT_IMPLEMENTED | No payment code, no keys |
+| Secret management | NOT_IMPLEMENTED | No `.env`, no secret store, no committed keys |
+
+**No committed secrets were found.** This is a finding, not an assumption: the tree contains one file whose entire content is `# Caravan`. `.env.example` exists only in the separate `e.v` repository, not here.
+
+### 5.2 Repository and governance findings (actionable now)
+
+| ID | Severity | Finding | Required action |
+|---|---|---|---|
+| SEC-R1 | High | Repository is **public** while it will hold funding-platform code and, eventually, infrastructure hints | Confirm public visibility is intentional; if not, switch to private before code lands |
+| SEC-R2 | High | Branch protection could not be verified (API 403) and no required checks exist; direct pushes to `main` are possible | Enable protection: required PR, required checks, linear history, no force-push |
+| SEC-R3 | High | Secret-scanning and push-protection state unverified | Enable secret scanning + push protection; add pre-commit scanning |
+| SEC-R4 | Medium | No `LICENSE`; IP and reuse terms unclear | Add licence (owner decision) |
+| SEC-R5 | Medium | No `SECURITY.md` disclosure policy | Add coordinated-disclosure policy and contact |
+| SEC-R6 | Medium | No `.gitignore`; risk of committing `.env`, build output or dumps | Add in the foundation milestone |
+| SEC-R7 | Medium | No dependency or code scanning in CI | Add Dependabot plus CodeQL/Trivy |
+| SEC-R8 | Medium | No audit-logging standard to inherit | Define append-only audit schema in P04 |
+
+### 5.3 Mandatory security requirements for the build
+
+1. **Tenant isolation:** every document, application and profile row carries an organisation scope; authorisation is enforced server-side on every read and write. Cross-account access must be impossible by construction, not by UI hiding.
+2. **Private-by-default storage:** no public bucket for user documents; short-lived signed URLs; per-object ownership checks; MIME sniffing plus extension allow-list; size limits; antivirus scan before availability; images re-encoded.
+3. **Payment integrity:** webhook signature verification, idempotency keys, server-side amount verification against the stored plan price, no client-supplied amounts, no card data stored (hosted/iframe flows only).
+4. **Session security:** HTTP-only, Secure, SameSite cookies; rotation; short-lived tokens; logout-everywhere; MFA for admins and finance roles.
+5. **Abuse controls:** rate limiting on auth, search, upload and webhook endpoints; bot protection on public forms; per-account quotas.
+6. **Data protection:** NDPA 2023 obligations for Nigeria and UK GDPR for London expansion; lawful basis recorded per purpose; retention schedule; access and erasure paths; DPIA before processing applicant documents at scale.
+7. **Secrets:** environment-managed only; separate test and live provider keys; documented rotation runbook.
+
+### 5.4 External regulatory references (verified)
+
+- **Nigeria:** the NDPC guidance notice on "Registration of Data Controllers and Data Processors of Major Importance" is issued "Pursuant to Sections 5d, 6(c), 44, 45 and 65 of the Nigeria Data Protection Act". Source: https://ndpc.gov.ng/wp-content/uploads/2025/07/Updated-Guidance-Notice-on-Registtration-2024.pdf
+- **Nigeria (data-subject rights):** the NDPC lists rights including "Right to be informed … Right to be forgotten … Right to data portability". Source: https://ndpc.gov.ng
+- **United Kingdom:** "Under the Data Protection Act 2018 organisations processing personal information are required to pay a data protection fee unless they are exempt." Source: https://ico.org.uk/for-organisations/data-protection-fee/faqs-data-protection-fee-payment-and-online-registration
+
+These are compliance inputs, not evidence that CARAVAN complies. Compliance status today is **NOT_IMPLEMENTED**.
+
+---
+
+## 6. Monetisation audit
+
+### 6.1 Current state
+
+| Item | State | Evidence |
+|---|---|---|
+| Subscription plans (Free / $19 / $49 / $99 / $249 / Custom) | Not present in repository | No plan model, pricing config or UI |
+| Entitlements / feature gating | Not present | — |
+| Paystack integration | Not present | No SDK, keys, webhook route |
+| Flutterwave integration | Not present | No SDK, keys, webhook route |
+| Billing records / invoices / receipts | Not present | — |
+| Operating mode (sandbox vs live) | Not applicable | No code path could contact a provider |
+
+The price points in the brief are **intentions, not decisions**. They are not encoded anywhere and must not be treated as final.
+
+### 6.2 Provider operating modes (verified facts that shape the build)
+
+- **Paystack:** "Each environment has its own set of public and secret keys. Test keys are prefixed with `pk_test_` and `sk_test_`, while live keys are prefixed with `pk_live_` and `sk_live_`." Also: "Don't commit your secret keys to git, or use them in client-side code." Source: https://paystack.com/docs/api/authentication
+- **Paystack:** "Test mode: For development and quality assurance. Transactions and API calls here don't involve real money." Source: https://paystack.com/docs/api/authentication
+- **Flutterwave:** "**Test Mode**: This mode does not require the use of real money and designed exclusively for testing purposes." and "**Live Mode**: This mode is the production environment where real money, real transactions, and real operations take place." Source: https://developer.flutterwave.com/v3.0.0/docs/authentication
+- **Flutterwave:** "Your secret key can perform any actions on your Flutterwave account without restriction. To authorize API calls from your server, pass your secret key as a bearer token." Source: https://developer.flutterwave.com/v3.0.0/docs/authentication
+
+### 6.3 Rules adopted for the programme
+
+1. Only **test/sandbox keys** may exist in any environment until the P21 go-live gate is signed off with legal and provider readiness confirmed.
+2. The application must **detect and display** its payment mode (from key prefix and explicit config), and must refuse to start in production if live keys are present without `BILLING_LIVE_ENABLED=true` plus a recorded approval.
+3. No charge, transfer, refund or subscription creation is to be executed by any automated agent step. Payment flows are tested with provider test cards only.
+4. Pricing is configuration, not code: versioned plan prices, currency per market (NGN for Nigeria, GBP for the UK), and a change history.
+
+---
+
+## 7. Administration
+
+No admin functionality exists. The brief's target set is recorded as the P15 specification:
+
+| Admin capability | Target requirement |
+|---|---|
+| Opportunity management | Create/edit/archive; enforce state machine; bulk actions; preview before publish |
+| Source verification | Source registry with domain allow-list, fetch health, last-checked, evidence snapshots |
+| User & organisation management | Search, view, suspend, role changes — all audited; no silent impersonation |
+| Application readiness oversight | Readiness scores, blockers, stale applications, support notes |
+| Subscription management | Plan assignment, entitlement overrides, refund markers (no money movement from the app) |
+| Marketing oversight | Campaign and content management, UTM registry, no fabricated performance claims |
+| Audit logs | Append-only, filterable by actor/entity/action, exportable, tamper-evident |
+| Geographic expansion controls | Per-market enable/disable, currency, eligibility rules, regulatory checklist |
+| Platform configuration | Feature flags, limits, retention windows, provider mode |
+| Security monitoring | Failed-login and rate-limit signals, suspicious uploads, webhook signature failures |
+
+Cross-cutting requirements: least privilege, separate admin roles, mandatory MFA, step-up confirmation for destructive actions, and an audit record for every state-changing admin action.
+
+---
+
+## 8. Architecture recommendation (decision pending owner approval)
+
+There is no existing architecture to preserve, so the programme must choose one. The recommendation is deliberately conventional, because the risk in this product is data integrity and trust, not novel engineering.
+
+**ADR-001 (proposed):** a single TypeScript monolith.
+
+- **Framework:** Next.js (App Router) + TypeScript — one deployable unit for marketing pages, authenticated app, admin console and API routes.
+- **Database:** managed PostgreSQL (e.g. Neon — consistent with the owner's existing Node/Neon work in `e.v`).
+- **Data access:** Drizzle ORM with checked-in SQL migrations and a documented workflow.
+- **Auth:** Auth.js with email magic link plus passkeys/OAuth; database sessions; RBAC via a `memberships` table (user ↔ organisation ↔ role).
+- **UI:** Tailwind CSS plus a headless component library and a small internal design-token layer.
+- **Storage:** private S3-compatible bucket, signed URLs, AV scanning worker.
+- **Jobs:** queue plus scheduled jobs (expiry, source re-checks, reminders).
+- **Email:** transactional provider with template versioning and a suppression list.
+- **Observability:** structured logs, error tracking, uptime checks, consent-gated product analytics.
+- **Hosting:** managed platform with preview environments per pull request.
+
+**Rationale:** it matches the owner's demonstrated stack, keeps operational surface small, and supports the two hard requirements — strict tenant isolation and an auditable verification workflow — without distributed-systems complexity.
+
+**Alternatives considered:** (a) separate React SPA plus Node API — more moving parts, no benefit at this scale; (b) Laravel/Django — viable but fragments the owner's JavaScript capability; (c) function-per-route serverless — poor fit for long-running verification jobs.
+
+**Status: PROPOSED — requires explicit approval before P02.** No architecture was changed, because none existed.
+
+---
+
+## 9. Test results and deployment status
+
+### 9.1 Tests
+
+| Item | Result |
+|---|---|
+| Test frameworks present | None |
+| Test files | None |
+| Tests executed | 0 |
+| Coverage | 0% (no source lines exist) |
+| Lint / typecheck | Not configured |
+| Build | Not possible — no build system |
+
+**Interpretation:** the absence of failing tests is not a pass. There is nothing to test. No claim of production readiness can be derived from this audit, and none is made.
+
+### 9.2 Deployment
+
+| Item | State |
+|---|---|
+| CI/CD pipeline | None |
+| Environments (dev/staging/prod) | None |
+| Hosting configuration | None |
+| Infrastructure as code | None |
+| Domain / DNS configuration in repo | None |
+| Observability / alerting | None |
+| Backups / DR plan | None |
+| Rollback procedure | None |
+
+Deployment status: **NOT_DEPLOYED — no deployable artifact exists.**
+
+---
+
+## 10. Defects, unknowns and blockers
+
+### 10.1 Defects
+
+No software defects can be reported, because there is no software. The only defects are repository-hygiene items SEC-R1 … SEC-R8 in §5.2.
+
+### 10.2 Unverified claims from the brief
+
+| Claim in brief | Audit finding |
+|---|---|
+| "Preserve existing working functionality" | No functionality exists to preserve |
+| "Preserve the existing CARAVAN Freebuff programme" | No such programme in this repository; no reference in `e.v` either (code search: 0 hits). **Needs the source document from the owner.** |
+| "Inspect existing subscription plans and payment infrastructure" | None exist |
+| "Inspect the existing admin functionality" | None exists |
+| "Do not move major frontend consolidation ahead of the designated frontend completion stage" | No frontend exists; the roadmap still places frontend completion at P19 |
+
+### 10.3 Blockers requiring owner input before P02
+
+| ID | Blocker | Why it blocks |
+|---|---|---|
+| B1 | Approve or reject ADR-001 (stack choice) | Every later milestone depends on it |
+| B2 | Supply the Freebuff programme specification, if it exists | Cannot preserve what cannot be located |
+| B3 | Confirm repository visibility (public vs private) | Security and IP exposure |
+| B4 | Confirm licence choice | Legal reuse terms |
+| B5 | Confirm market order and currencies (NGN first, GBP later) | Affects schema, pricing, compliance |
+| B6 | Confirm data-protection posture: NDPC registration entity, DPO, DPIA timing | Affects document-handling design |
+| B7 | Provide hosting and provider accounts (hosting, Postgres, storage, email, Paystack/Flutterwave **test** accounts) | Needed for staging; test-mode keys only |
+| B8 | Confirm whether AI-assisted discovery is in scope for v1 | Affects verification guardrails and cost model |
+
+---
+
+## 11. Final report (as required)
+
+| Item | Value |
+|---|---|
+| **Current project version** | Unversioned. No `package.json`, tags or releases. Treat as `0.0.0-pre-foundation`. |
+| **Branch and commit** | `main` @ `041943ae7f4ee060ec1ca39ee1985b4d95f97a96` ("Initial commit", 2026-12-03T17:50:51Z), shallow clone |
+| **Existing architecture** | None — no frontend, backend, database or infrastructure |
+| **Existing capabilities** | None beyond a 9-byte README |
+| **Database and migration status** | No database, no schema, no migrations |
+| **API and integration inventory** | Zero routes, zero integrations |
+| **Security findings** | No application code, therefore no application vulnerabilities; 8 repository/governance findings (SEC-R1…R8), 2 High (public repository, unverified branch protection) |
+| **Test results** | No test framework; 0 tests; 0% coverage of 0 lines. Not a pass. |
+| **Deployment status** | Not deployed; no deployable artifact, no CI, no environments |
+| **Outstanding defects** | None in code (no code); hygiene defects in §5.2; 8 owner blockers in §10.3 |
+| **Recommended sequence** | P02 foundation → P03 shell → P04 data model → P05 auth/RBAC → P06 opportunity registry → P07 discovery → P08 verification → P09 search → P10 readiness → P11 applications/documents → P12 notifications → P13 entitlements → P14 payments (sandbox) → P15 admin → P16 marketing/analytics → P17 security/compliance → P18 reliability → P19 frontend completion → P20 expansion → P21 launch gate |
+| **Exact first implementation milestone** | **P02 — Foundation & Governance.** A running, preview-deployed Next.js TypeScript skeleton with health endpoint, Postgres connection, Drizzle migration harness (one empty baseline migration), CI (lint, typecheck, unit test, build), branch protection, secret scanning, `.gitignore`, `SECURITY.md`, `LICENSE`, ADR folder and `.env.example`. Exit criteria: CI green on a PR; preview deployment reachable; `GET /api/health` reports database connectivity; no secret committed; `main` protected. |
+
+---
+
+## 12. Document set
+
+| Document | Purpose |
+|---|---|
+| `CARAVAN_MASTER_AUDIT.md` | This audit: baseline, findings, evidence, final report |
+| `CARAVAN_CAPABILITY_REGISTER.md` | Every capability, its true status, its target milestone |
+| `CARAVAN_VERIFICATION_LEDGER.md` | Evidence log: claim → command → observed result → status |
+| `CARAVAN_RISK_REGISTER.md` | Risks with severity, likelihood, mitigation, owner |
+| `CARAVAN_IMPLEMENTATION_ROADMAP.md` | Sequenced prompts P02–P21 with all twelve required fields |
+
+All five documents derive from the same evidence set and must be updated together when the baseline changes.

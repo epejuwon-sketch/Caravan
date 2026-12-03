@@ -1,0 +1,408 @@
+# CARAVAN — Implementation Roadmap
+
+| Field | Value |
+|---|---|
+| Document | CARAVAN_IMPLEMENTATION_ROADMAP.md |
+| Baseline commit | `041943ae7f4ee060ec1ca39ee1985b4d95f97a96` |
+| Baseline state | Empty repository (one 9-byte README) |
+| Prepared | 2026-12-03 |
+| Stage | Planning only — no milestone below has been started |
+
+## How to use this roadmap
+
+1. Each prompt is self-contained and can be handed to an agent or developer.
+2. Prompts run in order. A prompt may not start until its dependencies meet their acceptance criteria.
+3. Every prompt carries the twelve required fields: objective, features and modules, dependencies, files and systems affected, database changes, API changes, frontend changes, security requirements, automated tests, browser tests, acceptance criteria, and external dependencies/blockers.
+4. Every prompt inherits the Definition of Done in §3.
+5. Frontend work in P03–P18 is **functional only**: enough UI to exercise the capability, inside the established shell, with no redesign. Comprehensive consolidation, visual polish, responsive verification and accessibility remediation are confined to **P19**.
+
+---
+
+## 1. Stage map
+
+| Stage | Prompts | Theme | Exit condition |
+|---|---|---|---|
+| 0 | P02 | Foundation and governance | CI green on a PR; preview deploy; health endpoint with database; repository hardened |
+| 1 | P03–P05 | Shell, data model, identity | A user can sign up, create an organisation and see an empty workspace |
+| 2 | P06–P08 | Opportunity integrity | A curated opportunity travels DISCOVERED → PUBLISHED with evidence and audit trail, then expires automatically |
+| 3 | P09–P10 | Discovery UX and readiness | Published opportunities are searchable, filterable and scored against a profile |
+| 4 | P11–P12 | Applications and notifications | Documents upload safely, isolated per tenant; reminders fire |
+| 5 | P13–P14 | Commercial | Entitlements enforced; Paystack sandbox subscription works end to end in test mode |
+| 6 | P15–P18 | Operations | Admin console with audit trail; consent-gated analytics; hardened, observable system |
+| 7 | P19–P21 | Completion, expansion, launch | Accessible responsive product; UK market ready; signed launch gate |
+
+## 2. Dependency graph
+
+```
+P02 ─┬─► P03 ──────────────┐
+     ├─► P04 ─┬─► P05 ─┬──┴─► P06 ─► P07 ─► P08 ─► P09 ─► P10 ─► P11 ─► P12
+     │        │        │                                   │
+     │        │        └──────────────► P13 ─► P14 ◄───────┘
+     │        └───────────────────────► P15 ◄── P08, P11, P13
+     │                                   P16 ◄── P03, P09
+     │                                   P17 ◄── P05, P11, P13, P14
+     └────────────────────────────────► P18 ◄── P08, P12, P14
+                                          P19 ◄── all user-facing stages
+                                          P20 ◄── P08, P09, P13, P17
+                                          P21 ◄── everything
+```
+
+Critical path: **P02 → P04 → P05 → P06 → P08 → P09 → P11 → P14 → P17 → P19 → P21.**
+
+## 3. Definition of Done (applies to every prompt)
+
+- Feature code merged through a pull request; `main` protected; CI green (lint, typecheck, unit, integration, build).
+- New database changes are reversible migrations with a tested down-migration.
+- Every new server-side mutation is authorised and audited.
+- Unit and integration tests cover the happy path and the authorisation-failure path.
+- Browser tests cover the user-facing flow, or the prompt records why there is none.
+- No secret, key or credential is committed; `.env.example` updated.
+- `CARAVAN_VERIFICATION_LEDGER.md` gains entries with command and observed output.
+- `CARAVAN_CAPABILITY_REGISTER.md` statuses updated — never to VERIFIED without an exercised end-to-end run.
+- Documentation updated describing the capability and its limits.
+- Rollback path documented for anything that changes data or money.
+
+---
+
+## P02 — Foundation and Governance
+
+1. **Objective.** Create the smallest deployable, testable, governed foundation on an approved stack, so every later milestone inherits CI, environments, migrations and security hygiene.
+2. **Features and modules.** Framework scaffold; environment contract; database connection; migration harness with one baseline migration; health endpoint; CI pipeline; governance files; ADR folder seeded with ADR-001.
+3. **Dependencies.** Owner approval of ADR-001 (audit §10.3 B1); repository visibility and licence decisions (B3, B4).
+4. **Files and systems likely affected.** `package.json`, `tsconfig.json`, framework config, `src/app/api/health/route.ts`, `drizzle.config.ts`, `db/migrations/0000_baseline.sql`, `.github/workflows/ci.yml`, `.env.example`, `.gitignore`, `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `docs/adr/0001-architecture.md`.
+5. **Database changes.** Empty baseline migration only; migration runner wired; no product tables yet.
+6. **API changes.** `GET /api/health` returning app version, commit SHA, database reachability and payment mode (`test` when unconfigured).
+7. **Frontend changes.** Minimal root page rendering build metadata. No design work.
+8. **Security requirements.** Secret scanning with push protection; dependency and container scanning; no secrets in the repository; least-privilege CI tokens; branch protection with required checks; documented key-rotation procedure.
+9. **Automated tests.** Health endpoint unit test; migration up/down smoke test against a disposable database; lint and typecheck gates.
+10. **Browser tests.** Load `/` and `/api/health` on the preview deployment; assert 200 and a visible commit SHA.
+11. **Acceptance criteria.** CI green on a pull request; preview deployment reachable; `/api/health` reports database connectivity; `main` protected; zero secrets detected; ADR-001 recorded as approved or rejected.
+12. **External dependencies and blockers.** Hosting account; managed Postgres; repository admin rights for protection rules. **Blocked until B1, B3 and B4 are resolved.**
+
+## P03 — Public shell and content baseline
+
+1. **Objective.** Provide a navigable public shell (home, how it works, legal placeholders, sign-in entry) so later features have a place to live without designing the final product yet.
+2. **Features and modules.** Layout, navigation, footer, static content pages, metadata and sitemap, error and not-found pages, feature-flag-gated sections.
+3. **Dependencies.** P02.
+4. **Files and systems likely affected.** `src/app/(public)/*`, `src/components/layout/*`, `src/lib/flags.ts`, `public/robots.txt`, sitemap route.
+5. **Database changes.** None, except an optional `feature_flags` seed if flags are database-backed.
+6. **API changes.** None public; optional internal flags endpoint.
+7. **Frontend changes.** The only early milestone with deliberate layout work — a functional, neutral shell. No brand system and no responsive sweep.
+8. **Security requirements.** Strict CSP and security headers; no third-party scripts; no analytics yet; no placeholder statistics presented as real data.
+9. **Automated tests.** Route smoke tests; metadata and sitemap assertions; internal link checker.
+10. **Browser tests.** Navigate every public route; assert no console errors; assert the sign-in entry point is present.
+11. **Acceptance criteria.** All public routes render server-side, pass smoke tests, and contain no unverified claims or invented metrics.
+12. **External dependencies and blockers.** None beyond P02.
+
+## P04 — Core data model and migrations
+
+1. **Objective.** Establish the canonical schema for identity, organisations, opportunities, applications, documents, commerce and audit, with constraints that encode the product's integrity rules.
+2. **Features and modules.** Tables, enums, indexes, foreign keys, check constraints, soft-delete strategy, audit-log table, seed script for reference data (countries, currencies, sectors, entity types).
+3. **Dependencies.** P02.
+4. **Files and systems likely affected.** `src/db/schema/*`, `db/migrations/*`, `src/db/seed/*`, `docs/data-model.md`.
+5. **Database changes.** Create `users`, `sessions`, `organisations`, `memberships`, `individual_profiles`, `org_profiles`, `funders`, `opportunities`, `opportunity_sources`, `opportunity_evidence`, `opportunity_requirements`, `opportunity_required_documents`, `opportunity_transitions`, `applications`, `application_events`, `documents`, `document_versions`, `notifications`, `notification_preferences`, `plans`, `plan_prices`, `subscriptions`, `entitlements`, `payments`, `payment_events`, `audit_logs`, `feature_flags`, `markets`, `consent_records`, `retention_policies`.
+6. **API changes.** None.
+7. **Frontend changes.** None.
+8. **Security requirements.** Tenant-scoped foreign keys on all user data; audit table append-only (no update or delete grants); PII columns identified and documented; encryption-at-rest requirement recorded; no plaintext secrets in any column.
+9. **Automated tests.** Migration up/down; constraint tests proving `PUBLISHED` requires `VERIFIED` plus reviewer plus evidence; cascade and restrict behaviour; seed idempotency.
+10. **Browser tests.** None (no user-facing change); record the exemption.
+11. **Acceptance criteria.** Migrations apply cleanly to an empty database and roll back; the state-machine constraint rejects an AI-only verification; the data-model document matches the schema; reference data seeds idempotently.
+12. **External dependencies and blockers.** Approved stack from P02.
+
+## P05 — Authentication, organisations and RBAC
+
+1. **Objective.** Let real users sign up, verify, create or join an organisation and act under an explicit role, with sessions that are safe by default.
+2. **Features and modules.** Email magic-link and/or password auth; email verification; password reset; MFA for privileged roles; session management; organisation creation; invitations; roles (`OWNER`, `ADMIN`, `MEMBER`, `VIEWER`, plus platform `SUPER_ADMIN`); profile completion for individuals and organisations.
+3. **Dependencies.** P02, P04.
+4. **Files and systems likely affected.** `src/app/(auth)/*`, `src/app/api/auth/*`, `src/lib/auth/*`, `src/lib/rbac.ts`, `src/middleware.ts`, email templates.
+5. **Database changes.** Populate `users`, `sessions`, `organisations`, `memberships`, profiles; add `email_verified_at`, `mfa_secret`, `last_login_at`, invitation tokens.
+6. **API changes.** Auth endpoints; `POST /api/organisations`; `POST /api/organisations/:id/invitations`; `PATCH /api/memberships/:id`.
+7. **Frontend changes.** Functional auth screens and a settings area listing members and roles. No visual system.
+8. **Security requirements.** HTTP-only, Secure, SameSite cookies; session rotation on privilege change; rate-limited auth with lockout; breached-password check if passwords are used; MFA enforced for `SUPER_ADMIN` and finance roles; server-side authorisation on every organisation route; invitation tokens single-use and expiring.
+9. **Automated tests.** Signup, login and reset flows; role matrix for each protected route; cross-organisation access denial; session fixation and rotation.
+10. **Browser tests.** Register → verify → create organisation → invite member → accept invitation → confirm role-scoped visibility.
+11. **Acceptance criteria.** A new user completes the full journey in a browser; a `VIEWER` cannot perform admin actions even by calling the API directly; no endpoint returns another organisation's data.
+12. **External dependencies and blockers.** Email provider account; MFA decision.
+
+## P06 — Opportunity registry and admin CRUD
+
+1. **Objective.** Make the opportunity entity real and governable, with the lifecycle state machine enforced in the database and in the service layer.
+2. **Features and modules.** Opportunity CRUD (internal only at this stage); funder management; requirement and required-document lists; transition service; public detail page rendered only for `PUBLISHED` records.
+3. **Dependencies.** P04, P05.
+4. **Files and systems likely affected.** `src/app/api/opportunities/*`, `src/app/api/admin/opportunities/*`, `src/server/opportunities/*`, `src/app/(public)/opportunities/[slug]/page.tsx`.
+5. **Database changes.** No new tables; add transition guard triggers and `published_at`, `withdrawn_at`, `expiry_checked_at` where missing.
+6. **API changes.** Internal create, update and transition endpoints; public `GET /api/opportunities/:slug` restricted to `PUBLISHED` and non-expired.
+7. **Frontend changes.** Functional admin form and a plain public detail page showing source URL, last-checked date and verification badge.
+8. **Security requirements.** Admin-only authorisation; server-side transition validation (client state never trusted); no public exposure of `DISCOVERED` or `UNDER_REVIEW` records (404, not 403); audit record on every transition.
+9. **Automated tests.** State-machine property tests (all illegal transitions rejected); public visibility tests; audit-write tests; slug uniqueness.
+10. **Browser tests.** Admin creates a draft, is blocked from publishing without evidence with a clear reason, then publishes a verified record and views it publicly.
+11. **Acceptance criteria.** Illegal transitions are impossible via API and via direct SQL; unpublished records are invisible publicly; every transition appears in the audit log.
+12. **External dependencies and blockers.** None beyond P05.
+
+## P07 — Discovery, ingestion and provenance
+
+1. **Objective.** Bring opportunities in from controlled sources with full provenance, starting with the lowest-risk channels.
+2. **Features and modules.** Source registry with domain allow-list; manual entry; curated CSV/JSON import; partner/API adapter interface; dedupe service; provenance records; ingestion run log. Crawling and AI assistance are designed but gated.
+3. **Dependencies.** P06.
+4. **Files and systems likely affected.** `src/server/ingestion/*`, `src/server/sources/*`, `src/jobs/ingest/*`, `src/app/api/admin/sources/*`.
+5. **Database changes.** `opportunity_sources` (domain, type, trust level, fetch policy), `ingestion_runs`, draft `opportunity_evidence` rows, dedupe keys.
+6. **API changes.** Admin endpoints to register a source, trigger an import and review an ingestion run.
+7. **Frontend changes.** Functional admin screen: sources list, run history, review-queue count.
+8. **Security requirements.** Outbound fetch restricted to allow-listed domains; SSRF protection (no internal addresses, no redirects to private ranges); response size and timeout caps; per-source rate limits; ingested content treated as untrusted text (escaped, never rendered as HTML); robots and terms respected.
+9. **Automated tests.** Dedupe with near-duplicate fixtures; SSRF guard; provenance completeness (every ingested record has source, fetched-at, hash, channel); allow-list enforcement.
+10. **Browser tests.** Admin registers a source, runs an import against a local fixture server, and sees new `DISCOVERED` records awaiting review.
+11. **Acceptance criteria.** Every ingested opportunity carries complete provenance and lands in `DISCOVERED` only; duplicates are flagged, not silently merged; no non-allow-listed domain is contacted.
+12. **External dependencies and blockers.** AI-assisted discovery scope decision (B8); partner agreements if a partner API is used; legal review of crawl targets.
+
+## P08 — Verification workflow, evidence and lifecycle jobs
+
+1. **Objective.** Turn "we found it" into "we can defend it", and keep it true over time.
+2. **Features and modules.** Reviewer queue; evidence capture (snapshot, content hash, archived copy, extractor version); per-opportunity checklist; reviewer sign-off with reason; staleness detection; scheduled re-check; expiry and withdrawal jobs; transition audit; public "last checked" and "source" display.
+3. **Dependencies.** P06, P07.
+4. **Files and systems likely affected.** `src/server/verification/*`, `src/jobs/recheck/*`, `src/jobs/expiry/*`, `src/app/api/admin/reviews/*`, `src/app/(public)/opportunities/[slug]/page.tsx`.
+5. **Database changes.** `opportunity_evidence` (url, fetched_at, content_hash, storage_key, extractor_version), `opportunity_transitions`, `recheck_results`, `expiry_runs`.
+6. **API changes.** Claim and assign review; submit decision; view evidence; public evidence summary endpoint.
+7. **Frontend changes.** Functional review screen with source snapshot beside editable fields; public badge showing verification status and last-checked date.
+8. **Security requirements.** Only authorised reviewers can verify; reviewer identity immutable in the record; evidence archive append-only and access-controlled; AI output cannot satisfy the reviewer requirement; least-privilege job credentials.
+9. **Automated tests.** Re-verification required when the content hash changes; expiry job flips status at the closing date; withdrawal preserves history; reviewer-required constraint; idempotent job re-runs.
+10. **Browser tests.** Reviewer opens a queue item, inspects evidence, approves, and the public page shows `PUBLISHED` with correct dates; a simulated closing date passes and the page becomes unavailable.
+11. **Acceptance criteria.** No record reaches `PUBLISHED` without a named human reviewer and a stored evidence snapshot; material source change forces re-review; expired records leave public search without being deleted.
+12. **External dependencies and blockers.** Archival storage; job scheduler; reviewer staffing decision.
+
+## P09 — Search, filtering and discovery experience
+
+1. **Objective.** Let users find relevant, currently valid opportunities quickly and understand why each result matched.
+2. **Features and modules.** Postgres full-text search with weighted fields; facets (country, region, sector, entity type, funding range, currency, deadline window, funder); sorting; pagination; saved-search foundation; empty and zero-result states; detail enrichment (eligibility, requirements, documents, apply link).
+3. **Dependencies.** P06, P08.
+4. **Files and systems likely affected.** `src/app/(public)/opportunities/page.tsx`, `src/app/api/search/route.ts`, `src/server/search/*`, `src/db/schema` indexes.
+5. **Database changes.** `tsvector` generated column with a GIN index; facet indexes; optional `opportunity_search_view`.
+6. **API changes.** `GET /api/search` with validated filter parameters; `GET /api/opportunities/:slug` extended with requirements and documents.
+7. **Frontend changes.** Functional list, filter sidebar and detail page. Layout remains the P03 shell.
+8. **Security requirements.** Parameterised queries only; result count and page-size caps; rate limiting; only `PUBLISHED` and non-expired rows are searchable; no leakage of internal reviewer notes.
+9. **Automated tests.** Relevance on a fixture corpus; filter combinations; expired-record exclusion; injection attempts; pagination boundaries.
+10. **Browser tests.** Search by keyword and filter by country plus deadline; verify result counts and that clicking through lands on the correct detail page; verify an expired record never appears.
+11. **Acceptance criteria.** Search returns only publishable records; every filter is reflected in a shareable URL; p95 query time is within the agreed budget on a seeded dataset.
+12. **External dependencies and blockers.** A seed corpus of legitimately sourced opportunities for testing (real records or clearly labelled fixtures, never invented as live data).
+
+## P10 — Eligibility matching and application readiness
+
+1. **Objective.** Tell a user, explainably, whether they are likely eligible and what they must prepare.
+2. **Features and modules.** Structured eligibility rules per opportunity; profile-to-rule evaluation; readiness checklist derived from required documents and requirements; readiness score with per-item reasons; guidance disclaimers; admin coverage report for unmapped rules.
+3. **Dependencies.** P05, P09.
+4. **Files and systems likely affected.** `src/server/eligibility/*`, `src/server/readiness/*`, `src/app/(app)/opportunities/[slug]/readiness/page.tsx`.
+5. **Database changes.** `eligibility_rules` (structured), `readiness_assessments` (snapshot of inputs and outputs), optional `rule_coverage`.
+6. **API changes.** `POST /api/eligibility/evaluate`; `GET /api/readiness/:applicationId`.
+7. **Frontend changes.** Functional readiness panel listing pass, fail and unknown with reasons and links to the official requirement text.
+8. **Security requirements.** Deterministic evaluation only — no generative text in eligibility output; profile data used only for the requesting organisation; assessments stored with the inputs that produced them so results are reproducible.
+9. **Automated tests.** Rule-engine truth tables; boundary values (turnover, entity age, employee count); unknown-rule handling; reproducibility; cross-tenant denial.
+10. **Browser tests.** Complete a profile, open a matched opportunity, confirm the checklist and score, change a profile field and confirm the result updates with a visible reason.
+11. **Acceptance criteria.** Every score is accompanied by reasons traceable to a rule or requirement; no result is presented as a guarantee; results reproduce exactly from stored inputs.
+12. **External dependencies and blockers.** Product decision on rule coverage for the first market; legal review of disclaimer wording.
+
+## P11 — Application tracker and secure document management
+
+1. **Objective.** Let organisations track applications and store sensitive documents safely, with hard tenant isolation.
+2. **Features and modules.** Applications linked to opportunity and organisation; stage pipeline with history; document upload, versioning, replacement and deletion; checklist linkage; per-document status; audit trail; storage quotas.
+3. **Dependencies.** P05, P10.
+4. **Files and systems likely affected.** `src/app/(app)/applications/*`, `src/app/api/applications/*`, `src/app/api/documents/*`, `src/server/documents/*`, `src/jobs/scan/*`.
+5. **Database changes.** `applications`, `application_events`, `documents`, `document_versions`, `document_scans`, `storage_quotas`.
+6. **API changes.** Application CRUD and stage transitions; `POST /api/documents/upload-url`; `POST /api/documents/:id/complete`; `GET /api/documents/:id/download-url`; `DELETE /api/documents/:id`.
+7. **Frontend changes.** Functional tracker board, application detail, upload control with progress and scan status.
+8. **Security requirements.** Private bucket; short-lived signed URLs bound to the requesting membership; allow-listed MIME plus magic-byte sniffing; size and page limits; AV scan before the document is marked available; quarantine bucket; no inline rendering of untrusted files; filename sanitisation; per-organisation quotas; deletion leaves an audit record; encryption at rest and in transit.
+9. **Automated tests.** Cross-tenant download denial (the critical test); MIME spoof rejection; oversize rejection; infected-file quarantine path using a test signature; quota enforcement; version-history integrity.
+10. **Browser tests.** Upload a PDF to application A and confirm it appears; sign in as another organisation and confirm it is neither listed nor retrievable by direct URL.
+11. **Acceptance criteria.** A document is never retrievable across organisations, by ID guessing, or after deletion; infected files never become available; every document action is audited.
+12. **External dependencies and blockers.** Object storage; AV scanning service; retention-policy decision (B6).
+
+## P12 — Notifications, reminders and saved searches
+
+1. **Objective.** Keep users informed about deadlines and changes without becoming noise.
+2. **Features and modules.** Transactional email transport with versioned templates; in-app notification centre; preferences; suppression list; deadline reminders; new-match alerts for saved searches; status-change notifications.
+3. **Dependencies.** P08, P09, P11.
+4. **Files and systems likely affected.** `src/server/notifications/*`, `src/jobs/reminders/*`, `src/app/api/notifications/*`, `src/app/(app)/notifications/page.tsx`, email templates.
+5. **Database changes.** `notifications`, `notification_preferences`, `email_log`, `suppressions`, `saved_searches`.
+6. **API changes.** List and read notifications; update preferences; create saved search; unsubscribe endpoint with a signed token.
+7. **Frontend changes.** Functional notification list and preference toggles; saved-search control on the search page.
+8. **Security requirements.** Unsubscribe tokens signed and single-use; no PII in subject lines; rate-limited sending; bounce and complaint handling; no notification content that reveals another tenant's data.
+9. **Automated tests.** Template rendering; preference suppression; idempotent reminder job (no duplicate sends); unsubscribe token validation; failed-send retry with backoff.
+10. **Browser tests.** Save a search, trigger a fixture match, confirm the in-app notification, disable the preference and confirm no further notification is created.
+11. **Acceptance criteria.** No duplicate reminders on job re-run; unsubscribes honoured immediately; every send logged with template version.
+12. **External dependencies and blockers.** Email provider; sending-domain authentication (SPF, DKIM, DMARC).
+
+## P13 — Plans, entitlements and subscription state
+
+1. **Objective.** Model commercial tiers and gate features server-side, without touching real money.
+2. **Features and modules.** Plan catalogue as configuration; per-market prices (NGN first, GBP later); entitlements matrix; subscription lifecycle (trialing, active, past_due, cancelled, expired); feature-gate middleware; upgrade prompts; admin overrides; billing history fed only by real records.
+3. **Dependencies.** P05, P09, P11.
+4. **Files and systems likely affected.** `src/server/billing/*`, `src/lib/entitlements.ts`, `src/app/(app)/billing/*`, `src/app/api/subscriptions/*`.
+5. **Database changes.** `plans`, `plan_prices`, `subscriptions`, `entitlements`, `subscription_events`, `billing_overrides`.
+6. **API changes.** `GET /api/plans`; `POST /api/subscriptions/change` (state only, no charge); an entitlement-check helper used by all gated routes.
+7. **Frontend changes.** Functional pricing page and billing settings with a clear test-mode banner whenever payments are not live.
+8. **Security requirements.** Server-side entitlement enforcement on every gated route and API; no client-trusted plan; price changes versioned, never overwritten; overrides require an admin role and an audit record.
+9. **Automated tests.** Entitlement matrix per plan; gated-route denial for free accounts; price-versioning immutability; lifecycle transitions.
+10. **Browser tests.** A free user is blocked from a paid feature and shown the upgrade path; an admin override grants access and the change appears in the audit log.
+11. **Acceptance criteria.** No gated capability is reachable without a server-side entitlement check; every plan change is versioned and auditable; the UI never claims a subscription exists without a real subscription record.
+12. **External dependencies and blockers.** Pricing decision (current prices are unconfirmed intentions); market and currency confirmation (B5).
+
+## P14 — Payment integration (sandbox only)
+
+1. **Objective.** Integrate Paystack and Flutterwave so subscriptions can be purchased and reconciled, operating exclusively in test mode until launch approval.
+2. **Features and modules.** Provider adapter interface; checkout initiation; webhook handlers with signature verification; idempotency; payment and subscription reconciliation; refund markers; mode detection and guard; dunning states; receipt records.
+3. **Dependencies.** P13.
+4. **Files and systems likely affected.** `src/server/payments/*`, `src/app/api/webhooks/paystack/route.ts`, `src/app/api/webhooks/flutterwave/route.ts`, `src/app/api/checkout/*`, `src/config/billing.ts`.
+5. **Database changes.** `payments`, `payment_events`, `webhook_deliveries`, `reconciliation_runs`, `provider_customers`.
+6. **API changes.** `POST /api/checkout/session`; webhook endpoints; `GET /api/payments/:id`.
+7. **Frontend changes.** Functional checkout redirect or iframe flow, and a result page stating the mode plainly ("Test payment — no money moved").
+8. **Security requirements.** Secrets server-side only; signature verification on every webhook; timestamp tolerance and replay protection; idempotency keys; server-side amount and currency verification against the stored plan price; no card data stored; callback-origin allow-list; live-mode hard block unless `BILLING_LIVE_ENABLED=true` **and** an approval record exists; alerts on signature failures.
+9. **Automated tests.** Webhook signature valid, invalid and replayed; amount tampering rejection; idempotent duplicate handling; mode-guard tests (live keys refused without approval); reconciliation against fixture payloads.
+10. **Browser tests.** Complete a Paystack test-card checkout, confirm the subscription activates and the UI shows test mode; replay the webhook and confirm no double entitlement.
+11. **Acceptance criteria.** End-to-end test-mode subscription works; forged or replayed webhooks are rejected; the application cannot start in production with live keys and no approval; zero real money can move.
+12. **External dependencies and blockers.** Paystack test account and keys; Flutterwave test account and keys; legal review before any live key exists; **no real charges during this programme**.
+
+## P15 — Admin console
+
+1. **Objective.** Give operators the controls the brief requires, with least privilege and a complete audit trail.
+2. **Features and modules.** Opportunity management; source verification console; user and organisation management; application readiness oversight; subscription management; audit-log viewer with filters and export; platform configuration and feature flags; security monitoring view.
+3. **Dependencies.** P06, P08, P11, P13, P14.
+4. **Files and systems likely affected.** `src/app/(admin)/*`, `src/app/api/admin/*`, `src/server/admin/*`.
+5. **Database changes.** `admin_actions` if separate from `audit_logs`; `feature_flags` history; saved admin views.
+6. **API changes.** Admin-scoped endpoints for each console, all audited.
+7. **Frontend changes.** Functional admin screens inside the existing shell; no visual redesign.
+8. **Security requirements.** Separate admin role; MFA required; step-up confirmation for destructive or financial actions; no impersonation without an audited, time-boxed grant; restricted audit-export access; admin routes excluded from sitemaps and never indexed.
+9. **Automated tests.** Admin authorisation matrix; audit completeness for every admin mutation; destructive-action confirmation; export permissions.
+10. **Browser tests.** Admin verifies an opportunity, suspends a user, changes a plan override, then finds all three actions in the audit log with actor and timestamp.
+11. **Acceptance criteria.** Every state-changing admin action is audited; non-admins cannot reach any admin route by URL or API; destructive actions require explicit confirmation.
+12. **External dependencies and blockers.** Staffing and role-assignment decision.
+
+## P16 — Marketing, SEO and consent-gated analytics
+
+1. **Objective.** Make CARAVAN discoverable and measurable without fabricating traction or tracking users without consent.
+2. **Features and modules.** Landing and campaign pages; SEO metadata, sitemap and structured data; content blocks; UTM registry; consent banner and preference centre; analytics event schema; conversion funnels from real events only.
+3. **Dependencies.** P03, P09.
+4. **Files and systems likely affected.** `src/app/(public)/*`, `src/components/marketing/*`, `src/lib/analytics/*`, `src/app/api/consent/*`, `src/lib/seo.ts`.
+5. **Database changes.** `consent_records`; optional `campaigns`; optional `analytics_events` if first-party storage is chosen.
+6. **API changes.** Consent capture endpoint; optional first-party event ingestion.
+7. **Frontend changes.** Marketing pages using the P03 shell; consent banner; no design-system work.
+8. **Security requirements.** No non-essential script before consent; documented tag inventory; IP truncation; no PII in analytics payloads; no invented metrics in copy; admin-only marketing controls.
+9. **Automated tests.** Consent gate blocks tags before opt-in; event schema validation; SEO metadata presence; structured-data validity.
+10. **Browser tests.** Visit with consent denied and confirm zero analytics requests; grant consent and confirm events fire; verify sitemap and robots.
+11. **Acceptance criteria.** No analytics request before consent; every displayed number derives from real stored events; SEO artefacts validate.
+12. **External dependencies and blockers.** Analytics vendor decision (cloud or first-party); privacy notice wording (B6).
+
+## P17 — Security hardening, privacy and compliance
+
+1. **Objective.** Close the high-severity gaps systematically and produce the compliance evidence a real funding platform needs.
+2. **Features and modules.** Threat model; rate limiting across auth, search, upload and webhooks; CSP and security headers; CSRF protection; SSRF guards; retention jobs; subject-access and erasure flows; DPIA; processor register and DPAs; backups with restore drill; secret rotation; dependency and container scanning; penetration-test remediation.
+3. **Dependencies.** P05, P11, P13, P14.
+4. **Files and systems likely affected.** `src/middleware.ts`, `src/lib/security/*`, `src/jobs/retention/*`, `docs/privacy/*`, `docs/security/*`, `infra/*`.
+5. **Database changes.** `retention_policies`, `data_subject_requests`, consent extensions, deletion tombstones.
+6. **API changes.** `POST /api/privacy/export`; `POST /api/privacy/delete`; admin request-tracking endpoints.
+7. **Frontend changes.** Functional privacy centre (export, delete, consent history).
+8. **Security requirements.** This milestone *is* the security requirement set: MFA coverage, least privilege, audit completeness, encryption, rate limits, secure headers, tested restore, documented incident response, NDPC registration decision, and UK GDPR readiness noted for P20.
+9. **Automated tests.** Rate-limit behaviour; header assertions; CSRF rejection; SSRF guard; retention job deletes only eligible rows; export completeness; delete removes documents from storage as well as the database.
+10. **Browser tests.** Request an export and download it; request deletion and confirm the account is inaccessible and documents are gone; verify consent history renders.
+11. **Acceptance criteria.** No Critical or High threat-model finding remains open without a signed risk acceptance; a restore drill has been performed and timed; retention jobs run and are monitored.
+12. **External dependencies and blockers.** Legal counsel; NDPC registration decision (B6); penetration-test provider.
+
+## P18 — Reliability, background jobs and observability
+
+1. **Objective.** Make the system dependable: jobs run, failures are visible, recovery is routine.
+2. **Features and modules.** Job queue with retries, backoff and dead-letter; scheduler for re-check, expiry, reminders, reconciliation and retention; idempotency keys; structured logging with correlation IDs; error tracking; uptime and synthetic checks; alert routing; dashboards; runbooks.
+3. **Dependencies.** P08, P12, P14.
+4. **Files and systems likely affected.** `src/jobs/*`, `src/lib/queue/*`, `src/lib/logging/*`, `infra/alerts/*`, `docs/runbooks/*`.
+5. **Database changes.** `job_runs`, `job_failures`, `dead_letters`.
+6. **API changes.** Internal job-trigger endpoint protected by a service token; health and readiness endpoints extended.
+7. **Frontend changes.** Optional internal job-status page for admins.
+8. **Security requirements.** Job endpoints authenticated and not publicly routable; logs exclude PII and secrets; alert channels protected; least-privilege job credentials.
+9. **Automated tests.** Retry and dead-letter behaviour; idempotent re-execution; log redaction; readiness endpoint reflects dependency health.
+10. **Browser tests.** Trigger a job run from the admin page and confirm status transitions and a visible result.
+11. **Acceptance criteria.** A failed job alerts within the agreed window; re-running a job never duplicates side effects; every job run is recorded with duration and outcome.
+12. **External dependencies and blockers.** Queue and monitoring providers; on-call arrangement.
+
+## P19 — Frontend completion, responsive and accessibility verification
+
+1. **Objective.** Complete the product's interface as a coherent whole and verify it on real devices and with assistive technology. **This is the designated frontend stage.**
+2. **Features and modules.** Design-token consolidation; component-library cleanup; navigation and information architecture; empty, loading, error and permission states; responsive layouts; keyboard navigation; focus management; screen-reader labels; contrast; motion preferences; form validation messaging; print styles for application summaries.
+3. **Dependencies.** All user-facing milestones (P03, P05, P06, P09, P10, P11, P12, P13, P15, P16, P17).
+4. **Files and systems likely affected.** `src/components/*`, `src/app/**/layout.tsx`, `src/styles/*`, `docs/design/*`.
+5. **Database changes.** None expected.
+6. **API changes.** Only additive fields required by improved states.
+7. **Frontend changes.** This is the comprehensive frontend milestone: consolidation, redesign where justified, responsive and accessibility remediation across all screens.
+8. **Security requirements.** No client-side authorisation; sensitive data never rendered into cached HTML; CSP-compatible component patterns; no secrets or internal identifiers in the DOM.
+9. **Automated tests.** Component tests for every state; axe accessibility assertions in component tests; visual regression snapshots at defined breakpoints.
+10. **Browser tests.** Full journeys at mobile, tablet and desktop widths; keyboard-only completion of signup, search, readiness and upload; screen-reader smoke check; zoom to 200% without loss of function.
+11. **Acceptance criteria.** WCAG 2.2 AA conformance on primary journeys; no horizontal scroll at 320 px; all interactive elements reachable by keyboard; automated axe run reports no serious or critical violations; visual regressions reviewed.
+12. **External dependencies and blockers.** Accessibility audit provider (recommended); device lab or real-device testing.
+
+## P20 — Geographic expansion: Abuja and London/UK
+
+1. **Objective.** Extend the platform beyond the initial Nigeria-wide scope to Abuja-specific and UK markets without forking the product.
+2. **Features and modules.** Market entity with enable and disable; per-market currencies and pricing; region-scoped eligibility rules; locale and timezone handling; UK-specific opportunity sources; regulatory checklist per market; market-scoped admin controls; cross-border data-transfer documentation.
+3. **Dependencies.** P08, P09, P13, P17.
+4. **Files and systems likely affected.** `src/server/markets/*`, market-aware public routing, `src/lib/i18n/*`, `src/config/markets.ts`.
+5. **Database changes.** `markets`, `market_opportunity_links`, market-scoped prices, `regulatory_checklists`.
+6. **API changes.** Market-aware query parameters and defaults; admin market-configuration endpoints.
+7. **Frontend changes.** Market switcher and market-scoped copy. Full visual treatment deferred to any post-P19 design iteration.
+8. **Security requirements.** Data-residency decision enforced; cross-border transfer mechanism documented; UK GDPR and ICO obligations satisfied before UK go-live; tenant isolation never weakened across markets.
+9. **Automated tests.** Market isolation (a UK user cannot see unpublished NG-only records unless eligible); currency formatting; timezone-correct deadlines; market-scoped eligibility.
+10. **Browser tests.** Switch to the UK market, search, open an opportunity, confirm currency and deadline rendering; confirm Abuja-specific filtering.
+11. **Acceptance criteria.** A market can be enabled or disabled without code changes; deadlines render correctly in local time; the compliance checklist for each enabled market is complete and signed.
+12. **External dependencies and blockers.** UK legal review; ICO fee registration ("Under the Data Protection Act 2018 organisations processing personal information are required to pay a data protection fee unless they are exempt."); UK funding-source partnerships; FX and pricing decisions.
+
+## P21 — Production readiness gate and launch
+
+1. **Objective.** Decide, on evidence, whether CARAVAN may serve real users and take real money.
+2. **Features and modules.** Launch checklist; load test; disaster-recovery drill; security review sign-off; legal pack (terms, privacy, refunds, disclaimers); support process; status page; staged rollout with feature flags; live-billing activation control.
+3. **Dependencies.** All prior prompts.
+4. **Files and systems likely affected.** `docs/launch/*`, `docs/runbooks/*`, `src/config/*`, infrastructure configuration.
+5. **Database changes.** None; production migration rehearsal and verification only.
+6. **API changes.** None; production configuration only.
+7. **Frontend changes.** Final content review and removal of test-mode banners once billing is approved.
+8. **Security requirements.** No open Critical or High findings; penetration-test remediation verified; backups and restore proven; MFA enforced for all privileged accounts; incident response rehearsed; secrets rotated; live keys provisioned only after written approval.
+9. **Automated tests.** Full regression suite; load test at the agreed concurrency; smoke suite against production after deploy.
+10. **Browser tests.** Every primary journey on the production candidate, including a test-mode payment and a full document lifecycle.
+11. **Acceptance criteria.** Every gate item signed with a name and date; rollback rehearsed; monitoring and on-call active; go/no-go decision recorded.
+12. **External dependencies and blockers.** Legal sign-off; provider live-account approval; NDPC and ICO positions confirmed; support staffing.
+
+---
+
+## 4. Constraint compliance
+
+| Constraint from the brief | How this roadmap honours it |
+|---|---|
+| Preserve existing working functionality | Nothing exists; nothing was deleted. P02 adds only new files. |
+| Preserve the Freebuff programme | Not located in the repository or in E.V. (code search: 0 hits). Held as blocker B2; P02 scope remains open for it. |
+| Do not replace architecture without evidence | No architecture exists; ADR-001 is proposed and requires explicit approval before P02. |
+| No deletion of data, migrations, auth or features | No data, migrations, auth or features exist to delete. |
+| No fabricated integrations, opportunities, customers, revenue or metrics | Fixtures are labelled as fixtures; public copy may show only metrics derived from real stored events; payment UI must display test mode. |
+| Never treat AI-found opportunities as verified | Enforced by database constraint and service guard in P04 and P06; AI output capped at `DISCOVERED`. |
+| Do not activate real billing without readiness | P13 is state-only; P14 is sandbox-only with a hard live-mode block; P21 is the only path to live keys. |
+| No real charges during the audit | No payment code exists and no provider was contacted. |
+| Frontend consolidation deferred | P03 is a functional shell; comprehensive redesign, responsive and accessibility verification are confined to P19. |
+| No production-readiness claims from unit tests | Definition of Done and the ledger require exercised end-to-end runs before VERIFIED. |
+
+## 5. First implementation milestone (exact)
+
+**P02 — Foundation and Governance**, contingent on ADR-001 approval.
+
+Deliverables:
+
+1. Framework scaffold on the approved stack, TypeScript strict mode.
+2. Managed Postgres connection plus a Drizzle migration harness with a single empty baseline migration.
+3. `GET /api/health` reporting version, commit SHA, database reachability and payment mode.
+4. CI on pull requests: install, lint, typecheck, unit tests, migration up/down smoke test, build.
+5. Preview deployment per pull request with the health endpoint reachable.
+6. Repository governance: branch protection on `main`, secret scanning with push protection, dependency and code scanning, `.gitignore`, `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `.env.example`, `docs/adr/0001-architecture.md`.
+7. Ledger entries recording each of the above with command and observed output.
+
+Exit criteria: a merged pull request shows green CI; the preview URL serves `/api/health` with `database: ok`; no secret is detected; `main` rejects direct pushes; ADR-001 is recorded as approved.
+
+## 6. Sizing (no fabricated timelines)
+
+| Size | Prompts |
+|---|---|
+| S — small, well understood | P03, P12, P18 |
+| M — moderate, new subsystem | P02, P05, P07, P09, P13, P16, P20 |
+| L — large, integrity-critical | P04, P06, P08, P10, P11, P14, P15, P17, P19, P21 |
+
+Calendar estimates are deliberately omitted: they depend on team size, provider approvals and legal review, none of which are known. Sequencing and gates, not dates, are the contract.
