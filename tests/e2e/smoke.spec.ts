@@ -10,7 +10,10 @@ test.describe("public shell", () => {
     );
     await expect(page.getByRole("link", { name: "CARAVAN home" })).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "What is not live yet" }),
+      page.getByRole("heading", { name: "Seven steps, and which ones exist today" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("No opportunities are published yet").first(),
     ).toBeVisible();
     await expect(page.getByText("Foundation build").first()).toBeVisible();
   });
@@ -30,13 +33,25 @@ test.describe("public shell", () => {
     await expect(skip).toBeVisible();
   });
 
-  test("primary navigation reaches the status page", async ({ page }) => {
+  test("primary navigation reaches a public page", async ({ page }) => {
     await page.goto("/");
     await page
       .getByRole("navigation", { name: "Primary" })
-      .getByRole("link", {
-        name: "System status",
-      })
+      .getByRole("link", { name: "About" })
+      .click();
+
+    await expect(page).toHaveURL(/\/about$/);
+    await expect(
+      page.getByRole("heading", { name: "A funding platform built on evidence" }),
+    ).toBeVisible();
+  });
+
+  test("footer reaches the operational status page", async ({ page }) => {
+    await page.goto("/");
+    await page
+      .getByRole("contentinfo")
+      .getByRole("navigation", { name: "Footer" })
+      .getByRole("link", { name: "System status" })
       .click();
 
     await expect(page).toHaveURL(/\/status$/);

@@ -90,6 +90,14 @@ Critical path: **P02 → P04 → P05 → P06 → P08 → P09 → P11 → P14 →
 
 ## P03 — Public shell and content baseline
 
+> **Status: DELIVERED LOCALLY (2026-12-03, branch `p03-public-platform`).** Eleven public routes,
+> seven applicant pathways, a content model in `src/content/`, SEO surfaces (canonical metadata,
+> sitemap, robots, generated Open Graph image), a contact form with shared client/server validation
+> and an explicitly unavailable delivery path, and preliminary legal drafts. 132 unit/API tests,
+> 26 database tests and 41 browser tests pass locally. Not delivered: any deployment, so nothing is
+> VERIFIED in the sense this register uses. The CSP-nonce hydration defect found during this stage
+> is fixed by rendering pages dynamically (see ledger §H, risk R-70).
+
 1. **Objective.** Provide a navigable public shell (home, how it works, legal placeholders, sign-in entry) so later features have a place to live without designing the final product yet.
 2. **Features and modules.** Layout, navigation, footer, static content pages, metadata and sitemap, error and not-found pages, feature-flag-gated sections.
 3. **Dependencies.** P02.

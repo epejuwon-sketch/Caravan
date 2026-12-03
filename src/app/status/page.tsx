@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "System status",
   description: "Live dependency readiness for the CARAVAN foundation build.",
+  robots: { index: false, follow: false },
 };
 
 const CHECK_LABELS: readonly (readonly [string, string])[] = [

@@ -544,3 +544,56 @@ hiding PostgreSQL codes from the mapper — both would have caused false failure
 6. Migration naming is manual: a generated file was renamed and the journal tag updated by hand.
    This is documented in `docs/DEVELOPMENT.md` and should be scripted if it becomes error-prone.
 
+
+---
+
+## 14. P03 update — public platform (2026-12-03, branch `p03-public-platform`)
+
+### 14.1 What changed
+
+The public website now exists on top of the P02 foundation. Eleven routes render server-side and are
+covered by 41 browser tests:
+
+- Homepage with positioning, seven applicant pathways, the seven-step journey (six steps marked
+  planned), trust rules and FAQs.
+- About and how-it-works pages describing the verification standard and the opportunity lifecycle.
+- Who-we-serve index and seven pathway pages (`/for-individuals` … `/for-organisations`).
+- Opportunities index with category filters and an honest empty state; the catalogue is empty
+  because P06 has not shipped.
+- Contact page and `POST /api/contact` with shared Zod validation, per-field errors, honeypot,
+  origin check, 16 KB body limit and a per-address rate limit. Delivery is not configured and the
+  endpoint returns `503 NOT_CONFIGURED` with "Nothing was sent or stored".
+- Preliminary privacy, cookie and terms drafts, labelled as drafts with a draft date.
+- SEO surfaces: canonical metadata, Open Graph and Twitter metadata, generated 1200×630 image,
+  sitemap, robots, `noindex` on `/status`.
+
+### 14.2 Defects found and fixed
+
+1. **CSP nonce never reached script tags in production.** Static prerendering cannot receive a
+   per-request nonce, so `strict-dynamic` blocked every script and client components never
+   hydrated. All pages now render dynamically. Trade-off: no HTML caching; revisit at P19.
+2. **`for-[slug]` was a static segment.** All seven pathway URLs returned 404. Replaced with seven
+   explicit routes sharing one component.
+3. **Page metadata replaced inherited Open Graph data**, dropping `og:image` on every page except
+   the homepage. `pageMetadata()` now sets the image explicitly.
+
+### 14.3 Evidence summary
+
+| Suite | Result |
+|---|---|
+| `npm run test:unit` | 16 files, 132 tests passed |
+| `npm run test:db` | 4 files, 26 tests passed |
+| `npx playwright test` | 41 tests passed against a production build |
+| `npm run verify` | format, lint, typecheck, unit tests and build clean |
+
+Full rows: `CARAVAN_VERIFICATION_LEDGER.md` §H.
+
+### 14.4 Outstanding gaps
+
+1. Nothing is deployed; every "verified" claim is local-only.
+2. Contact delivery is absent by design; it must be wired before the contact form is described as a
+   working channel.
+3. WCAG 2.2 AA conformance, screen-reader passes, contrast and zoom are untested (P19).
+4. All pages are dynamic, which removes edge caching until P19 revisits the CSP strategy.
+5. The rate limiter is in-memory and per-process (P18).
+6. Legal drafts require review before launch (P17/P21).

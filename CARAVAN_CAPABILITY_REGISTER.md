@@ -20,16 +20,16 @@
 | Status | Count |
 |---|---|
 | IMPLEMENTED | 2 |
-| TESTED | 11 |
+| TESTED | 15 |
 | VERIFIED | 0 capabilities (repository baseline facts are verified in the ledger, not as capabilities) |
-| PARTIALLY_IMPLEMENTED | 3 |
+| PARTIALLY_IMPLEMENTED | 7 |
 | SIMULATED | 0 |
 | BLOCKED | 8 (blocked capability dependencies B-01…B-08) |
-| NOT_IMPLEMENTED | 81 |
+| NOT_IMPLEMENTED | 73 |
 
 Total capability rows: 105 (95 at baseline + 10 rows added by P02 for F-10…F-19). Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities.
 
-Last updated: P02 foundation build (branch `p02-foundation`, 2026-12-03). Evidence for every status change is in `CARAVAN_VERIFICATION_LEDGER.md` §G.
+Last updated: P03 public platform (branch `p03-public-platform`, 2026-12-03). Evidence for P02 status changes is in `CARAVAN_VERIFICATION_LEDGER.md` §G; evidence for P03 status changes is in §H. No capability is VERIFIED because nothing is deployed.
 
 ## Platform foundation
 
@@ -46,7 +46,7 @@ Last updated: P02 foundation build (branch `p02-foundation`, 2026-12-03). Eviden
 | F-09 | Repository governance (protection, scanning, licence, security policy) | PARTIALLY_IMPLEMENTED | `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, governance doc, ADR-001, Dependabot and CodeQL/dependency-review workflows exist; branch protection and licence remain owner decisions | P02 |
 | F-10 | Liveness endpoint (`GET /api/health`) | TESTED | 4 unit/API tests and an E2E assertion; never touches the database; no credentials in output (G-04, G-08) | P02 |
 | F-11 | Readiness endpoint (`GET /api/health/ready`) with per-subsystem states | TESTED | 9 database-backed tests cover READY, unreachable database (503), missing `DATABASE_URL` (503) and liveness independence (G-06) | P02 |
-| F-12 | Security headers and nonce-based CSP | TESTED | `src/proxy.ts` + `src/lib/csp.ts`; 9 unit tests and 3 E2E assertions (CSP nonce, `strict-dynamic`, no inline scripts, HSTS in production) (G-04, G-08) | P02 |
+| F-12 | Security headers and nonce-based CSP | TESTED | `src/proxy.ts` + `src/lib/csp.ts`; 9 unit tests and 3 E2E assertions (CSP nonce, `strict-dynamic`, no inline scripts, HSTS in production). P03 found that static prerendering shipped HTML without the nonce; pages now render dynamically so the nonce reaches every script (G-04, G-08, H-D1) | P02 |
 | F-13 | Structured logging with secret redaction | TESTED | `src/lib/logger.ts`; 9 unit tests cover connection strings, provider keys, bearer tokens, hex secrets and nesting (G-04) | P02 |
 | F-14 | Request ID correlation | TESTED | `src/lib/request-id.ts` + proxy propagation; 5 unit tests and an E2E echo test (G-04, G-08) | P02 |
 | F-15 | Rate limiter library (memory store, not wired) | IMPLEMENTED | `src/lib/rate-limit.ts` with 6 tests; no route uses it yet, so it does not protect anything in production | P17 |
@@ -154,17 +154,17 @@ Last updated: P02 foundation build (branch `p02-foundation`, 2026-12-03). Eviden
 
 | ID | Capability | Status | Evidence | Milestone |
 |---|---|---|---|---|
-| G-01 | Marketing site / landing pages | NOT_IMPLEMENTED | No pages | P03 |
-| G-02 | SEO (metadata, sitemap, structured data) | NOT_IMPLEMENTED | No pages | P03 |
+| G-01 | Marketing site / landing pages | TESTED | Eleven public routes: home, about, how it works, who we serve, seven `/for-*` pathways, opportunities (empty state), contact, three legal drafts; 41 browser tests cover rendering, content and links (H-01, H-09) | P03 |
+| G-02 | SEO (metadata, sitemap, robots, Open Graph image) | TESTED | Canonical + Open Graph + Twitter metadata per page, sitemap and robots routes, generated 1200×630 image, `/status` noindex; unit and browser assertions (H-02, H-03) | P03 |
 | G-03 | Analytics with consent gate | NOT_IMPLEMENTED | No analytics code | P16 |
 | G-04 | Product event schema | NOT_IMPLEMENTED | No code | P16 |
-| G-05 | Accessibility conformance (WCAG 2.2 AA) | NOT_IMPLEMENTED | No UI | P19 |
-| G-06 | Responsive behaviour verification | NOT_IMPLEMENTED | No UI | P19 |
-| G-07 | Automated unit/integration test suite | NOT_IMPLEMENTED | No test framework | P02 onward |
-| G-08 | Browser end-to-end tests | NOT_IMPLEMENTED | No test framework | P03 onward |
-| G-09 | Rate limiting and abuse protection | NOT_IMPLEMENTED | No code | P17 |
+| G-05 | Accessibility conformance (WCAG 2.2 AA) | PARTIALLY_IMPLEMENTED | Tested: single `h1`, heading order, skip link, focus outline, labelled fields, live regions, mobile menu keyboard behaviour. Not tested: screen readers, contrast measurement, zoom, reduced motion (H-09) | P19 |
+| G-06 | Responsive behaviour verification | PARTIALLY_IMPLEMENTED | No horizontal overflow at 390/834/1440 px on the homepage and at 390 px across five routes; no visual sweep at intermediate widths | P19 |
+| G-07 | Automated unit/integration test suite | TESTED | 132 unit/API tests and 26 database tests pass locally (H-07, H-08) | P02 onward |
+| G-08 | Browser end-to-end tests | TESTED | 41 Playwright tests against a production build (H-09) | P03 onward |
+| G-09 | Rate limiting and abuse protection | PARTIALLY_IMPLEMENTED | `POST /api/contact` uses the in-memory limiter (5 per 10 minutes per address, tested); other routes are unprotected and the store is per-process | P17 |
 | G-10 | Audit logging infrastructure | NOT_IMPLEMENTED | No code | P04 |
-| G-11 | Data protection compliance (NDPA, UK GDPR) | NOT_IMPLEMENTED | No policies, no registration evidence | P17/P20 |
+| G-11 | Data protection compliance (NDPA, UK GDPR) | PARTIALLY_IMPLEMENTED | Published preliminary privacy, cookie and terms drafts with a draft date and explicit "not legal advice" label; no DPIA, no registration, no retention policy (H-09) | P17/P20 |
 | G-12 | Deployment environments and release process | NOT_IMPLEMENTED | No CI/CD, no hosting config | P02 |
 | G-13 | Runbooks and incident response | NOT_IMPLEMENTED | No docs | P18 |
 

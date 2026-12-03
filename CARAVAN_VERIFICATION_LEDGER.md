@@ -150,3 +150,37 @@ databases (`caravan_dev`, `caravan_test`).
 | Authentication, sessions, RBAC | Deliberately absent until P05 | NOT_IMPLEMENTED |
 | Payment charges or webhooks | Deliberately absent until P14; live mode gated | NOT_IMPLEMENTED |
 | Backup and restore | No managed database yet | NOT_IMPLEMENTED |
+
+## H. P03 public platform evidence (branch `p03-public-platform`, 2026-12-03)
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| H-01 | Every public route renders | `npm run build` then `curl -s -o /dev/null -w '%{http_code}'` on each route | `/`, `/about`, `/how-it-works`, `/opportunities`, `/opportunities?category=grants`, `/who-we-serve`, seven `/for-*` routes, `/contact`, `/privacy`, `/terms`, `/cookies`, `/status`, `/sitemap.xml`, `/robots.txt`, `/opengraph-image` → `200`; `/nope` → `404` | VERIFIED (local) |
+| H-02 | Metadata is complete on public pages | curl of `/`; E2E assertions on `/`, `/about`, `/opportunities`, `/contact` | `<title>CARAVAN — Funding opportunities, verified first</title>`; `<link rel="canonical">`; `og:title`, `og:url`, `og:image` (1200×630), `og:site_name`, `og:locale`; `twitter:card=summary_large_image` | VERIFIED (local) |
+| H-03 | Sitemap and robots are correct | `curl /sitemap.xml`, `curl /robots.txt`; unit tests | sitemap lists all registry pages with absolute URLs and excludes `/status` and `/api/`; robots allows `/` and disallows `/api/`, `/status`, `/account`, `/admin`, `/dashboard` | VERIFIED (local) |
+| H-04 | No opportunity is presented as verified | E2E on `/opportunities` and `/opportunities?category=grants` | "0 verified opportunities", "No verified opportunities published yet", "No sample opportunities…"; no currency amounts in page text; `listPublishedOpportunities()` returns `[]` | VERIFIED (local) |
+| H-05 | Contact API behaves honestly and safely | curl: GET, valid POST, invalid POST, wrong content type, cross-origin, 20 KB body; API tests | `405` (Allow: POST); valid → `503 NOT_CONFIGURED` "Nothing was sent or stored"; invalid → `400` with per-field messages; wrong type → `400`; cross-origin → `403`; oversized → `413`; response body never contains the submitted email or message | VERIFIED (local) |
+| H-06 | Contact submissions are rate limited | API test: six valid submissions from one address | first five `503`, sixth `429` with `Retry-After` | VERIFIED (local) |
+| H-07 | Unit and API suites pass | `npm run test:unit` | 16 files, 132 tests passed | VERIFIED (local) |
+| H-08 | Database suites still pass | `npm run test:db` | 4 files, 26 tests passed | VERIFIED (local) |
+| H-09 | Browser suites pass against a production build | `npm run build && npm start -- --port 3100`; `npx playwright test` | 41 tests passed: all routes, unique titles, one `h1`, heading order, canonical/OG, sitemap/robots, empty state, pathway content, contact validation and honest failure, legal draft labels, internal links, mobile menu (open/Escape/focus return/close on navigate), 390/834/1440 px overflow | VERIFIED (local) |
+| H-10 | Formatting, lint, types and build are clean | `npm run verify` | Prettier clean; ESLint exit 0; `tsc --noEmit` exit 0; build succeeded | VERIFIED (local) |
+| H-11 | No social proof, prices or funding amounts in public copy | `tests/unit/content-integrity.test.ts` | No testimonial/"trusted by"/customer/award copy; no `₦`/`£`/`$` amounts; FAQs answer "Is CARAVAN a funder?" and the guarantee question with "No." | VERIFIED (local) |
+
+### Defects found and fixed during this stage
+
+| ID | Defect | Evidence | Fix |
+|---|---|---|---|
+| H-D1 | Production HTML carried no CSP nonce, so `script-src 'nonce-…' 'strict-dynamic'` blocked every script and client components never hydrated | `curl /contact | grep -c 'nonce='` → `0`; mobile menu `aria-expanded` stayed `false`; contact submit produced no validation | Root cause: statically prerendered HTML cannot receive the per-request nonce. `src/app/layout.tsx` now sets `export const dynamic = "force-dynamic"`; re-checked `nonce=` present on script tags and both browser flows pass |
+| H-D2 | A folder named `for-[slug]` is a static segment, not a dynamic one, so all seven pathway URLs returned 404 | `curl /for-individuals` → `404` while `/who-we-serve` linked to it | Replaced with seven explicit routes sharing `src/components/applicant-pathway.tsx`; every route returns 200 and is in the sitemap |
+| H-D3 | Page-level `openGraph` metadata replaced the inherited block, dropping `og:image` on every page except the homepage | E2E: `meta[property="og:image"]` count `0` | `pageMetadata()` now sets an explicit 1200×630 image plus a Twitter image |
+
+### Not verified by this stage
+
+| Item | Why | Status |
+|---|---|---|
+| Publishing the branch to `origin` | `git push -u origin p03-public-platform` returned `403` ("Permission denied to epejuwon-sketch") with both the stored credential and `GITHUB_TOKEN`; the token has no OAuth scopes and lacks Contents: write. Commit `7a8f420` exists locally only | BLOCKED |
+| Any deployed public site | No hosting or pipeline execution | BLOCKED |
+| Contact delivery | No email provider, queue or storage exists | NOT_IMPLEMENTED |
+| WCAG 2.2 AA conformance, screen-reader passes, contrast, zoom | Out of scope until P19 | NOT_IMPLEMENTED |
+| Opportunity catalogue, search, accounts, applications, payments | Later milestones | NOT_IMPLEMENTED |

@@ -13,7 +13,7 @@ export default defineConfig({
         "src/app/**/page.tsx",
         "src/app/**/error.tsx",
         "src/app/global-error.tsx",
-        "src/middleware.ts",
+        "src/proxy.ts",
       ],
     },
   },

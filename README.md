@@ -6,9 +6,10 @@ It is being built to organise legitimate grants, competitions, accelerators and 
 programmes for individuals, entrepreneurs, NGOs, hospitals, schools and larger organisations,
 starting with Nigeria.
 
-**Status: foundation build (v0.1.0).** There are no user accounts, no opportunity catalogue,
-no applications, no documents and no payments in this build. Nothing in this repository should
-be read as a working funding service.
+**Status: foundation build (v0.1.0) with a public website.** The site explains the platform, the
+seven applicant pathways and the verification standard, and it states plainly what does not exist.
+There are no user accounts, no opportunity catalogue, no applications, no documents and no
+payments. Nothing in this repository should be read as a working funding service.
 
 ## What exists today
 
@@ -21,6 +22,9 @@ be read as a working funding service.
 | `GET /api/health` (liveness) and `GET /api/health/ready` (readiness) | Implemented                |
 | Security headers, nonce-based CSP, request IDs, structured logging   | Implemented                |
 | Auth.js boundary that fails closed when unconfigured                 | Implemented (no providers) |
+| Public website: 7 pathways, about, how it works, legal drafts        | Implemented                |
+| SEO: canonical metadata, Open Graph image, sitemap, robots           | Implemented                |
+| Contact form with shared client/server validation                    | Implemented (no delivery)  |
 | Unit, database and browser test suites                               | Implemented                |
 | Accounts, opportunities, applications, documents, billing            | Not implemented            |
 
@@ -63,6 +67,7 @@ Full instructions, including database creation, test databases and troubleshooti
 ## Documentation
 
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — local setup, database, testing
+- [`docs/PUBLIC_PLATFORM.md`](docs/PUBLIC_PLATFORM.md) — public routes, content model, contact API
 - [`docs/SECURITY.md`](docs/SECURITY.md) — security posture, controls, reporting
 - [`docs/ENGINEERING_GOVERNANCE.md`](docs/ENGINEERING_GOVERNANCE.md) — definition of done, evidence rules
 - [`docs/adr/0001-foundation-architecture.md`](docs/adr/0001-foundation-architecture.md) — stack decision

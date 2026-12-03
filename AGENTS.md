@@ -7,21 +7,27 @@ Work only inside this repository.
 
 ## Current state
 
-Foundation build (v0.1.0), branch `p02-foundation`, 2026-12-03. Next.js 16 + React 19 + TypeScript
-strict + PostgreSQL 17 + Drizzle + Auth.js boundary, with unit, database and browser suites.
+Foundation build (v0.1.0) plus the public platform, branch `p03-public-platform`, 2026-12-03.
+Next.js 16 + React 19 + TypeScript strict + PostgreSQL 17 + Drizzle + Auth.js boundary, with unit,
+database and browser suites (132 unit/API, 26 database, 41 browser tests passing locally).
 
-Exists: app shell, environment contract, database client and baseline migration, liveness and
-readiness endpoints, security headers/CSP, structured logging with redaction, request IDs,
-payment mode detection with a live-key safety gate, tooling and CI workflows.
+Exists: the public website (home, about, how it works, who we serve, seven `/for-*` pathways,
+opportunities empty state, contact, legal drafts, status), content model in `src/content/`, SEO
+(metadata, sitemap, robots, Open Graph image), contact form with shared validation, environment
+contract, database client and baseline migration, liveness and readiness endpoints, security
+headers/CSP, structured logging with redaction, request IDs, payment mode detection with a live-key
+safety gate, tooling and CI workflows.
 
-Does not exist: accounts, sessions, organisations, opportunities, applications, documents,
-notifications, billing, admin, background jobs, any deployment. Never describe these as working.
+Does not exist: accounts, sessions, organisations, opportunity records, search, applications,
+documents, notifications, billing, admin, background jobs, contact delivery, any deployment.
+Never describe these as working.
 
 Sources of truth:
 
 - `CARAVAN_MASTER_AUDIT.md` — audit, plus §13 for the P02 update
+- `docs/PUBLIC_PLATFORM.md` — public routes, content model and contact API
 - `CARAVAN_CAPABILITY_REGISTER.md` — per-capability status
-- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G for P02)
+- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G for P02, §H for P03)
 - `CARAVAN_RISK_REGISTER.md` — risks and mitigations
 - `CARAVAN_IMPLEMENTATION_ROADMAP.md` — sequenced prompts P02–P21
 - `docs/ENGINEERING_GOVERNANCE.md` — definition of done and honesty rules
@@ -45,12 +51,14 @@ Setup and troubleshooting: `docs/DEVELOPMENT.md`.
 
 ```
 src/app/                 App Router pages and route handlers
-src/components/          UI components (functional shell only)
+src/content/             All public copy and page registry (never inline copy in components)
+src/components/          UI primitives, navigation, home sections, forms
 src/lib/                 cross-cutting: logger, errors, api-response, request-id, csp, rate-limit, version
 src/modules/config/      env-spec.ts (declarative contract), env.ts, payments.ts
 src/modules/database/    client.ts, schema/, migrations.ts, errors.ts, transactions.ts
 src/modules/auth/        Auth.js boundary (no providers yet)
 src/modules/health/      readiness model
+src/modules/contact/     shared contact validation schema
 src/proxy.ts             security headers, CSP nonce, request id (Next 16 proxy convention)
 drizzle/                 generated SQL migrations and journal
 scripts/                 db maintenance and destructive-operation guards
@@ -78,8 +86,16 @@ tests/{unit,api,db,e2e}/ Vitest and Playwright suites
    temporary database.
 8. **Playwright** starts `npm start` on port 3100, so run `npm run build` first; set `E2E_BASE_URL`
    to test an existing deployment.
-9. **Next 16 uses `proxy.ts`**, not `middleware.ts`. The proxy sets the CSP nonce and the request
-   id on both request and response so handlers and clients agree on the id.
+9. **Every page is dynamically rendered** because the CSP nonce only reaches script tags during
+   dynamic rendering. Removing `export const dynamic = "force-dynamic"` from `src/app/layout.tsx`
+   silently breaks hydration in production. See `docs/PUBLIC_PLATFORM.md`.
+10. **Public copy lives in `src/content/`.** `tests/unit/content-integrity.test.ts` enforces the
+    honesty rules: no testimonials, social proof, prices or funding amounts, and planned features
+    marked as planned.
+11. **Contact delivery is intentionally absent.** `POST /api/contact` validates and returns
+    `503 NOT_CONFIGURED`; never make it report success until a real transport exists.
+12. **Next 16 uses `proxy.ts`**, not `middleware.ts`. The proxy sets the CSP nonce and the request
+    id on both request and response so handlers and clients agree on the id.
 
 ## Working rules
 

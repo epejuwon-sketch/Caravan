@@ -108,3 +108,17 @@ New risks introduced or sharpened by the foundation build. Evidence: `CARAVAN_VE
 Escalation rule unchanged: a **Critical** and **OPEN** risk blocks the next milestone gate. R-61
 must close before P03 is treated as complete.
 
+
+## 8. Public platform updates (P03, 2026-12-03)
+
+Evidence: `CARAVAN_VERIFICATION_LEDGER.md` §H. P03 remains a local deliverable: nothing is deployed,
+so R-61 (unexecuted CI) still blocks treating any stage as complete.
+
+| ID | Risk | Impact | Likelihood | Severity | Mitigation | Owner | Milestone | Status |
+|---|---|---|---|---|---|---|---|---|
+| R-70 | Static prerendering shipped HTML without the CSP nonce, so `strict-dynamic` blocked all scripts and client components never hydrated in production | High | Almost certain | **High** | Fixed: pages render dynamically so Next attaches the per-request nonce; browser tests exercise hydration (mobile menu, form validation). Revisit at P19 when choosing hashes for static pages or accepting dynamic rendering | Eng | P03, P19 | CLOSED (fix verified locally) |
+| R-71 | A contact form that cannot deliver may leave users believing their message was sent | Medium | Likely | Medium | Route returns `503 NOT_CONFIGURED` with "Nothing was sent or stored"; the page warns before submission and the success path is unreachable; browser test asserts no success language | Product + Eng | P03, P18 | MITIGATED |
+| R-72 | Every page is now dynamically rendered, so HTML is not cached at the edge and origin load scales with traffic | Medium | Likely | Medium | Acceptable while traffic is low; add caching or a static/hash-based CSP at P19; rate limiting and CDN in P17 | Eng | P17, P19 | OPEN |
+| R-73 | Preliminary legal drafts could be mistaken for reviewed compliance documents | High | Possible | **High** | Pages are labelled "Preliminary draft — requires legal review" with a draft date; privacy notice lists no invented entity, DPO or address; legal review remains a launch gate | Owner + Legal | P17, P21 | MITIGATED |
+| R-74 | The contact rate limiter is per-process and resets on restart, so it cannot stop distributed or post-restart abuse | Medium | Possible | Medium | Replace with a shared store (database or Redis) when delivery is wired in P18; keep the honeypot and body-size limit | Eng | P18 | OPEN |
+| R-75 | Public copy drifts towards unverifiable claims as pages are added | High | Possible | **High** | Copy lives in `src/content/`; `content-integrity` tests reject testimonials, social proof, prices and funding amounts; review gate stays in force | Product | Continuous | MONITORING |

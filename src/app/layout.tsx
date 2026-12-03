@@ -2,21 +2,41 @@ import type { Metadata, Viewport } from "next";
 
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { SITE } from "@/content/site";
+import { siteUrl } from "@/lib/seo";
 
 import "./globals.css";
 
+// The proxy issues a per-request CSP nonce, and Next only applies that nonce to
+// script tags during dynamic rendering. Static prerendering would ship HTML whose
+// scripts fail the nonce check, so pages render per request until the frontend
+// completion stage revisits caching.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl()),
   title: {
     default: "CARAVAN — Funding opportunities, verified first",
     template: "%s · CARAVAN",
   },
-  description:
-    "CARAVAN organises legitimate funding opportunities for individuals, businesses and organisations, with source evidence and human verification before publication.",
-  applicationName: "CARAVAN",
-  // The foundation build has no indexable content yet; remove this when the
-  // public catalogue ships.
-  robots: { index: false, follow: false },
+  description: SITE.description,
+  applicationName: SITE.name,
+  authors: [{ name: SITE.name }],
+  category: "funding",
   formatDetection: { telephone: false, email: false, address: false },
+  openGraph: {
+    type: "website",
+    siteName: SITE.name,
+    locale: SITE.locale,
+    title: "CARAVAN — Funding opportunities, verified first",
+    description: SITE.description,
+    url: "/",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "CARAVAN — Funding opportunities, verified first",
+    description: SITE.description,
+  },
 };
 
 export const viewport: Viewport = {
