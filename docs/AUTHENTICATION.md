@@ -115,15 +115,15 @@ token, writes the new Argon2id hash and revokes every session with
 | Permission                        | owner | administrator | member | viewer |
 | --------------------------------- | :---: | :-----------: | :----: | :----: |
 | `organisation:view`               |  yes  |      yes      |  yes   |  yes   |
-| `organisation:manage_settings`    |  yes  |      yes      |   no   |   no   |
+| `organisation:edit`               |  yes  |      yes      |   no   |   no   |
 | `organisation:manage_members`     |  yes  |      yes      |   no   |   no   |
-| `organisation:manage_billing`     |  yes  |      no       |   no   |   no   |
 | `organisation:transfer_ownership` |  yes  |      no       |   no   |   no   |
 | `organisation:archive`            |  yes  |      no       |   no   |   no   |
 | `application:view`                |  yes  |      yes      |  yes   |   no   |
-| `application:modify`              |  yes  |      yes      |  yes   |   no   |
-| `document:view`                   |  yes  |      yes      |  yes   |   no   |
-| `document:modify`                 |  yes  |      yes      |  yes   |   no   |
+| `application:modify`              |  yes  |      yes      |   no   |   no   |
+
+Documents use the `application:*` permissions: an organisation document is readable by a
+member and changeable only by an owner or administrator.
 
 Rules enforced in code:
 
@@ -139,6 +139,11 @@ Rules enforced in code:
 
 `requireDocumentAccess` and `requireApplicationAccess` are the single entry points for resource
 checks. Routes must call them; they must not re-implement the comparison.
+
+Repository functions enforce the same rule themselves. Every private read takes an
+`AccessContext` (a session-derived `Actor` or an explicit internal context) and refuses a
+foreign record, so protecting a route is not the only line of defence. The full read-path
+inventory is in [`docs/AUTHORISATION.md`](AUTHORISATION.md).
 
 ## 5. Route protection
 

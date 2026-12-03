@@ -7,6 +7,7 @@ import { recordAuditEvent } from "@/modules/database/repositories/audit";
 import {
   changeMembershipRole,
   findActiveMembership,
+  findMembershipForManagement,
   listMemberships,
   revokeMembership,
 } from "@/modules/database/repositories/memberships";
@@ -45,7 +46,7 @@ export async function requireOrganisationPermission(
   organisationId: string,
   permission: OrganisationPermission,
 ): Promise<OrganisationAccess> {
-  const membership = await findActiveMembership(db, organisationId, actor.userId);
+  const membership = await findActiveMembership(db, actor, organisationId, actor.userId);
   if (!membership) {
     // Same response whether the organisation does not exist or the actor is
     // not a member, so ids cannot be probed.
@@ -81,10 +82,15 @@ export async function listAccessibleOrganisations(
   db: Database,
   actor: Actor,
 ): Promise<OrganisationSummary[]> {
-  const organisations = await listOrganisationsForUser(db, actor.userId);
+  const organisations = await listOrganisationsForUser(db, actor, actor.userId);
   const summaries: OrganisationSummary[] = [];
   for (const organisation of organisations) {
-    const membership = await findActiveMembership(db, organisation.id, actor.userId);
+    const membership = await findActiveMembership(
+      db,
+      actor,
+      organisation.id,
+      actor.userId,
+    );
     if (!membership) continue;
     summaries.push({
       id: organisation.id,
@@ -111,7 +117,7 @@ export async function listOrganisationMembers(
   organisationId: string,
 ): Promise<MemberSummary[]> {
   await requireOrganisationPermission(db, actor, organisationId, "organisation:view");
-  const rows = await listMemberships(db, organisationId);
+  const rows = await listMemberships(db, actor, organisationId);
   return rows.map((row) => ({
     membershipId: row.id,
     userId: row.userId,
@@ -121,17 +127,22 @@ export async function listOrganisationMembers(
   }));
 }
 
-async function countActiveOwners(db: Database, organisationId: string): Promise<number> {
-  const rows = await listMemberships(db, organisationId);
+async function countActiveOwners(
+  db: Database,
+  actor: Actor,
+  organisationId: string,
+): Promise<number> {
+  const rows = await listMemberships(db, actor, organisationId);
   return rows.filter((row) => row.status === "active" && row.role === "owner").length;
 }
 
 async function findMembershipByUser(
   db: Database,
+  actor: Actor,
   organisationId: string,
   userId: string,
 ): Promise<OrganisationMembership> {
-  const membership = await findActiveMembership(db, organisationId, userId);
+  const membership = await findMembershipForManagement(db, actor, organisationId, userId);
   if (!membership) throw new AppError("Member not found.", { code: "NOT_FOUND" });
   return membership;
 }
@@ -158,6 +169,7 @@ export async function changeMemberRole(
 
   const membership = await findMembershipByUser(
     db,
+    actor,
     input.organisationId,
     input.targetUserId,
   );
@@ -165,7 +177,7 @@ export async function changeMemberRole(
     throw new AppError("Ownership is transferred, not changed.", { code: "FORBIDDEN" });
   }
 
-  const updated = await changeMembershipRole(db, membership.id, input.role);
+  const updated = await changeMembershipRole(db, actor, membership.id, input.role);
   await recordAuditEvent(db, {
     eventType: "organisation.role_changed",
     entityType: "organisation",
@@ -199,11 +211,12 @@ export async function removeMember(
 
   const membership = await findMembershipByUser(
     db,
+    actor,
     input.organisationId,
     input.targetUserId,
   );
   if (membership.role === "owner") {
-    const owners = await countActiveOwners(db, input.organisationId);
+    const owners = await countActiveOwners(db, actor, input.organisationId);
     if (owners <= 1) {
       throw new AppError("Transfer ownership before removing the last owner.", {
         code: "CONFLICT",
@@ -214,7 +227,7 @@ export async function removeMember(
     }
   }
 
-  await revokeMembership(db, membership.id);
+  await revokeMembership(db, actor, membership.id);
   await recordAuditEvent(db, {
     eventType: "organisation.member_removed",
     entityType: "organisation",
@@ -244,14 +257,15 @@ export async function transferOwnership(
 
   const target = await findMembershipByUser(
     db,
+    actor,
     input.organisationId,
     input.newOwnerUserId,
   );
 
   await withTransaction(db, async (tx) => {
     // Demote first: a partial unique index allows exactly one active owner.
-    await changeMembershipRole(tx, access.membershipId, "administrator");
-    await changeMembershipRole(tx, target.id, "owner");
+    await changeMembershipRole(tx, actor, access.membershipId, "administrator");
+    await changeMembershipRole(tx, actor, target.id, "owner");
   });
 
   await recordAuditEvent(db, {
@@ -273,10 +287,10 @@ export async function archiveOrganisationForActor(
   organisationId: string,
 ): Promise<void> {
   await requireOrganisationPermission(db, actor, organisationId, "organisation:archive");
-  const organisation = await findOrganisationById(db, organisationId);
+  const organisation = await findOrganisationById(db, actor, organisationId);
   if (!organisation) throw new AppError("Organisation not found.", { code: "NOT_FOUND" });
 
-  await archiveOrganisationRow(db, organisationId);
+  await archiveOrganisationRow(db, actor, organisationId);
   await recordAuditEvent(db, {
     eventType: "organisation.archived",
     entityType: "organisation",

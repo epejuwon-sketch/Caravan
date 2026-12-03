@@ -30,6 +30,7 @@ import {
 } from "@/modules/authz/organisation";
 import { requireDocumentAccess } from "@/modules/authz/resources";
 import { resetEnvCache } from "@/modules/config/env";
+import { systemContext } from "@/modules/auth/access";
 import { getDatabase, getSqlClient } from "@/modules/database/client";
 import { runMigrations } from "@/modules/database/migrations";
 import * as repo from "@/modules/database/repositories";
@@ -45,6 +46,7 @@ import {
 import { seedReferenceData } from "@/modules/database/seed/reference-data";
 
 const PASSWORD = "correct-horse-battery";
+const SYSTEM = systemContext("account_lifecycle");
 const NEW_PASSWORD = "staple-battery-correct";
 
 let outboxDir: string;
@@ -77,7 +79,7 @@ async function registerAndVerify(email: string): Promise<string> {
   await register(email);
   const token = readLatestToken();
   await verifyEmailToken(getDatabase(), token);
-  const user = await repo.findUserByEmail(getDatabase(), email);
+  const user = await repo.findUserByEmail(getDatabase(), SYSTEM, email);
   if (!user) throw new Error("User missing after registration.");
   return user.id;
 }
@@ -129,7 +131,7 @@ beforeEach(async () => {
 describe("registration", () => {
   it("stores an Argon2id hash and a hashed verification token", async () => {
     await register("ada@example.com");
-    const user = await repo.findUserByEmail(getDatabase(), "ada@example.com");
+    const user = await repo.findUserByEmail(getDatabase(), SYSTEM, "ada@example.com");
     expect(user).toBeDefined();
 
     const [credential] = await getDatabase()
@@ -188,7 +190,7 @@ describe("email verification", () => {
     const token = readLatestToken();
 
     await verifyEmailToken(getDatabase(), token);
-    const user = await repo.findUserByEmail(getDatabase(), "ada@example.com");
+    const user = await repo.findUserByEmail(getDatabase(), SYSTEM, "ada@example.com");
     expect(user?.emailVerifiedAt).not.toBeNull();
 
     const replay = await capture(verifyEmailToken(getDatabase(), token));
@@ -387,27 +389,31 @@ describe("organisation authorisation", () => {
     const memberId = await registerAndVerify("member@example.com");
     const outsiderId = await registerAndVerify("outsider@example.com");
 
-    const organisation = await repo.createOrganisation(getDatabase(), {
-      legalName: "Acme Ventures Ltd",
-      organisationTypeSlug: "startup",
-      countryCode: "NG",
-      sectorSlug: "technology",
-      sizeCategory: "small",
-    });
+    const organisation = await repo.createOrganisation(
+      getDatabase(),
+      systemContext("admin_console"),
+      {
+        legalName: "Acme Ventures Ltd",
+        organisationTypeSlug: "startup",
+        countryCode: "NG",
+        sectorSlug: "technology",
+        sizeCategory: "small",
+      },
+    );
 
-    await repo.addMembership(getDatabase(), {
+    await repo.addMembership(getDatabase(), systemContext("admin_console"), {
       organisationId: organisation.id,
       userId: ownerId,
       role: "owner",
       status: "active",
     });
-    await repo.addMembership(getDatabase(), {
+    await repo.addMembership(getDatabase(), systemContext("admin_console"), {
       organisationId: organisation.id,
       userId: adminId,
       role: "administrator",
       status: "active",
     });
-    await repo.addMembership(getDatabase(), {
+    await repo.addMembership(getDatabase(), systemContext("admin_console"), {
       organisationId: organisation.id,
       userId: memberId,
       role: "member",
@@ -511,7 +517,7 @@ describe("document and account isolation", () => {
     const ownerId = await registerAndVerify("owner@example.com");
     const otherId = await registerAndVerify("other@example.com");
 
-    const document = await repo.createDocumentMetadata(getDatabase(), {
+    const document = await repo.createDocumentMetadata(getDatabase(), actorFor(ownerId), {
       ownerUserId: ownerId,
       categorySlug: "registration-certificate",
       displayName: "CAC certificate.pdf",
@@ -531,12 +537,12 @@ describe("document and account isolation", () => {
     const adaId = await registerAndVerify("ada@example.com");
     const bobId = await registerAndVerify("bob@example.com");
 
-    await repo.createDocumentMetadata(getDatabase(), {
+    await repo.createDocumentMetadata(getDatabase(), actorFor(adaId), {
       ownerUserId: adaId,
       categorySlug: "registration-certificate",
       displayName: "Ada CAC.pdf",
     });
-    await repo.createDocumentMetadata(getDatabase(), {
+    await repo.createDocumentMetadata(getDatabase(), actorFor(bobId), {
       ownerUserId: bobId,
       categorySlug: "registration-certificate",
       displayName: "Bob CAC.pdf",
@@ -552,7 +558,7 @@ describe("document and account isolation", () => {
 
   it("never exposes a password hash or storage key in account responses", async () => {
     const userId = await registerAndVerify("ada@example.com");
-    await repo.createDocumentMetadata(getDatabase(), {
+    await repo.createDocumentMetadata(getDatabase(), actorFor(userId), {
       ownerUserId: userId,
       categorySlug: "registration-certificate",
       displayName: "CAC.pdf",

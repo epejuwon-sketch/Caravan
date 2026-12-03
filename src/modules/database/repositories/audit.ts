@@ -3,6 +3,7 @@ import "server-only";
 import { and, desc, eq, lt } from "drizzle-orm";
 
 import { AppError } from "@/lib/errors";
+import { requireSystemContext, type AccessContext } from "@/modules/auth/access";
 
 import type { Database } from "../client";
 import { auditEvents, type AuditEvent } from "../schema";
@@ -78,12 +79,19 @@ export async function recordAuditEvent(
   return row;
 }
 
+/**
+ * Audit trails are internal. No request handler may read them until an admin
+ * console with its own permissions exists (P15).
+ */
 export async function listAuditEventsForEntity(
   db: Database,
+  context: AccessContext,
   entityType: string,
   entityId: string,
   limit = 50,
 ): Promise<AuditEvent[]> {
+  requireSystemContext(context, ["admin_console", "background_job", "authorisation"]);
+
   return db
     .select()
     .from(auditEvents)
@@ -96,9 +104,12 @@ export async function listAuditEventsForEntity(
 
 export async function listAuditEventsBefore(
   db: Database,
+  context: AccessContext,
   before: Date,
   limit = 100,
 ): Promise<AuditEvent[]> {
+  requireSystemContext(context, ["admin_console", "background_job"]);
+
   return db
     .select()
     .from(auditEvents)

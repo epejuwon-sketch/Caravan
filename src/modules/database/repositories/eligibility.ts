@@ -2,9 +2,17 @@ import "server-only";
 
 import { asc, eq } from "drizzle-orm";
 
+import {
+  denyPrivate,
+  isSystemContext,
+  requireSystemContext,
+  type AccessContext,
+} from "@/modules/auth/access";
+
 import type { Database } from "../client";
 import {
   eligibilityCriteria,
+  opportunities,
   type EligibilityCriterion,
   type NewEligibilityCriterion,
 } from "../schema";
@@ -20,9 +28,12 @@ export type CriterionInput = Omit<
  */
 export async function replaceCriteria(
   db: Database,
+  context: AccessContext,
   opportunityId: string,
   criteria: readonly CriterionInput[],
 ): Promise<EligibilityCriterion[]> {
+  requireSystemContext(context, ["admin_console"]);
+
   return db.transaction(async (tx) => {
     await tx
       .delete(eligibilityCriteria)
@@ -41,10 +52,24 @@ export async function replaceCriteria(
   });
 }
 
+/**
+ * Eligibility rules for a draft opportunity describe an unpublished offer, so
+ * only a PUBLISHED opportunity is readable by a user actor.
+ */
 export async function listCriteria(
   db: Database,
+  context: AccessContext,
   opportunityId: string,
 ): Promise<EligibilityCriterion[]> {
+  if (!isSystemContext(context)) {
+    const [row] = await db
+      .select({ status: opportunities.status })
+      .from(opportunities)
+      .where(eq(opportunities.id, opportunityId))
+      .limit(1);
+    if (!row || row.status !== "published") denyPrivate();
+  }
+
   return db
     .select()
     .from(eligibilityCriteria)

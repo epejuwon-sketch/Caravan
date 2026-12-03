@@ -78,6 +78,7 @@ Full instructions, including database creation, test databases and troubleshooti
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — local setup, database, testing
 - [`docs/PUBLIC_PLATFORM.md`](docs/PUBLIC_PLATFORM.md) — public routes, content model, contact API
 - [`docs/AUTHENTICATION.md`](docs/AUTHENTICATION.md) — accounts, sessions, roles, authorisation
+- [`docs/AUTHORISATION.md`](docs/AUTHORISATION.md) — access-context model and private read-path inventory
 - [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) — tables, constraints, lifecycle, seed, migrations
 - [`docs/SECURITY.md`](docs/SECURITY.md) — security posture, controls, reporting
 - [`docs/ENGINEERING_GOVERNANCE.md`](docs/ENGINEERING_GOVERNANCE.md) — definition of done, evidence rules

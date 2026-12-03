@@ -3,6 +3,12 @@ import "server-only";
 import { asc, eq } from "drizzle-orm";
 
 import { AppError } from "@/lib/errors";
+import {
+  denyPrivate,
+  isSystemContext,
+  requireOwnUserId,
+  type AccessContext,
+} from "@/modules/auth/access";
 
 import type { Database } from "../client";
 import {
@@ -23,10 +29,29 @@ export interface UpsertApplicantProfileInput {
   readonly completionStatus?: ApplicantProfileStatus;
 }
 
+async function requireProfileAccess(
+  db: Database,
+  context: AccessContext,
+  profileId: string,
+): Promise<ApplicantProfile> {
+  const [row] = await db
+    .select()
+    .from(applicantProfiles)
+    .where(eq(applicantProfiles.id, profileId))
+    .limit(1);
+
+  if (!row) denyPrivate();
+  if (!isSystemContext(context) && row.userId !== context.userId) denyPrivate();
+  return row;
+}
+
 export async function upsertApplicantProfile(
   db: Database,
+  context: AccessContext,
   input: UpsertApplicantProfileInput,
 ): Promise<ApplicantProfile> {
+  requireOwnUserId(context, input.userId);
+
   const values = {
     userId: input.userId,
     applicantTypeSlug: input.applicantTypeSlug,
@@ -62,8 +87,11 @@ export async function upsertApplicantProfile(
 
 export async function findApplicantProfileByUserId(
   db: Database,
+  context: AccessContext,
   userId: string,
 ): Promise<ApplicantProfile | undefined> {
+  requireOwnUserId(context, userId);
+
   const [row] = await db
     .select()
     .from(applicantProfiles)
@@ -75,9 +103,12 @@ export async function findApplicantProfileByUserId(
 /** Replaces the interest set atomically; duplicates in the input are ignored. */
 export async function replaceProfileCategories(
   db: Database,
+  context: AccessContext,
   profileId: string,
   categorySlugs: readonly string[],
 ): Promise<void> {
+  await requireProfileAccess(db, context, profileId);
+
   const unique = [...new Set(categorySlugs)];
   await db.transaction(async (tx) => {
     await tx
@@ -92,8 +123,11 @@ export async function replaceProfileCategories(
 
 export async function listProfileCategories(
   db: Database,
+  context: AccessContext,
   profileId: string,
 ): Promise<string[]> {
+  await requireProfileAccess(db, context, profileId);
+
   const rows = await db
     .select({ slug: applicantProfileCategories.categorySlug })
     .from(applicantProfileCategories)

@@ -3,6 +3,12 @@ import "server-only";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 import { AppError } from "@/lib/errors";
+import {
+  denyPrivate,
+  isSystemContext,
+  requireSystemContext,
+  type AccessContext,
+} from "@/modules/auth/access";
 
 import type { Database } from "../client";
 import {
@@ -44,8 +50,11 @@ export interface CreateOpportunityInput {
  */
 export async function createOpportunity(
   db: Database,
+  context: AccessContext,
   input: CreateOpportunityInput,
 ): Promise<Opportunity> {
+  requireSystemContext(context, ["admin_console", "background_job"]);
+
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(opportunities)
@@ -92,8 +101,13 @@ export async function createOpportunity(
   });
 }
 
+/**
+ * Drafts and records under review are private. A user actor sees only a
+ * PUBLISHED row; anything else is reported as missing.
+ */
 export async function findOpportunityById(
   db: Database,
+  context: AccessContext,
   opportunityId: string,
 ): Promise<Opportunity | undefined> {
   const [row] = await db
@@ -101,11 +115,15 @@ export async function findOpportunityById(
     .from(opportunities)
     .where(eq(opportunities.id, opportunityId))
     .limit(1);
+
+  if (!row) return undefined;
+  if (!isSystemContext(context) && row.status !== "published") denyPrivate();
   return row;
 }
 
 export async function findOpportunityBySlug(
   db: Database,
+  context: AccessContext,
   slug: string,
 ): Promise<Opportunity | undefined> {
   const [row] = await db
@@ -113,6 +131,9 @@ export async function findOpportunityBySlug(
     .from(opportunities)
     .where(eq(opportunities.slug, slug))
     .limit(1);
+
+  if (!row) return undefined;
+  if (!isSystemContext(context) && row.status !== "published") denyPrivate();
   return row;
 }
 
@@ -227,8 +248,11 @@ export interface TransitionOpportunityInput {
  */
 export async function transitionOpportunityStatus(
   db: Database,
+  context: AccessContext,
   input: TransitionOpportunityInput,
 ): Promise<Opportunity> {
+  requireSystemContext(context, ["admin_console"]);
+
   return db.transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -285,8 +309,11 @@ export async function transitionOpportunityStatus(
 /** Marks published opportunities whose deadline has passed as EXPIRED. */
 export async function expireDueOpportunities(
   db: Database,
+  context: AccessContext,
   now: Date = new Date(),
 ): Promise<number> {
+  requireSystemContext(context, ["background_job"]);
+
   return db.transaction(async (tx) => {
     const due = await tx
       .select({ id: opportunities.id })

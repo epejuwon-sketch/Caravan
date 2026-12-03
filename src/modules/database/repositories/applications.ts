@@ -3,6 +3,12 @@ import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 
 import { AppError } from "@/lib/errors";
+import {
+  denyPrivate,
+  isSystemContext,
+  requireOwnUserId,
+  type AccessContext,
+} from "@/modules/auth/access";
 
 import type { Database } from "../client";
 import {
@@ -11,6 +17,7 @@ import {
   type Application,
   type ApplicationStatus,
 } from "../schema";
+import { requireOrganisationPermission } from "./memberships";
 
 export interface CreateApplicationInput {
   readonly opportunityId: string;
@@ -19,10 +26,62 @@ export interface CreateApplicationInput {
   readonly reference?: string | null;
 }
 
+/**
+ * Resolves an application the context may act on, or throws "not found".
+ * The ownership rule matches documents: owner, or an organisation member with
+ * the requested permission.
+ */
+async function requireApplicationRow(
+  db: Database,
+  context: AccessContext,
+  applicationId: string,
+  action: "read" | "modify",
+): Promise<Application> {
+  const [row] = await db
+    .select()
+    .from(applications)
+    .where(eq(applications.id, applicationId))
+    .limit(1);
+
+  if (!row) denyPrivate();
+  if (isSystemContext(context)) return row;
+
+  if (row.ownerUserId !== null) {
+    if (row.ownerUserId !== context.userId) denyPrivate();
+    return row;
+  }
+
+  if (row.ownerOrganisationId !== null) {
+    await requireOrganisationPermission(
+      db,
+      context,
+      row.ownerOrganisationId,
+      action === "modify" ? "application:modify" : "application:view",
+    );
+    return row;
+  }
+
+  denyPrivate();
+}
+
 export async function createApplication(
   db: Database,
+  context: AccessContext,
   input: CreateApplicationInput,
 ): Promise<Application> {
+  if (!isSystemContext(context)) {
+    if (input.ownerUserId) requireOwnUserId(context, input.ownerUserId);
+    if (input.ownerOrganisationId) {
+      await requireOrganisationPermission(
+        db,
+        context,
+        input.ownerOrganisationId,
+        "application:modify",
+      );
+    }
+    if (!input.ownerUserId && !input.ownerOrganisationId) denyPrivate();
+  }
+
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(applications)
@@ -60,8 +119,26 @@ export interface TransitionApplicationInput {
 
 export async function transitionApplicationStatus(
   db: Database,
+  context: AccessContext,
   input: TransitionApplicationInput,
 ): Promise<Application> {
+  const accessible = await requireApplicationRow(
+    db,
+    context,
+    input.applicationId,
+    "modify",
+  );
+
+  // The recorded actor must match the context that is actually acting.
+  if (isSystemContext(context)) {
+    if (input.actorType === "user") denyPrivate();
+  } else {
+    if (input.actorType !== "user") denyPrivate();
+    if (input.actorUserId && input.actorUserId !== accessible.ownerUserId) {
+      denyPrivate();
+    }
+  }
+
   return db.transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -105,8 +182,11 @@ export async function transitionApplicationStatus(
 
 export async function listApplicationsForUser(
   db: Database,
+  context: AccessContext,
   userId: string,
 ): Promise<Application[]> {
+  requireOwnUserId(context, userId);
+
   return db
     .select()
     .from(applications)
@@ -116,8 +196,11 @@ export async function listApplicationsForUser(
 
 export async function listApplicationHistory(
   db: Database,
+  context: AccessContext,
   applicationId: string,
 ): Promise<(typeof applicationStatusHistory.$inferSelect)[]> {
+  await requireApplicationRow(db, context, applicationId, "read");
+
   return db
     .select()
     .from(applicationStatusHistory)

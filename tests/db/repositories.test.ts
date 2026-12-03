@@ -16,6 +16,23 @@ import {
   opportunities,
 } from "@/modules/database/schema";
 import { seedReferenceData } from "@/modules/database/seed/reference-data";
+import { systemContext } from "@/modules/auth/access";
+import type { Actor } from "@/modules/auth/actor";
+
+/** Fixture writes and reads run as the internal console, never as a user. */
+const SYSTEM = systemContext("admin_console");
+
+function actorFor(userId: string): Actor {
+  return {
+    userId,
+    email: "actor@example.com",
+    displayName: null,
+    status: "active",
+    emailVerified: true,
+    sessionId: "00000000-0000-0000-0000-000000000000",
+    sessionExpiresAt: new Date(Date.now() + 60_000),
+  };
+}
 
 async function captureError(operation: Promise<unknown>): Promise<unknown> {
   try {
@@ -28,7 +45,7 @@ async function captureError(operation: Promise<unknown>): Promise<unknown> {
 
 async function makeUser(email: string): Promise<string> {
   const [local] = email.split("@");
-  const user = await repo.createUser(getDatabase(), {
+  const user = await repo.createUser(getDatabase(), SYSTEM, {
     email,
     displayName: local ?? email,
   });
@@ -47,7 +64,7 @@ async function makeProvider(): Promise<string> {
 }
 
 async function makeOrganisation(legalName = "Acme Ventures Ltd"): Promise<string> {
-  const organisation = await repo.createOrganisation(getDatabase(), {
+  const organisation = await repo.createOrganisation(getDatabase(), SYSTEM, {
     legalName,
     organisationTypeSlug: "startup",
     countryCode: "NG",
@@ -87,20 +104,22 @@ beforeEach(async () => {
 
 describe("users repository", () => {
   it("normalises email and finds a user case-insensitively", async () => {
-    const created = await repo.createUser(getDatabase(), { email: "  Ada@Example.COM " });
+    const created = await repo.createUser(getDatabase(), SYSTEM, {
+      email: "  Ada@Example.COM ",
+    });
     expect(created.email).toBe("Ada@Example.COM");
     expect(created.emailNormalized).toBe("ada@example.com");
 
-    const found = await repo.findUserByEmail(getDatabase(), "ADA@example.com");
+    const found = await repo.findUserByEmail(getDatabase(), SYSTEM, "ADA@example.com");
     expect(found?.id).toBe(created.id);
   });
 
   it("anonymises a user without deleting the row", async () => {
-    const created = await repo.createUser(getDatabase(), {
+    const created = await repo.createUser(getDatabase(), SYSTEM, {
       email: "ada@example.com",
       displayName: "Ada",
     });
-    const anonymised = await repo.anonymiseUser(getDatabase(), created.id);
+    const anonymised = await repo.anonymiseUser(getDatabase(), SYSTEM, created.id);
 
     expect(anonymised.id).toBe(created.id);
     expect(anonymised.status).toBe("deleted");
@@ -113,13 +132,13 @@ describe("users repository", () => {
 describe("applicant profiles repository", () => {
   it("upserts one profile per user and replaces interests atomically", async () => {
     const userId = await makeUser("ada@example.com");
-    const profile = await repo.upsertApplicantProfile(getDatabase(), {
+    const profile = await repo.upsertApplicantProfile(getDatabase(), SYSTEM, {
       userId,
       applicantTypeSlug: "individuals",
       countryCode: "NG",
       headline: "Researcher",
     });
-    const updated = await repo.upsertApplicantProfile(getDatabase(), {
+    const updated = await repo.upsertApplicantProfile(getDatabase(), SYSTEM, {
       userId,
       applicantTypeSlug: "startups",
       headline: "Founder",
@@ -130,18 +149,20 @@ describe("applicant profiles repository", () => {
     expect(updated.applicantTypeSlug).toBe("startups");
     expect(updated.completionStatus).toBe("in_progress");
 
-    await repo.replaceProfileCategories(getDatabase(), profile.id, [
+    await repo.replaceProfileCategories(getDatabase(), SYSTEM, profile.id, [
       "grants",
       "fellowships",
       "grants",
     ]);
-    expect(await repo.listProfileCategories(getDatabase(), profile.id)).toEqual([
+    expect(await repo.listProfileCategories(getDatabase(), SYSTEM, profile.id)).toEqual([
       "fellowships",
       "grants",
     ]);
 
-    await repo.replaceProfileCategories(getDatabase(), profile.id, ["competitions"]);
-    expect(await repo.listProfileCategories(getDatabase(), profile.id)).toEqual([
+    await repo.replaceProfileCategories(getDatabase(), SYSTEM, profile.id, [
+      "competitions",
+    ]);
+    expect(await repo.listProfileCategories(getDatabase(), SYSTEM, profile.id)).toEqual([
       "competitions",
     ]);
   });
@@ -152,7 +173,7 @@ describe("organisations and memberships repository", () => {
     const userId = await makeUser("owner@example.com");
     const organisationId = await makeOrganisation();
 
-    const membership = await repo.addMembership(getDatabase(), {
+    const membership = await repo.addMembership(getDatabase(), SYSTEM, {
       organisationId,
       userId,
       role: "owner",
@@ -160,19 +181,30 @@ describe("organisations and memberships repository", () => {
     expect(membership.status).toBe("active");
     expect(membership.joinedAt).toBeInstanceOf(Date);
 
-    const list = await repo.listOrganisationsForUser(getDatabase(), userId);
+    const list = await repo.listOrganisationsForUser(getDatabase(), SYSTEM, userId);
     expect(list.map((row) => row.id)).toEqual([organisationId]);
 
-    const active = await repo.findActiveMembership(getDatabase(), organisationId, userId);
+    const active = await repo.findActiveMembership(
+      getDatabase(),
+      SYSTEM,
+      organisationId,
+      userId,
+    );
     expect(active?.id).toBe(membership.id);
 
-    await repo.revokeMembership(getDatabase(), membership.id);
-    expect(await repo.listOrganisationsForUser(getDatabase(), userId)).toEqual([]);
+    await repo.revokeMembership(getDatabase(), SYSTEM, membership.id);
+    expect(await repo.listOrganisationsForUser(getDatabase(), SYSTEM, userId)).toEqual(
+      [],
+    );
   });
 
   it("archives an organisation and stamps archived_at", async () => {
     const organisationId = await makeOrganisation("Archive Me Ltd");
-    const archived = await repo.archiveOrganisation(getDatabase(), organisationId);
+    const archived = await repo.archiveOrganisation(
+      getDatabase(),
+      SYSTEM,
+      organisationId,
+    );
     expect(archived.status).toBe("archived");
     expect(archived.archivedAt).toBeInstanceOf(Date);
   });
@@ -201,7 +233,7 @@ describe("providers repository", () => {
 describe("opportunity repository", () => {
   it("creates a draft with categories and country coverage", async () => {
     const providerId = await makeProvider();
-    const opportunity = await repo.createOpportunity(getDatabase(), {
+    const opportunity = await repo.createOpportunity(getDatabase(), SYSTEM, {
       slug: "lagos-sme-grant",
       title: "Lagos SME grant",
       summary: "Support for small businesses in Lagos.",
@@ -237,7 +269,7 @@ describe("opportunity repository", () => {
   it("publishes through review with accepted evidence and lists publicly", async () => {
     const providerId = await makeProvider();
     const reviewerId = await makeUser("reviewer@example.com");
-    const opportunity = await repo.createOpportunity(getDatabase(), {
+    const opportunity = await repo.createOpportunity(getDatabase(), SYSTEM, {
       slug: "verified-grant",
       title: "Verified grant",
       summary: "A grant with a verified source.",
@@ -249,7 +281,7 @@ describe("opportunity repository", () => {
       countryCodes: ["NG"],
     });
 
-    const source = await repo.addSource(getDatabase(), {
+    const source = await repo.addSource(getDatabase(), SYSTEM, {
       opportunityId: opportunity.id,
       sourceUrl: "https://funder.example.com/verified-grant",
       sourceTitle: "Official grant page",
@@ -257,7 +289,7 @@ describe("opportunity repository", () => {
     });
 
     const reviewMove = await captureError(
-      repo.transitionOpportunityStatus(getDatabase(), {
+      repo.transitionOpportunityStatus(getDatabase(), SYSTEM, {
         opportunityId: opportunity.id,
         toStatus: "pending_review",
         actorType: "user",
@@ -266,20 +298,20 @@ describe("opportunity repository", () => {
     );
     expect(reviewMove).toBeNull();
 
-    await repo.acceptSource(getDatabase(), {
+    await repo.acceptSource(getDatabase(), SYSTEM, {
       sourceId: source.id,
       reviewerUserId: reviewerId,
       note: "Checked the official page.",
     });
 
-    await repo.transitionOpportunityStatus(getDatabase(), {
+    await repo.transitionOpportunityStatus(getDatabase(), SYSTEM, {
       opportunityId: opportunity.id,
       toStatus: "verified",
       actorType: "user",
       actorUserId: reviewerId,
       evidenceId: source.id,
     });
-    const published = await repo.transitionOpportunityStatus(getDatabase(), {
+    const published = await repo.transitionOpportunityStatus(getDatabase(), SYSTEM, {
       opportunityId: opportunity.id,
       toStatus: "published",
       actorType: "user",
@@ -305,7 +337,7 @@ describe("opportunity repository", () => {
 
   it("rejects a structurally invalid transition", async () => {
     const providerId = await makeProvider();
-    const opportunity = await repo.createOpportunity(getDatabase(), {
+    const opportunity = await repo.createOpportunity(getDatabase(), SYSTEM, {
       slug: "skip-review",
       title: "Skip review",
       summary: "Summary text.",
@@ -315,7 +347,7 @@ describe("opportunity repository", () => {
     });
 
     const error = await captureError(
-      repo.transitionOpportunityStatus(getDatabase(), {
+      repo.transitionOpportunityStatus(getDatabase(), SYSTEM, {
         opportunityId: opportunity.id,
         toStatus: "published",
         actorType: "user",
@@ -329,7 +361,7 @@ describe("opportunity repository", () => {
   it("refuses to publish without accepted evidence at the database level", async () => {
     const providerId = await makeProvider();
     const reviewerId = await makeUser("reviewer3@example.com");
-    const opportunity = await repo.createOpportunity(getDatabase(), {
+    const opportunity = await repo.createOpportunity(getDatabase(), SYSTEM, {
       slug: "no-evidence",
       title: "No evidence",
       summary: "Summary text.",
@@ -338,12 +370,12 @@ describe("opportunity repository", () => {
       opportunityType: "grant",
     });
 
-    await repo.transitionOpportunityStatus(getDatabase(), {
+    await repo.transitionOpportunityStatus(getDatabase(), SYSTEM, {
       opportunityId: opportunity.id,
       toStatus: "pending_review",
       actorType: "system",
     });
-    await repo.transitionOpportunityStatus(getDatabase(), {
+    await repo.transitionOpportunityStatus(getDatabase(), SYSTEM, {
       opportunityId: opportunity.id,
       toStatus: "verified",
       actorType: "user",
@@ -351,7 +383,7 @@ describe("opportunity repository", () => {
     });
 
     const error = await captureError(
-      repo.transitionOpportunityStatus(getDatabase(), {
+      repo.transitionOpportunityStatus(getDatabase(), SYSTEM, {
         opportunityId: opportunity.id,
         toStatus: "published",
         actorType: "user",
@@ -364,7 +396,7 @@ describe("opportunity repository", () => {
   it("expires published opportunities after the closing date", async () => {
     const providerId = await makeProvider();
     const reviewerId = await makeUser("reviewer4@example.com");
-    const opportunity = await repo.createOpportunity(getDatabase(), {
+    const opportunity = await repo.createOpportunity(getDatabase(), SYSTEM, {
       slug: "closing-grant",
       title: "Closing grant",
       summary: "Summary text.",
@@ -373,19 +405,19 @@ describe("opportunity repository", () => {
       opportunityType: "grant",
       closesAt: new Date("2026-01-01T00:00:00Z"),
     });
-    const source = await repo.addSource(getDatabase(), {
+    const source = await repo.addSource(getDatabase(), SYSTEM, {
       opportunityId: opportunity.id,
       sourceUrl: "https://funder.example.com/closing-grant",
       sourceTitle: "Official page",
       sourceType: "provider_page",
     });
-    await repo.acceptSource(getDatabase(), {
+    await repo.acceptSource(getDatabase(), SYSTEM, {
       sourceId: source.id,
       reviewerUserId: reviewerId,
     });
 
     for (const toStatus of ["pending_review", "verified", "published"] as const) {
-      await repo.transitionOpportunityStatus(getDatabase(), {
+      await repo.transitionOpportunityStatus(getDatabase(), SYSTEM, {
         opportunityId: opportunity.id,
         toStatus,
         actorType: "user",
@@ -395,6 +427,7 @@ describe("opportunity repository", () => {
 
     const expired = await repo.expireDueOpportunities(
       getDatabase(),
+      systemContext("background_job"),
       new Date("2026-06-01T00:00:00Z"),
     );
     expect(expired).toBe(1);
@@ -410,7 +443,7 @@ describe("opportunity repository", () => {
   it("rejects an inverted funding range through the repository", async () => {
     const providerId = await makeProvider();
     const error = await captureError(
-      repo.createOpportunity(getDatabase(), {
+      repo.createOpportunity(getDatabase(), SYSTEM, {
         slug: "bad-funding",
         title: "Bad funding",
         summary: "Summary text.",
@@ -429,7 +462,7 @@ describe("opportunity repository", () => {
 describe("evidence repository", () => {
   it("downgrades a source that became unreachable", async () => {
     const providerId = await makeProvider();
-    const opportunity = await repo.createOpportunity(getDatabase(), {
+    const opportunity = await repo.createOpportunity(getDatabase(), SYSTEM, {
       slug: "evidence-check",
       title: "Evidence check",
       summary: "Summary text.",
@@ -437,30 +470,30 @@ describe("evidence repository", () => {
       providerId,
       opportunityType: "grant",
     });
-    const source = await repo.addSource(getDatabase(), {
+    const source = await repo.addSource(getDatabase(), SYSTEM, {
       opportunityId: opportunity.id,
       sourceUrl: "https://funder.example.com/check",
       sourceTitle: "Official page",
       sourceType: "provider_page",
     });
 
-    const check = await repo.recordSourceCheck(getDatabase(), {
+    const check = await repo.recordSourceCheck(getDatabase(), SYSTEM, {
       sourceId: source.id,
       outcome: "unreachable",
       httpStatus: 503,
     });
     expect(check.outcome).toBe("unreachable");
 
-    const [row] = await repo.listSources(getDatabase(), opportunity.id);
+    const [row] = await repo.listSources(getDatabase(), SYSTEM, opportunity.id);
     expect(row?.status).toBe("unreachable");
-    expect(await repo.listSourceChecks(getDatabase(), source.id)).toHaveLength(1);
+    expect(await repo.listSourceChecks(getDatabase(), SYSTEM, source.id)).toHaveLength(1);
   });
 });
 
 describe("eligibility repository", () => {
   it("replaces the criterion set and keeps sort order", async () => {
     const providerId = await makeProvider();
-    const opportunity = await repo.createOpportunity(getDatabase(), {
+    const opportunity = await repo.createOpportunity(getDatabase(), SYSTEM, {
       slug: "eligibility-grant",
       title: "Eligibility grant",
       summary: "Summary text.",
@@ -469,7 +502,7 @@ describe("eligibility repository", () => {
       opportunityType: "grant",
     });
 
-    await repo.replaceCriteria(getDatabase(), opportunity.id, [
+    await repo.replaceCriteria(getDatabase(), SYSTEM, opportunity.id, [
       {
         criterionType: "applicant_type",
         requirement: "required",
@@ -483,7 +516,7 @@ describe("eligibility repository", () => {
       },
     ]);
 
-    const criteria = await repo.listCriteria(getDatabase(), opportunity.id);
+    const criteria = await repo.listCriteria(getDatabase(), SYSTEM, opportunity.id);
     expect(criteria).toHaveLength(3);
     expect(criteria.map((row) => row.criterionType)).toEqual([
       "applicant_type",
@@ -491,17 +524,19 @@ describe("eligibility repository", () => {
       "custom",
     ]);
 
-    await repo.replaceCriteria(getDatabase(), opportunity.id, [
+    await repo.replaceCriteria(getDatabase(), SYSTEM, opportunity.id, [
       { criterionType: "country", requirement: "required", countryCode: "NG" },
     ]);
-    expect(await repo.listCriteria(getDatabase(), opportunity.id)).toHaveLength(1);
+    expect(await repo.listCriteria(getDatabase(), SYSTEM, opportunity.id)).toHaveLength(
+      1,
+    );
   });
 });
 
 describe("documents repository", () => {
   it("never exposes storage keys and hides soft-deleted documents", async () => {
     const userId = await makeUser("docs@example.com");
-    const document = await repo.createDocumentMetadata(getDatabase(), {
+    const document = await repo.createDocumentMetadata(getDatabase(), SYSTEM, {
       ownerUserId: userId,
       categorySlug: "proposal",
       displayName: "Business plan",
@@ -511,12 +546,18 @@ describe("documents repository", () => {
       mimeType: "application/pdf",
     });
 
-    const [listed] = await repo.listDocumentMetadataForUser(getDatabase(), userId);
+    const [listed] = await repo.listDocumentMetadataForUser(
+      getDatabase(),
+      SYSTEM,
+      userId,
+    );
     expect(listed?.id).toBe(document.id);
     expect(Object.keys(listed ?? {})).not.toContain("storageKey");
 
-    await repo.softDeleteDocument(getDatabase(), document.id);
-    expect(await repo.listDocumentMetadataForUser(getDatabase(), userId)).toEqual([]);
+    await repo.softDeleteDocument(getDatabase(), SYSTEM, document.id);
+    expect(await repo.listDocumentMetadataForUser(getDatabase(), SYSTEM, userId)).toEqual(
+      [],
+    );
   });
 
   it("rejects a document with two owners", async () => {
@@ -524,7 +565,7 @@ describe("documents repository", () => {
     const organisationId = await makeOrganisation("Doc Org Ltd");
 
     const error = await captureError(
-      repo.createDocumentMetadata(getDatabase(), {
+      repo.createDocumentMetadata(getDatabase(), SYSTEM, {
         ownerUserId: userId,
         ownerOrganisationId: organisationId,
         categorySlug: "proposal",
@@ -539,7 +580,7 @@ describe("applications repository", () => {
   it("records the application workflow in history", async () => {
     const userId = await makeUser("applicant@example.com");
     const providerId = await makeProvider();
-    const opportunity = await repo.createOpportunity(getDatabase(), {
+    const opportunity = await repo.createOpportunity(getDatabase(), SYSTEM, {
       slug: "apply-here",
       title: "Apply here",
       summary: "Summary text.",
@@ -548,18 +589,22 @@ describe("applications repository", () => {
       opportunityType: "grant",
     });
 
-    const application = await repo.createApplication(getDatabase(), {
+    const application = await repo.createApplication(getDatabase(), SYSTEM, {
       opportunityId: opportunity.id,
       ownerUserId: userId,
     });
     expect(application.status).toBe("draft");
 
-    const submitted = await repo.transitionApplicationStatus(getDatabase(), {
-      applicationId: application.id,
-      toStatus: "submitted",
-      actorType: "user",
-      actorUserId: userId,
-    });
+    const submitted = await repo.transitionApplicationStatus(
+      getDatabase(),
+      actorFor(userId),
+      {
+        applicationId: application.id,
+        toStatus: "submitted",
+        actorType: "user",
+        actorUserId: userId,
+      },
+    );
     expect(submitted.status).toBe("submitted");
     expect(submitted.submittedAt).toBeInstanceOf(Date);
 
@@ -573,7 +618,7 @@ describe("applications repository", () => {
   it("allows only one application per owner and opportunity", async () => {
     const userId = await makeUser("applicant2@example.com");
     const providerId = await makeProvider();
-    const opportunity = await repo.createOpportunity(getDatabase(), {
+    const opportunity = await repo.createOpportunity(getDatabase(), SYSTEM, {
       slug: "one-application",
       title: "One application",
       summary: "Summary text.",
@@ -582,12 +627,12 @@ describe("applications repository", () => {
       opportunityType: "grant",
     });
 
-    await repo.createApplication(getDatabase(), {
+    await repo.createApplication(getDatabase(), SYSTEM, {
       opportunityId: opportunity.id,
       ownerUserId: userId,
     });
     const error = await captureError(
-      repo.createApplication(getDatabase(), {
+      repo.createApplication(getDatabase(), SYSTEM, {
         opportunityId: opportunity.id,
         ownerUserId: userId,
       }),
@@ -597,7 +642,7 @@ describe("applications repository", () => {
 
   it("requires an owner on every application", async () => {
     const providerId = await makeProvider();
-    const opportunity = await repo.createOpportunity(getDatabase(), {
+    const opportunity = await repo.createOpportunity(getDatabase(), SYSTEM, {
       slug: "no-owner",
       title: "No owner",
       summary: "Summary text.",
@@ -607,7 +652,7 @@ describe("applications repository", () => {
     });
 
     const error = await captureError(
-      repo.createApplication(getDatabase(), { opportunityId: opportunity.id }),
+      repo.createApplication(getDatabase(), SYSTEM, { opportunityId: opportunity.id }),
     );
     expect(postgresErrorCode(error)).toBe("23514");
   });
@@ -625,7 +670,12 @@ describe("audit repository", () => {
       metadata: { source: "test" },
     });
 
-    const events = await repo.listAuditEventsForEntity(getDatabase(), "user", userId);
+    const events = await repo.listAuditEventsForEntity(
+      getDatabase(),
+      SYSTEM,
+      "user",
+      userId,
+    );
     expect(events).toHaveLength(1);
     expect(events[0]?.eventType).toBe("user.created");
   });
@@ -684,7 +734,7 @@ describe("reference geography", () => {
 describe("table isolation", () => {
   it("keeps applications scoped to their owner", async () => {
     const providerId = await makeProvider();
-    const opportunity = await repo.createOpportunity(getDatabase(), {
+    const opportunity = await repo.createOpportunity(getDatabase(), SYSTEM, {
       slug: "scoped",
       title: "Scoped",
       summary: "Summary text.",
@@ -695,13 +745,17 @@ describe("table isolation", () => {
     const alice = await makeUser("alice@example.com");
     const bob = await makeUser("bob@example.com");
 
-    await repo.createApplication(getDatabase(), {
+    await repo.createApplication(getDatabase(), SYSTEM, {
       opportunityId: opportunity.id,
       ownerUserId: alice,
     });
 
-    expect(await repo.listApplicationsForUser(getDatabase(), alice)).toHaveLength(1);
-    expect(await repo.listApplicationsForUser(getDatabase(), bob)).toHaveLength(0);
+    expect(await repo.listApplicationsForUser(getDatabase(), SYSTEM, alice)).toHaveLength(
+      1,
+    );
+    expect(await repo.listApplicationsForUser(getDatabase(), SYSTEM, bob)).toHaveLength(
+      0,
+    );
     expect(await getDatabase().select().from(applications)).toHaveLength(1);
   });
 });

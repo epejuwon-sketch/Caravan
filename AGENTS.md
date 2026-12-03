@@ -37,11 +37,19 @@ Sources of truth:
 - `docs/DATA_MODEL.md` — tables, invariants, lifecycle, seed provenance, migration workflow
 - `docs/PUBLIC_PLATFORM.md` — public routes, content model and contact API
 - `CARAVAN_CAPABILITY_REGISTER.md` — per-capability status
-- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G P02, §H P03, §I P04, §J P05)
+- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G P02, §H P03, §I P04, §J P05, §K P05-1)
 - `docs/AUTHENTICATION.md` — accounts, sessions, roles, threat model, config
+- `docs/AUTHORISATION.md` — access-context model and the full private read-path inventory
 - `CARAVAN_RISK_REGISTER.md` — risks and mitigations
 - `CARAVAN_IMPLEMENTATION_ROADMAP.md` — sequenced prompts P02–P21
 - `docs/ENGINEERING_GOVERNANCE.md` — definition of done and honesty rules
+
+## Conventions that must not regress
+
+- Private repository functions take an `AccessContext` (a session-derived `Actor` or
+  `systemContext(purpose)`) as the second argument and enforce ownership themselves. Do not add a
+  private read that takes a bare id. See `docs/AUTHORISATION.md`.
+- A route must resolve the caller with `getActor()`; it must never accept a user id as identity.
 
 ## Commands
 

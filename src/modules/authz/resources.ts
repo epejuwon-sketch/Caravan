@@ -63,6 +63,7 @@ export async function requireDocumentAccess(
   if (document.ownerOrganisationId !== null) {
     const membership = await findActiveMembership(
       db,
+      actor,
       document.ownerOrganisationId,
       actor.userId,
     );
@@ -112,6 +113,7 @@ export async function requireApplicationAccess(
   if (application.ownerOrganisationId !== null) {
     const membership = await findActiveMembership(
       db,
+      actor,
       application.ownerOrganisationId,
       actor.userId,
     );

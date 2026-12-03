@@ -20,16 +20,16 @@
 | Status | Count |
 |---|---|
 | IMPLEMENTED | 2 |
-| TESTED | 30 |
+| TESTED | 31 |
 | VERIFIED | 0 capabilities (repository baseline facts are verified in the ledger, not as capabilities) |
 | PARTIALLY_IMPLEMENTED | 12 |
 | SIMULATED | 0 |
 | BLOCKED | 8 (blocked capability dependencies B-01…B-08) |
 | NOT_IMPLEMENTED | 65 |
 
-Total capability rows: 109. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities.
+Total capability rows: 110. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities.
 
-Last updated: P05 authentication and authorisation (branch `p05-auth-security`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I and P05 in §J. No capability is VERIFIED because nothing is deployed and no transactional email provider is connected.
+Last updated: P05-1 repository read-path enforcement (branch `p05-auth-security`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I and P05 in §J and P05-1 in §K. No capability is VERIFIED because nothing is deployed and no transactional email provider is connected.
 
 ## Platform foundation
 
@@ -63,7 +63,8 @@ Last updated: P05 authentication and authorisation (branch `p05-auth-security`, 
 | I-02 | Email verification and password/magic-link recovery | PARTIALLY_IMPLEMENTED | Verification and reset are implemented with hashed single-use tokens; delivery is the development outbox only. Magic links and a transactional provider are absent (J-03, J-04, J-07) | P05, P17 |
 | I-03 | Session management and cookie security | TESTED | JWT plus `auth_sessions` row; 30-day absolute / 7-day idle; revocation on sign-out, reset and idle expiry; `SameSite=Lax`, `HttpOnly`, `Secure` in production; no session list UI (J-06, J-08, J-14) | P05 |
 | I-04 | Multi-factor authentication | NOT_IMPLEMENTED | No MFA, passkey or SSO code | P17 |
-| I-05 | Role-based access control | TESTED | `src/modules/authz/permissions.ts` matrix, membership role changes, ownership transfer, document/application access checks; unit and database tests (J-09, J-10). No admin roles | P05, P15 |
+| I-05 | Role-based access control | TESTED | `src/modules/authz/permissions.ts` matrix, membership role changes, ownership transfer, document/application access checks; unit and database tests (J-09, J-10, K-11). No admin roles | P05, P15 |
+| I-11 | Repository-level access enforcement | TESTED | Every private read and write takes an `AccessContext` and refuses foreign rows; 24 PostgreSQL isolation tests cover both directions, forged ids, deletes and unauthenticated routes (K-05 to K-14). No row-level security in the database | P05-1, P17 |
 | I-06 | Organisation / tenant model | PARTIALLY_IMPLEMENTED | `organisations` table plus membership-scoped authorisation and an organisation API for members. No organisation UI, no creation flow, no row-level security | P07 |
 | I-07 | Organisation membership and invitations | PARTIALLY_IMPLEMENTED | Membership roles, role changes, removal and ownership transfer are implemented and tested; invitation delivery and acceptance are not (J-09) | P07 |
 | I-08 | Individual applicant profile | PARTIALLY_IMPLEMENTED | `applicant_profiles` repository plus `GET`/`PATCH /api/account` for display name, locale, country and time zone. Applicant-type and interest selection have no UI yet (J-15) | P07 |

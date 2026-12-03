@@ -285,3 +285,51 @@ Baseline for this stage: P04 commit `ac4f264`. Migration `0002_auth_security` ad
 | Real email delivery | No provider | NOT_IMPLEMENTED |
 | Row-level security in PostgreSQL | Application-layer checks only | NOT_IMPLEMENTED (P17) |
 | Penetration test and Argon2id parameter review | No external review has taken place | NOT_IMPLEMENTED |
+
+## K. P05-1 session-derived actor and repository read-path enforcement (branch `p05-auth-security`, 2026-12-03)
+
+P05-1 audits the gap between "the route checks the session" and "the repository
+checks the caller". Before this stage every private repository read took a bare
+id, so a future route, job or service could read another account's rows without
+touching an authorisation function. The fix is an `AccessContext` parameter on
+every private read and write, enforced inside the repository.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| K-01 | Auth.js uses the intended provider and the database session table exists | Read `src/modules/auth/config.ts`, `service.ts`; `tests/db/schema.test.ts` | Credentials provider calling `authenticateWithPassword`; `auth_sessions`, `auth_credentials`, `auth_tokens` present in the 33-table inventory | VERIFIED (local) |
+| K-02 | The JWT references a database-backed session and revocation is checked server-side | Read `src/modules/auth/types.ts`, `actor.ts`; `tests/db/auth.test.ts` session cases | JWT carries only a session id; `resolveActor` rejects `revoked_at`, absolute expiry, idle expiry, suspended and unverified accounts on every request | VERIFIED (local) |
+| K-03 | `getActor()` derives identity exclusively from the verified session | Read `src/modules/auth/actor.ts` | `getActor()` takes no parameters and reads only `getServerSession()`; `resolveActor` builds the actor from the session row | VERIFIED (local) |
+| K-04 | No client-supplied id can override the actor | Read every `src/app/api/**` handler and `src/modules/accounts/service.ts`; `tests/db/isolation.test.ts` forged-id cases | Routes call `getActor()` with no arguments; the service takes an `Actor` and filters by `actor.userId`; `listDocumentMetadataForUser(db, actorA, userB.id)` and `createDocumentMetadata` for another owner both return `NOT_FOUND` | VERIFIED (local) |
+| K-05 | Every private repository read requires an access context | `grep` of `src/modules/database/repositories/*.ts`; full inventory in `docs/AUTHORISATION.md` §3 | 32 private functions take `AccessContext`; 8 public/reference functions do not need one and are listed with the reason | VERIFIED (local) |
+| K-06 | Cross-account document reads are refused in both directions | `tests/db/isolation.test.ts` (PostgreSQL) | A reads A's document, B reads B's; A→B and B→A both `NOT_FOUND` at the repository, the service and the route (`404`) | VERIFIED (local) |
+| K-07 | Cross-account application reads are refused in both directions | `tests/db/isolation.test.ts` | `listApplicationsForUser`, `listApplicationHistory` and `listAccountApplications` return only the caller's rows; foreign history is `NOT_FOUND` | VERIFIED (local) |
+| K-08 | Neither account can modify or delete the other's records | `tests/db/isolation.test.ts` | `softDeleteDocument` on a foreign id is refused and `deleted_at` stays null; a foreign status transition is refused and the row stays `draft`; recording another user as the transition actor is refused | VERIFIED (local) |
+| K-09 | Forged user ids and record ids do not bypass checks | `tests/db/isolation.test.ts` | Forged user id in a list call → `NOT_FOUND`; foreign record id → `NOT_FOUND`; a random UUID behaves the same as a foreign id | VERIFIED (local) |
+| K-10 | Unauthenticated access is rejected at every private route | `tests/db/isolation.test.ts` "request layer" | `/api/account`, `/api/account/documents`, `/api/account/applications` and `/api/account/documents/[id]` return `401 UNAUTHORIZED` with a null actor | VERIFIED (local) |
+| K-11 | Organisation data is membership-scoped at the repository layer | `tests/db/isolation.test.ts` "organisations" | A non-member gets `NOT_FOUND` for organisation documents, membership list, organisation record and an organisation document by id; a member cannot read another member's membership row | VERIFIED (local) |
+| K-12 | A signed-in user cannot enumerate accounts or read audit trails | `tests/db/isolation.test.ts` "profiles and identity" | `findUserByEmail`, `createUser` and `listAuditEventsForEntity` with an actor context return `NOT_FOUND` | VERIFIED (local) |
+| K-13 | Unpublished opportunities are private | `tests/db/isolation.test.ts` "unpublished opportunities" | Draft `findOpportunityById`, `listCriteria` and `listSources` return `NOT_FOUND` for a user and succeed for an internal context | VERIFIED (local) |
+| K-14 | A system context cannot be produced from a request | `tests/db/isolation.test.ts` "system context" | `requireSystemContext(actor, …)` throws; system contexts are constructed only by server code with a closed purpose list | VERIFIED (local) |
+| K-15 | The full suite still passes after the change | `npm run test:db`, `npm run test:unit`, `npm run test:e2e`, `npm run test:e2e:auth` | 8 database files / 125 tests; 19 unit files / 167 tests; 41 public browser tests; 7 auth browser tests | VERIFIED (local) |
+| K-16 | A deployed environment enforces the same rules | No hosting exists | — | BLOCKED |
+| K-17 | PostgreSQL row-level security | Not implemented; application-layer enforcement only | — | NOT_IMPLEMENTED |
+
+### Defects found and fixed during P05-1
+
+| ID | Defect | Evidence | Fix |
+|---|---|---|---|
+| K-D1 | Every private repository read accepted a bare id, so protection depended entirely on the caller | `grep` of the pre-change repositories: `listDocumentMetadataForUser(db, userId)`, `listApplicationsForUser(db, userId)`, `findApplicantProfileByUserId(db, userId)`, `listMemberships(db, orgId)` and others | Each takes an `AccessContext` and enforces ownership or membership itself |
+| K-D2 | `softDeleteDocument(db, documentId)` deleted any document by id | Read of `documents.ts` before the change; no ownership clause in the `where` | Loads the row, requires owner or `application:modify`, then deletes |
+| K-D3 | `findOpportunityById` and `findOpportunityBySlug` returned drafts and unpublished records to anyone | Read of `opportunities.ts`; no status filter | A user actor sees only `published`; internal contexts see any status |
+| K-D4 | `findActiveMembership(db, orgId, userId)` returned any member's row to any caller | Read of `memberships.ts` | Returns another user's row only to an internal context; a user asking about someone else gets `undefined` |
+| K-D5 | `createOrganisation` produced an organisation with no membership, so the row was unreachable through every read path | Read of `organisations.ts`; `listOrganisationsForUser` joins memberships | Creation now inserts the caller's owner membership in the same transaction |
+| K-D6 | `transitionApplicationStatus` accepted an `actorUserId` unrelated to the caller | Read of `applications.ts` | The recorded actor must match the context; a system context cannot record a user actor |
+| K-D7 | `docs/AUTHENTICATION.md` listed permissions that do not exist (`organisation:manage_settings`, `document:view`, …) and marked `application:modify` available to `member` | Comparison with `src/modules/authz/permissions.ts` | Table corrected to the implemented matrix |
+
+### Residual gaps accepted at this stage
+
+| Item | Why | Status |
+|---|---|---|
+| `createProvider` and `createCity` have no context | Reference-data writes, unreachable from routes, used by tests only | NOT_IMPLEMENTED (P06) |
+| No PostgreSQL row-level security | Repository-layer enforcement only | NOT_IMPLEMENTED (P17) |
+| `admin_console` contexts are constructed in code, not granted to a person | No admin role exists yet | BLOCKED (P15) |
