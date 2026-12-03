@@ -81,6 +81,9 @@ beforeAll(async () => {
 beforeEach(async () => {
   await getSqlClient().unsafe(`truncate table
     audit_events,
+    auth_tokens,
+    auth_sessions,
+    auth_credentials,
     opportunity_source_checks,
     opportunity_sources,
     opportunity_status_history,
@@ -115,6 +118,9 @@ describe("schema inventory", () => {
       "application_status_history",
       "applications",
       "audit_events",
+      "auth_credentials",
+      "auth_sessions",
+      "auth_tokens",
       "business_stages",
       "cities",
       "countries",

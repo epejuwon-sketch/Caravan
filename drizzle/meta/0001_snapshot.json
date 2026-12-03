@@ -164,7 +164,7 @@
         },
         "kind": {
           "name": "kind",
-          "type": "varchar(24)",
+          "type": "varchar(32)",
           "primaryKey": false,
           "notNull": true,
           "default": "'state'"

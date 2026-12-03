@@ -78,7 +78,23 @@ export function MobileNavigation() {
             <p className="text-xs tracking-[0.16em] text-caravan-muted uppercase">
               {ACCOUNT_STATUS.label}
             </p>
-            <p className="mt-2 text-sm leading-relaxed text-caravan-muted">
+            <div className="mt-3 flex gap-4">
+              <Link
+                href="/login"
+                onClick={() => setOpen(false)}
+                className="text-sm font-medium text-caravan-ink no-underline"
+              >
+                Sign in
+              </Link>
+              <Link
+                href="/register"
+                onClick={() => setOpen(false)}
+                className="text-sm font-medium text-caravan-muted no-underline"
+              >
+                Create account
+              </Link>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-caravan-muted">
               {ACCOUNT_STATUS.note}
             </p>
           </div>

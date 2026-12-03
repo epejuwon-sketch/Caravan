@@ -11,3 +11,4 @@ export * from "./eligibility";
 export * from "./documents";
 export * from "./applications";
 export * from "./audit";
+export * from "./auth";

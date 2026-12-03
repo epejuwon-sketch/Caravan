@@ -7,10 +7,11 @@ Work only inside this repository.
 
 ## Current state
 
-Foundation build (v0.1.0), the public platform and the core data model. Branch
-`p04-core-data-model`, 2026-12-03. Next.js 16 + React 19 + TypeScript strict + PostgreSQL 17 +
-Drizzle + Auth.js boundary, with unit, database and browser suites (138 unit/API, 73 database,
-41 browser tests passing locally).
+Foundation build (v0.1.0), the public platform, the core data model and the identity layer.
+Branch `p05-auth-security`, 2026-12-03. Next.js 16 + React 19 + TypeScript strict + PostgreSQL 17
+
+- Drizzle + Auth.js (NextAuth v5), with unit, database and browser suites (167 unit/API, 101
+  database, 41 public browser and 7 authentication browser tests passing locally).
 
 Exists: the public website (home, about, how it works, who we serve, seven `/for-*` pathways,
 opportunities empty state, contact, legal drafts, status), content model in `src/content/`, SEO
@@ -20,10 +21,15 @@ append-only triggers, publication guard), idempotent reference seed, typed repos
 liveness and readiness endpoints, security headers/CSP, structured logging with redaction, request
 IDs, payment mode detection with a live-key safety gate, tooling and CI workflows.
 
-Does not exist: accounts, sessions, login, organisation or opportunity records in any environment,
-search, application submission, file storage, notifications, billing, admin UI, API routes for
-domain data, background jobs, contact delivery, any deployment. The schema can store these
-entities; nothing creates or serves them yet. Never describe them as working.
+Also exists: registration with email verification, sign-in and sign-out, password reset,
+server-side sessions with revocation and idle expiry, account lockout, organisation role matrix,
+resource ownership checks, `/account` and account APIs, auth audit events.
+
+Does not exist: transactional email delivery to real inboxes (outbox only), MFA/passkeys/SSO,
+organisation invitations, email change, account deletion or export, opportunity records in any
+environment, search, application submission, file storage, notifications, billing, admin UI,
+background jobs, contact delivery, any deployment. The schema can store these entities; nothing
+creates or serves them yet. Never describe them as working.
 
 Sources of truth:
 
@@ -31,7 +37,8 @@ Sources of truth:
 - `docs/DATA_MODEL.md` — tables, invariants, lifecycle, seed provenance, migration workflow
 - `docs/PUBLIC_PLATFORM.md` — public routes, content model and contact API
 - `CARAVAN_CAPABILITY_REGISTER.md` — per-capability status
-- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G P02, §H P03, §I P04)
+- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G P02, §H P03, §I P04, §J P05)
+- `docs/AUTHENTICATION.md` — accounts, sessions, roles, threat model, config
 - `CARAVAN_RISK_REGISTER.md` — risks and mitigations
 - `CARAVAN_IMPLEMENTATION_ROADMAP.md` — sequenced prompts P02–P21
 - `docs/ENGINEERING_GOVERNANCE.md` — definition of done and honesty rules
@@ -45,6 +52,7 @@ npm run verify         # format:check + lint + typecheck + test:unit + build
 npm run test:unit      # unit + API tests, no database
 npm run test:db        # database integration tests, needs TEST_DATABASE_URL
 npm run build && npm run test:e2e   # Playwright against the production build
+npm run test:e2e:auth  # auth flows; builds, uses the test database and the mail outbox
 npm run db:generate / db:migrate / db:status / db:check
 npm run db:seed        # reference data only, idempotent
 CONFIRM_DB_RESET=reset npm run db:reset   # local only, name must end _dev/_test
@@ -61,13 +69,15 @@ src/components/          UI primitives, navigation, home sections, forms
 src/lib/                 cross-cutting: logger, errors, api-response, request-id, csp, rate-limit, version
 src/modules/config/      env-spec.ts (declarative contract), env.ts, payments.ts
 src/modules/database/    client.ts, schema/, seed/, repositories/, migrations.ts, errors.ts
-src/modules/auth/        Auth.js boundary (no providers yet)
+src/modules/auth/        Auth.js config, service, store, tokens, http helpers, actor resolution
+src/modules/authz/       role matrix, organisation and resource authorisation
+src/modules/accounts/    account overview, profile update, own-document listing
 src/modules/health/      readiness model
 src/modules/contact/     shared contact validation schema
 src/proxy.ts             security headers, CSP nonce, request id (Next 16 proxy convention)
 drizzle/                 generated SQL migrations and journal
 scripts/                 db maintenance and destructive-operation guards
-tests/{unit,api,db,e2e}/ Vitest and Playwright suites
+tests/{unit,api,db,e2e,e2e-auth}/ Vitest and Playwright suites
 ```
 
 ## Conventions and gotchas
@@ -84,8 +94,11 @@ tests/{unit,api,db,e2e}/ Vitest and Playwright suites
    hand-written triggers before applying. Production requires `ALLOW_PROD_MIGRATION=true`.
    `drizzle-kit` does not model triggers; the `caravan_*` functions and their triggers in
    `0001_core_domain.sql` are maintained by hand.
-5. **Auth is a boundary, not a login.** `/api/auth/*` returns 503 `NOT_CONFIGURED` while no
-   provider exists. Do not add a placeholder provider.
+5. **Auth fails closed, and it fails honestly.** Without `AUTH_SECRET`, `/api/auth/*` returns 503
+   `NOT_CONFIGURED`. Registration is refused unless an email transport is configured; the outbox
+   transport is development-only. Never make a flow report success it did not achieve.
+   `isAuthUsable()` lives in `src/modules/auth/readiness.ts` so readiness and route modules never
+   import the Auth.js runtime; `getAuthHandlers()` imports it lazily.
 6. **Vitest configs are `.mts`** because `package.json` has no `"type": "module"`. The `db` project
    loads `.env.local` via `scripts/load-env.ts` and then strips optional integration variables so
    the suite always tests the "foundation only" environment.
@@ -111,6 +124,17 @@ tests/{unit,api,db,e2e}/ Vitest and Playwright suites
     singletons, so tests can point them at a temporary database. See `docs/DATA_MODEL.md`.
 15. **Seed data is reference data only.** Never add users, organisations, providers, opportunities
     or applications to the seed; fixtures for tests live in `tests/db/*.test.ts`.
+16. **A JWT is not a session.** The token only carries `uid` and `sid`; every request resolves the
+    `auth_sessions` row, and a revoked or idle-expired row means no session. Do not add
+    authorisation claims to the token.
+17. **Authorisation lives in `src/modules/authz/`.** Routes call `requireOrganisationPermission`,
+    `requireDocumentAccess` or `requireApplicationAccess`; they never compare ids themselves.
+    Foreign resources return 404, not 403.
+18. **`AUTH_URL` or `AUTH_TRUST_HOST` is mandatory.** Auth.js throws `UntrustedHost` otherwise.
+    Local development uses `AUTH_TRUST_HOST=true`; a deployment should set `AUTH_URL`.
+19. **Auth browser tests use `playwright.auth.config.ts`.** The dev server's HMR socket is blocked
+    in this environment, which prevents hydration, so the suite serves a production build with
+    `NODE_ENV=development` (outbox allowed) against the test database and a per-run secret.
 
 ## Working rules
 
@@ -127,6 +151,24 @@ tests/{unit,api,db,e2e}/ Vitest and Playwright suites
 
 ## Next milestone
 
-P05 — authentication, sessions, organisations and RBAC on top of the P04 schema. Open owner
-decisions: hosting, managed PostgreSQL provider, licence, and the location of the Freebuff
-programme specification.
+P06 — opportunity sources, discovery provenance and the verification workflow, on top of the P04
+schema and the P05 identity layer. Open owner decisions: hosting, managed PostgreSQL provider,
+transactional email provider, licence, and the location of the Freebuff programme specification.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

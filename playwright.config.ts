@@ -28,7 +28,7 @@ export default defineConfig({
           url: `${baseURL}/api/health`,
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,
-          env: { NODE_ENV: "production" },
+          env: { NODE_ENV: "production", AUTH_TRUST_HOST: "true" },
         },
       }),
 });

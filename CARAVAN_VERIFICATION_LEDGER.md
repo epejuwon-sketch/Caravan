@@ -230,3 +230,58 @@ databases (`caravan_dev`, `caravan_test`).
 | Admin opportunity management, verification UI | No admin surface exists; transitions are repository calls only | NOT_IMPLEMENTED (P06) |
 | File upload, storage, malware scanning | `documents` stores metadata only | NOT_IMPLEMENTED (P11) |
 | Row-level security | Not enabled; authorisation is application-layer and unbuilt | NOT_IMPLEMENTED (P17) |
+
+## J. P05 authentication and authorisation evidence (branch `p05-auth-security`, 2026-12-03)
+
+Baseline for this stage: P04 commit `ac4f264`. Migration `0002_auth_security` adds
+`auth_credentials`, `auth_sessions` and `auth_tokens`; the schema now holds 33 tables.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| J-01 | The auth migration applies to an existing database and the schema inventory matches | `npm run db:migrate`; `tests/db/schema.test.ts`; `tests/db/migrations.test.ts` | `0002_auth_security` applied; 33 tables asserted in order; 7 migrations recorded | VERIFIED (local) |
+| J-02 | Passwords are stored as Argon2id hashes and never in plain text | `tests/db/auth.test.ts` registration case | `password_hash` matches `^\$argon2id\$`; no column holds the raw password; the API response contains no hash | VERIFIED (local) |
+| J-03 | Verification and reset tokens are single-use and stored only as digests | Database tests: replay a consumed token, reuse an expired token, inspect `token_hash` | Replay returns `invalid_token`; stored value is 64 hex characters (SHA-256); raw token never appears in a row | VERIFIED (local) |
+| J-04 | Registration and reset refuse to run without an email transport | `tests/api/auth-routes.test.ts` with `AUTH_EMAIL_TRANSPORT=none`; manual `POST /api/auth/register` against a production build | `503 NOT_CONFIGURED` with no user row created | VERIFIED (local) |
+| J-05 | Five failed attempts lock the account for 15 minutes | `tests/db/auth.test.ts` lockout case | `locked_until` set after the fifth failure; the correct password is then rejected with `invalid_credentials` | VERIFIED (local) |
+| J-06 | Sign-out and password reset revoke live sessions | Database tests calling `endSession` and `resetPassword`, then resolving the old session | Old session resolves to `null`; `revoked_reason` is `logout` / `password_reset` | VERIFIED (local) |
+| J-07 | Idle sessions expire | Database test with a session `last_seen_at` older than the idle limit | Session resolves to `null` and is marked `idle_timeout` | VERIFIED (local) |
+| J-08 | Unverified and suspended accounts cannot sign in | Database tests and the browser test for an unverified account | `email_not_verified` and `account_unavailable` respectively; the login page shows "not verified yet" and never reaches `/account` | VERIFIED (local) |
+| J-09 | Organisation roles follow the matrix and cannot be escalated | `tests/unit/auth-policy.test.ts`; `tests/db/auth.test.ts` role cases | A member cannot grant `administrator`; only an owner may; the last owner cannot be removed (`409`); ownership transfer demotes the previous owner | VERIFIED (local) |
+| J-10 | Cross-account document and application reads are refused | Database tests with two users and one organisation | Foreign document and application reads return `null` (route maps to `404`); an organisation member with `viewer` role cannot read documents | VERIFIED (local) |
+| J-11 | Account routes fail closed and validate input | `tests/api/auth-routes.test.ts` | No session → `401 UNAUTHORIZED`; wrong content type → `415`; oversized body → `413`; invalid payload → `400`; unconfigured → `503`; no response echoes a password or token | VERIFIED (local) |
+| J-12 | The complete suite passes | `npm run test:unit`; `npm run test:db` | 19 unit/API files, 167 tests passed; 7 database files, 101 tests passed | VERIFIED (local) |
+| J-13 | Lint, types and production build are clean | `npm run lint`; `npx tsc --noEmit`; `npm run build` | 0 ESLint errors; `tsc` clean; build succeeded with the auth routes in the route list | VERIFIED (local) |
+| J-14 | The public site and its browser suite still pass | `npm run test:e2e` (production build, port 3100) | 41 tests passed, including the updated assertion that `/api/auth/session` issues no user and `/api/account` returns `401` | VERIFIED (local) |
+| J-15 | The account journey works in a real browser | `npm run test:e2e:auth` (production build, `NODE_ENV=development`, test database, outbox) | 7 tests passed: register → verify → sign in → `/account` → sign out; wrong password message; unverified account message; protected redirect with `next`; password reveal; labels | VERIFIED (local) |
+| J-16 | The full journey is not verified against a deployed environment | No hosting exists | — | BLOCKED |
+| J-17 | Real email delivery is not verified | No provider is integrated | — | NOT_IMPLEMENTED |
+
+### Defects found and fixed during this stage
+
+| ID | Defect | Evidence | Fix |
+|---|---|---|---|
+| J-D1 | `registerFailedLogin` passed a JavaScript `Date` into a `sql` template, which postgres.js rejects | `tests/db/auth.test.ts` → `ERR_INVALID_ARG_TYPE` | Pass an ISO string with an explicit `::timestamptz` cast |
+| J-D2 | Health, readiness and route modules imported the Auth.js runtime eagerly, which pulls `next/server` into Vitest and broke the unit project | Unit run failed to resolve `next/server` | `src/modules/auth/readiness.ts` holds the config checks; `handlers.ts` and `actor.ts` import the runtime lazily |
+| J-D3 | The login form treated `result.ok` as success, but Auth.js answers a rejected credentials sign-in with HTTP 200 plus an `error` field, so a wrong password navigated to `/account` | Browser test: wrong password reached `/login?next=/account` instead of showing a message | Success now requires the absence of `result.error`; the error code drives the message |
+| J-D4 | With neither `AUTH_URL` nor `AUTH_TRUST_HOST` set, Auth.js throws `UntrustedHost` and `/api/auth/session` returned 500 | `next start` + `curl /api/auth/session` → 500 with `[auth][error] UntrustedHost` | Documented in `docs/AUTHENTICATION.md` and `.env.example`; local and E2E environments set `AUTH_TRUST_HOST=true` |
+| J-D5 | The development server's HMR socket is blocked in this environment, so client hydration never completes and the auth pages are inert | Playwright probe: no `__reactFiber` on the DOM, `self.__next_f` empty, `ws://…/_next/hmr` handshake failure | The auth browser suite serves a production build; a hydration wait was added to the spec; forms use `method="post"` so a pre-hydration submit cannot put a password in the URL |
+| J-D6 | The schema and migration tests asserted the pre-auth table list | `tests/db/schema.test.ts`, `tests/db/migrations.test.ts` | Expected table lists updated to include the three auth tables |
+| J-D7 | `exactOptionalPropertyTypes` rejected `string \| undefined` props passed to the shared `TextField` | `tsc --noEmit` | Optional props declared as optional in `src/components/auth/field.tsx` |
+
+### Deliberate deviations
+
+| Item | Plan | What was built | Reason |
+|---|---|---|---|
+| Session storage | Auth.js database adapter sessions | JWT cookie plus a server-side `auth_sessions` row resolved per request | Keeps revocation without an adapter migration path; the row is the authority, so the trade-off is one query per authenticated request |
+| Email delivery | Provider integration | Outbox transport only | No provider contract, credentials or verified sender domain exist; P17 owns delivery |
+| Social login / MFA | Mentioned as future work | Absent | Not needed for the first private surfaces and would widen the attack surface before review |
+
+### Not verified by this stage
+
+| Item | Why | Status |
+|---|---|---|
+| Pushing the branch to `origin` | Earlier stages recorded `403` for `epejuwon-sketch/Caravan`; the credential situation is unchanged | BLOCKED |
+| Any deployed account journey | No hosting, no managed database | BLOCKED |
+| Real email delivery | No provider | NOT_IMPLEMENTED |
+| Row-level security in PostgreSQL | Application-layer checks only | NOT_IMPLEMENTED (P17) |
+| Penetration test and Argon2id parameter review | No external review has taken place | NOT_IMPLEMENTED |

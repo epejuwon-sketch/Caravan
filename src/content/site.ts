@@ -15,9 +15,9 @@ export const SITE = {
 } as const;
 
 export const ACCOUNT_STATUS = {
-  available: false,
+  available: true,
   label: "Accounts",
-  note: "Accounts open when the identity stage ships. There is no sign-in yet.",
+  note: "Sign-in works. New accounts need a verification email, and transactional email delivery is not configured in this build yet.",
 } as const;
 
 export const CONTACT_DELIVERY = {

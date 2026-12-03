@@ -47,12 +47,17 @@ test.describe("health endpoints", () => {
     expect(text).not.toContain("postgres://");
   });
 
-  test("auth routes fail closed when no provider is configured", async ({ request }) => {
+  test("auth routes never issue a session without credentials", async ({ request }) => {
     const response = await request.get("/api/auth/session");
-    expect(response.status()).toBe(503);
+    expect(response.status()).toBe(200);
 
-    const body = (await response.json()) as { error: { code: string } };
-    expect(body.error.code).toBe("NOT_CONFIGURED");
+    const body = (await response.json()) as { user?: unknown } | null;
+    expect(body?.user ?? null).toBeNull();
+
+    const account = await request.get("/api/account");
+    expect(account.status()).toBe(401);
+    const failure = (await account.json()) as { error: { code: string } };
+    expect(failure.error.code).toBe("UNAUTHORIZED");
   });
 });
 

@@ -24,14 +24,19 @@ export function SiteHeader() {
         <div className="hidden items-center gap-8 lg:flex">
           <MainNavigation />
           <div className="flex items-center gap-4">
-            <span className="text-xs text-caravan-muted">
-              <span aria-hidden="true">Sign in · </span>
-              <span className="text-caravan-gold">soon</span>
-              <span className="sr-only">
-                {" "}
-                — accounts are not available yet. {ACCOUNT_STATUS.note}
-              </span>
-            </span>
+            <Link
+              href="/login"
+              className="text-sm font-medium text-caravan-ink no-underline hover:text-caravan-gold"
+            >
+              Sign in
+            </Link>
+            <Link
+              href="/register"
+              className="text-sm font-medium text-caravan-muted no-underline hover:text-caravan-gold"
+            >
+              Create account
+            </Link>
+            <span className="sr-only">{ACCOUNT_STATUS.note}</span>
             <ButtonLink href="/opportunities" size="sm">
               Explore opportunities
             </ButtonLink>

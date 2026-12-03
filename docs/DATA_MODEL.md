@@ -78,8 +78,16 @@ re-exported from `schema/index.ts` before `npm run db:generate`.
 | `applicant_profiles`           | `user_id` unique, `applicant_type_slug`, country/region/city, `completion_status` | one profile per user, FK `RESTRICT` on the applicant type                                           |
 | `applicant_profile_categories` | `(profile_id, category_slug)` PK                                                  | interest set                                                                                        |
 
-`users` holds identity only. There are no credential, session or token columns; those arrive in P05
-and must not be bolted onto this table without a migration and a security review.
+`users` holds identity only. Credentials, sessions and tokens live in their own tables, so a
+future passwordless or SSO login does not alter this table.
+
+| Table              | Key columns                                                                                                  | Notable constraints                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `auth_credentials` | `user_id` PK, `password_hash` (Argon2id), `failed_attempts`, `locked_until`, `password_changed_at`           | one row per user, cascade on user delete                                                 |
+| `auth_sessions`    | `id` PK (the id carried in the JWT), `user_id`, `expires_at`, `last_seen_at`, `revoked_at`, `revoked_reason` | only a live row makes a token usable; `ip_hash` is a SHA-256 digest, never a raw address |
+| `auth_tokens`      | `token_hash` unique, `purpose` (`email_verification` \| `password_reset`), `expires_at`, `consumed_at`       | raw tokens are never stored; single use; cascade on user delete                          |
+
+See [`docs/AUTHENTICATION.md`](AUTHENTICATION.md) for the flows and the threat model.
 
 ### Organisations
 

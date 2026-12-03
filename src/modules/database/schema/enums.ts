@@ -179,3 +179,10 @@ export type DocumentUploadStatus = (typeof documentUploadStatus.enumValues)[numb
 export type DocumentVerificationStatus =
   (typeof documentVerificationStatus.enumValues)[number];
 export type ApplicationStatus = (typeof applicationStatus.enumValues)[number];
+
+export const authTokenPurpose = pgEnum("auth_token_purpose", [
+  "email_verification",
+  "password_reset",
+]);
+
+export type AuthTokenPurpose = (typeof authTokenPurpose.enumValues)[number];

@@ -77,6 +77,30 @@ export const ENV_SPECS: readonly EnvSpec[] = [
     description: "Trust the incoming host header for Auth.js callbacks.",
   },
   {
+    key: "AUTH_EMAIL_TRANSPORT",
+    classification: "OPTIONAL",
+    kind: "enum",
+    allowedValues: ["none", "outbox"],
+    defaultValue: "none",
+    description:
+      "Authentication email transport. 'outbox' writes messages to a local directory for development and tests. Production delivery is not implemented.",
+  },
+  {
+    key: "AUTH_MAIL_OUTBOX_DIR",
+    classification: "DEVELOPMENT_ONLY",
+    kind: "string",
+    defaultValue: ".dev-mail",
+    description: "Directory for the development mail outbox. Never enable in production.",
+  },
+  {
+    key: "TRUST_PROXY_HEADERS",
+    classification: "OPTIONAL",
+    kind: "boolean",
+    defaultValue: "false",
+    description:
+      "Trust X-Forwarded-For and X-Real-IP from a fronting proxy when deriving client addresses.",
+  },
+  {
     key: "STORAGE_DRIVER",
     classification: "OPTIONAL",
     kind: "enum",

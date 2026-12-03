@@ -6,29 +6,34 @@ It is being built to organise legitimate grants, competitions, accelerators and 
 programmes for individuals, entrepreneurs, NGOs, hospitals, schools and larger organisations,
 starting with Nigeria.
 
-**Status: foundation build (v0.1.0) with a public website.** The site explains the platform, the
-seven applicant pathways and the verification standard, and it states plainly what does not exist.
-There are no user accounts, no opportunity catalogue, no applications, no documents and no
-payments. Nothing in this repository should be read as a working funding service.
+**Status: foundation build (v0.1.0) with a public website and accounts.** The site explains the
+platform, the seven applicant pathways and the verification standard, and it states plainly what
+does not exist. People can register, verify their email address, sign in, manage a basic profile
+and sign out. There is still no opportunity catalogue, no applications, no document upload and no
+payments, and transactional email delivery is not connected to a provider. Nothing in this
+repository should be read as a working funding service.
 
 ## What exists today
 
-| Area                                                                 | State                      |
-| -------------------------------------------------------------------- | -------------------------- |
-| Next.js 16 application shell (App Router, TypeScript strict)         | Implemented                |
-| Environment contract with classification and validation              | Implemented                |
-| PostgreSQL 17 connection, Drizzle migrations, baseline migration     | Implemented                |
-| Core domain schema: 30 tables, constraints, publication guard        | Implemented (no data)      |
-| Reference seed (currencies, countries, regions, vocabularies)        | Implemented                |
-| Readiness model with honest per-subsystem states                     | Implemented                |
-| `GET /api/health` (liveness) and `GET /api/health/ready` (readiness) | Implemented                |
-| Security headers, nonce-based CSP, request IDs, structured logging   | Implemented                |
-| Auth.js boundary that fails closed when unconfigured                 | Implemented (no providers) |
-| Public website: 7 pathways, about, how it works, legal drafts        | Implemented                |
-| SEO: canonical metadata, Open Graph image, sitemap, robots           | Implemented                |
-| Contact form with shared client/server validation                    | Implemented (no delivery)  |
-| Unit, database and browser test suites                               | Implemented                |
-| Accounts, opportunities, applications, documents, billing            | Not implemented            |
+| Area                                                                 | State                          |
+| -------------------------------------------------------------------- | ------------------------------ |
+| Next.js 16 application shell (App Router, TypeScript strict)         | Implemented                    |
+| Environment contract with classification and validation              | Implemented                    |
+| PostgreSQL 17 connection, Drizzle migrations, baseline migration     | Implemented                    |
+| Core domain schema: 30 tables, constraints, publication guard        | Implemented (no data)          |
+| Reference seed (currencies, countries, regions, vocabularies)        | Implemented                    |
+| Readiness model with honest per-subsystem states                     | Implemented                    |
+| `GET /api/health` (liveness) and `GET /api/health/ready` (readiness) | Implemented                    |
+| Security headers, nonce-based CSP, request IDs, structured logging   | Implemented                    |
+| Registration, email verification, sign-in, password reset            | Implemented (outbox mail only) |
+| Server-side sessions, revocation, account lockout                    | Implemented                    |
+| Organisation roles, permission matrix, resource ownership checks     | Implemented                    |
+| Account area (`/account`) and account APIs                           | Implemented                    |
+| Public website: 7 pathways, about, how it works, legal drafts        | Implemented                    |
+| SEO: canonical metadata, Open Graph image, sitemap, robots           | Implemented                    |
+| Contact form with shared client/server validation                    | Implemented (no delivery)      |
+| Unit, database and browser test suites                               | Implemented                    |
+| Accounts, opportunities, applications, documents, billing            | Not implemented                |
 
 The `/status` page renders the live readiness report, including subsystems that are
 deliberately not configured yet.
@@ -61,6 +66,7 @@ Full instructions, including database creation, test databases and troubleshooti
 | `npm run test:unit`              | Unit and API tests (no database)                       |
 | `npm run test:db`                | Database integration tests (needs `TEST_DATABASE_URL`) |
 | `npm run test:e2e`               | Playwright browser tests (needs a build)               |
+| `npm run test:e2e:auth`          | Authentication browser tests (test database, outbox)   |
 | `npm run db:generate`            | Generate a migration from schema changes               |
 | `npm run db:seed`                | Seed reference data only (idempotent)                  |
 | `npm run db:migrate`             | Apply pending migrations                               |
@@ -71,6 +77,7 @@ Full instructions, including database creation, test databases and troubleshooti
 
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — local setup, database, testing
 - [`docs/PUBLIC_PLATFORM.md`](docs/PUBLIC_PLATFORM.md) — public routes, content model, contact API
+- [`docs/AUTHENTICATION.md`](docs/AUTHENTICATION.md) — accounts, sessions, roles, authorisation
 - [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) — tables, constraints, lifecycle, seed, migrations
 - [`docs/SECURITY.md`](docs/SECURITY.md) — security posture, controls, reporting
 - [`docs/ENGINEERING_GOVERNANCE.md`](docs/ENGINEERING_GOVERNANCE.md) — definition of done, evidence rules

@@ -36,8 +36,8 @@
 | R-12 | Committed provider secret keys | High | Possible | **High** | Secret scanning + push protection; `.gitignore` from day one; env-only keys; rotation runbook; pre-commit hook | Eng | P02 | OPEN |
 | R-13 | Payment webhook forgery or replay leads to fraudulent entitlements | High | Possible | **High** | Signature verification; timestamp tolerance; idempotency keys; server-side amount and plan checks; reconciliation job | Eng | P14 | OPEN |
 | R-14 | Accidental live charge during development or audit | Critical | Unlikely | **High** | Test keys only until P21; mode guard refusing live keys without `BILLING_LIVE_ENABLED` plus recorded approval; no charge calls in automated agent steps | Eng + Owner | P14, P21 | OPEN |
-| R-15 | Account takeover via weak auth or credential stuffing | High | Likely | **High** | Rate-limited auth; breached-password checks; MFA for admins; session rotation; device and session list | Eng | P05, P17 | OPEN |
-| R-16 | Privilege escalation from user to admin role | Critical | Possible | **Critical** | Server-side role checks; no client-side trust; admin actions behind step-up auth; audit every role change | Eng | P05, P15 | OPEN |
+| R-15 | Account takeover via weak auth or credential stuffing | High | Likely | **High** | Partly mitigated: Argon2id, per-route rate limits, 5-attempt lockout, server-side revocable sessions, identical responses for unknown users. Still open: breached-password lists, MFA for admins, session list UI, shared rate-limit store | Eng | P05, P17 | MITIGATING |
+| R-16 | Privilege escalation from user to admin role | Critical | Possible | **Critical** | Organisation-level escalation is blocked by the role matrix and tested (member cannot grant at or above their own; last owner protected; every change audited). Admin roles do not exist yet, so the admin surface still needs step-up auth when P15 builds it | Eng | P15, P17 | MITIGATING |
 | R-17 | Missing audit trail makes a dispute or breach investigation impossible | High | Likely | **High** | Append-only audit log written in the same transaction as the state change | Eng | P04 | OPEN |
 | R-18 | Repository is public and may later hold sensitive logic or infrastructure hints | Medium | Possible | Medium | Confirm visibility decision before code lands; keep secrets out of the repository regardless | Owner | P02 | OPEN |
 
@@ -64,6 +64,9 @@
 | R-35 | Background jobs fail silently, so reminders and expiry stop working | High | Likely | **High** | Job monitoring; dead-letter queue; alert on missed runs; idempotent jobs | Eng | P18 | OPEN |
 | R-36 | Provider lock-in (payment, auth, storage) raises switching cost | Medium | Possible | Medium | Thin adapter layer per provider; canonical internal models | Eng | P14 | MONITORING |
 | R-37 | Cost overrun from crawling and AI-assisted discovery at scale | Medium | Likely | Medium | Budget caps; crawl rate limits; AI advisory-only and sampled; cost dashboards | Eng | P07 | OPEN |
+| R-38 | Accounts stranded because no transactional email provider is connected, so registration cannot complete in a deployment | High | Almost certain | **High** | Registration is refused with `503` rather than accepting an unverifiable account; readiness reports authentication as not ready; provider selection is a launch gate | Owner + Eng | P17, P21 | OPEN |
+| R-39 | Rate limiting is process-local, so a multi-instance deployment can be brute-forced past it | Medium | Likely | Medium | Account lockout still applies per account; shared limiter store required before scaling out | Eng | P17 | OPEN |
+| R-40 | Auth.js `UntrustedHost` misconfiguration blocks every sign-in after deployment | Medium | Possible | Medium | `AUTH_URL` or `AUTH_TRUST_HOST` documented in `.env.example` and `docs/AUTHENTICATION.md`; readiness marks authentication not ready when the configuration is invalid | Eng | P21 | MITIGATING |
 | R-38 | Solo-maintainer bus factor | High | Likely | **High** | Documentation; ADRs; runbooks; automated tests; least-privilege access records | Owner | Continuous | OPEN |
 
 ## 5. Monetisation risks
@@ -87,7 +90,7 @@
 
 ## Escalation rule
 
-Any risk that becomes **Critical** and **OPEN** blocks the next milestone gate until it is MITIGATING with an owner and a date. R-01, R-10, R-16, R-20 and R-34 currently qualify and must be designed for, not merely noted, in P04–P17.
+Any risk that becomes **Critical** and **OPEN** blocks the next milestone gate until it is MITIGATING with an owner and a date. R-01, R-10, R-20 and R-34 currently qualify and must be designed for, not merely noted, in P06–P17.
 
 ---
 

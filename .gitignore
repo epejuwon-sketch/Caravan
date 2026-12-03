@@ -47,3 +47,7 @@ drizzle/meta/_journal.json.bak
 # local database dumps
 *.dump
 *.sql.gz
+
+# local authentication mail outbox (development only)
+/.dev-mail/
+/.dev-mail-e2e/

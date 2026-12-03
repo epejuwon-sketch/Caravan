@@ -20,16 +20,16 @@
 | Status | Count |
 |---|---|
 | IMPLEMENTED | 2 |
-| TESTED | 15 |
+| TESTED | 30 |
 | VERIFIED | 0 capabilities (repository baseline facts are verified in the ledger, not as capabilities) |
-| PARTIALLY_IMPLEMENTED | 7 |
+| PARTIALLY_IMPLEMENTED | 12 |
 | SIMULATED | 0 |
 | BLOCKED | 8 (blocked capability dependencies B-01…B-08) |
-| NOT_IMPLEMENTED | 73 |
+| NOT_IMPLEMENTED | 65 |
 
-Total capability rows: 105 (95 at baseline + 10 rows added by P02 for F-10…F-19). Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities.
+Total capability rows: 109. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities.
 
-Last updated: P03 public platform (branch `p03-public-platform`, 2026-12-03). Evidence for P02 status changes is in `CARAVAN_VERIFICATION_LEDGER.md` §G; evidence for P03 status changes is in §H. No capability is VERIFIED because nothing is deployed.
+Last updated: P05 authentication and authorisation (branch `p05-auth-security`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I and P05 in §J. No capability is VERIFIED because nothing is deployed and no transactional email provider is connected.
 
 ## Platform foundation
 
@@ -52,21 +52,21 @@ Last updated: P03 public platform (branch `p03-public-platform`, 2026-12-03). Ev
 | F-15 | Rate limiter library (memory store, not wired) | IMPLEMENTED | `src/lib/rate-limit.ts` with 6 tests; no route uses it yet, so it does not protect anything in production | P17 |
 | F-16 | Database error mapping and transactions | TESTED | `src/modules/database/errors.ts` and `transactions.ts`; 6 unit tests + 3 database tests including rollback (G-04, G-06) | P02 |
 | F-17 | Migration and destructive-script guards | TESTED | Production migration requires `ALLOW_PROD_MIGRATION=true`; `db:reset` requires token + non-production + `_dev`/`_test` suffix; 4 unit tests plus exercised reset/migrate runs (G-03, G-04) | P02 |
-| F-18 | Auth boundary that fails closed | TESTED | `/api/auth/*` returns `503 NOT_CONFIGURED`; 4 API tests and 1 E2E test; no provider, no session, no login (G-04, G-08) | P05 |
+| F-18 | Auth boundary that fails closed | TESTED | `/api/auth/*` returns `503 NOT_CONFIGURED` without `AUTH_SECRET`; with a secret it serves Auth.js and never issues a session without credentials. 10 API tests, 1 E2E test (G-04, G-08, J-11) | P05 |
 | F-19 | Payment mode detection and live-key safety gate | TESTED | `src/modules/config/payments.ts`; 13 unit tests covering test/live/mixed/unknown modes and the `BILLING_LIVE_ENABLED` gate; no charge path exists (G-04) | P14 |
 
 ## Identity, accounts and organisations
 
 | ID | Capability | Status | Evidence | Milestone |
 |---|---|---|---|---|
-| I-01 | User registration and login | NOT_IMPLEMENTED | No auth code or dependency | P05 |
-| I-02 | Email verification and password/magic-link recovery | NOT_IMPLEMENTED | No auth code | P05 |
-| I-03 | Session management and cookie security | NOT_IMPLEMENTED | No session mechanism | P05 |
-| I-04 | Multi-factor authentication | NOT_IMPLEMENTED | No MFA code | P05 |
-| I-05 | Role-based access control | NOT_IMPLEMENTED | No roles, policies or guards | P05 |
-| I-06 | Organisation / tenant model | PARTIALLY_IMPLEMENTED | `organisations` table with registration fields, geography, sector and size; repository functions exist. No UI, API route or authorisation guard, and no row-level security | P05 |
-| I-07 | Organisation membership and invitations | PARTIALLY_IMPLEMENTED | `organisation_memberships` enforces one active owner per organisation and one row per user or invite. Invitation delivery, acceptance and role checks do not exist | P05 |
-| I-08 | Individual applicant profile | PARTIALLY_IMPLEMENTED | `applicant_profiles` (one per user, applicant type, geography, interests) and repository upsert. No form, route or authentication | P05 |
+| I-01 | User registration and login | TESTED | Argon2id credentials, `POST /api/auth/register`, Auth.js Credentials provider, `/login`; database and browser flows pass (J-02, J-05, J-15). Not VERIFIED: no deployment, no real email delivery | P05 |
+| I-02 | Email verification and password/magic-link recovery | PARTIALLY_IMPLEMENTED | Verification and reset are implemented with hashed single-use tokens; delivery is the development outbox only. Magic links and a transactional provider are absent (J-03, J-04, J-07) | P05, P17 |
+| I-03 | Session management and cookie security | TESTED | JWT plus `auth_sessions` row; 30-day absolute / 7-day idle; revocation on sign-out, reset and idle expiry; `SameSite=Lax`, `HttpOnly`, `Secure` in production; no session list UI (J-06, J-08, J-14) | P05 |
+| I-04 | Multi-factor authentication | NOT_IMPLEMENTED | No MFA, passkey or SSO code | P17 |
+| I-05 | Role-based access control | TESTED | `src/modules/authz/permissions.ts` matrix, membership role changes, ownership transfer, document/application access checks; unit and database tests (J-09, J-10). No admin roles | P05, P15 |
+| I-06 | Organisation / tenant model | PARTIALLY_IMPLEMENTED | `organisations` table plus membership-scoped authorisation and an organisation API for members. No organisation UI, no creation flow, no row-level security | P07 |
+| I-07 | Organisation membership and invitations | PARTIALLY_IMPLEMENTED | Membership roles, role changes, removal and ownership transfer are implemented and tested; invitation delivery and acceptance are not (J-09) | P07 |
+| I-08 | Individual applicant profile | PARTIALLY_IMPLEMENTED | `applicant_profiles` repository plus `GET`/`PATCH /api/account` for display name, locale, country and time zone. Applicant-type and interest selection have no UI yet (J-15) | P07 |
 | I-09 | Organisation profile (entity type, sector, size, turnover, geography) | PARTIALLY_IMPLEMENTED | Organisation type, sector, size and geography are modelled. Turnover and employee counts are deliberately absent: no approved definition or collection basis | P05 |
 | I-10 | Account deletion / data export | NOT_IMPLEMENTED | No data subject tooling | P17 |
 
@@ -202,4 +202,4 @@ Last updated: P03 public platform (branch `p03-public-platform`, 2026-12-03). Ev
 | M-09 | Document metadata with private storage keys | TESTED | `documents` with single-owner check; metadata projection never selects `storage_key`; soft delete hides records. No file bytes, no upload, no scanning (I-08) | P04 / P11 |
 | M-10 | Application records and status history | TESTED | `applications` one per owner per opportunity; history appended on create and transition; submission timestamp rules (I-09) | P04 |
 | M-11 | Typed repositories | TESTED | `src/modules/database/repositories/*` — plain functions taking the database as first argument; covered by 33 repository tests (I-10) | P04 |
-| M-12 | Multi-tenant read isolation | PARTIALLY_IMPLEMENTED | Owner-scoped queries and unique indexes exist; there is no authentication, so no tenant boundary is exercised end to end. Row-level security not enabled | P05 |
+| M-12 | Multi-tenant read isolation | PARTIALLY_IMPLEMENTED | Application-layer checks: documents and applications resolve ownership or membership, foreign ids return 404, and cross-account database tests pass (J-10). Row-level security is not enabled | P11, P17 |

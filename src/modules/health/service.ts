@@ -1,6 +1,6 @@
 import "server-only";
 
-import { isAuthUsable } from "@/modules/auth/config";
+import { isAuthUsable } from "@/modules/auth/readiness";
 import { getConfigReadiness, getEnv } from "@/modules/config/env";
 import { getPaymentStatus } from "@/modules/config/payments";
 import {
