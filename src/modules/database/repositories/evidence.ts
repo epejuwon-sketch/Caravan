@@ -5,7 +5,6 @@ import { asc, desc, eq } from "drizzle-orm";
 import { AppError } from "@/lib/errors";
 import {
   denyPrivate,
-  isSystemContext,
   requireSystemContext,
   type AccessContext,
 } from "@/modules/auth/access";
@@ -16,6 +15,7 @@ import {
   opportunityEvidence,
   opportunitySourceChecks,
   opportunitySources,
+  users,
   type EvidenceClaim,
   type EvidenceSourceType,
   type OpportunityEvidence,
@@ -26,22 +26,47 @@ import {
 } from "../schema";
 
 /**
- * Evidence is part of an opportunity's private record until the opportunity is
- * PUBLISHED. Users may read the evidence of a published opportunity; the rest
- * of the pipeline is internal.
+ * Evidence rows are internal even for a published opportunity: they carry the
+ * reviewer's identity and note, the source status and the content hash. The
+ * public page reads a narrow projection from `findPublishedOpportunityBySlug`
+ * (accepted sources only, url/title/type/last-checked), so nothing here is
+ * reachable from a request.
  */
-async function requireEvidenceAccess(
+function requireEvidenceAccess(context: AccessContext): void {
+  requireSystemContext(context, ["admin_console", "background_job"]);
+}
+
+/**
+ * A reviewer must be a real, active account with a verified email address. The
+ * id arrives from internal code, so this guards against a mistyped id, a
+ * departed account or a suspended one being recorded as the human who accepted
+ * a source.
+ */
+async function requireEligibleReviewer(
   db: Database,
-  context: AccessContext,
-  opportunityId: string,
+  reviewerUserId: string,
 ): Promise<void> {
-  if (isSystemContext(context)) return;
-  const [row] = await db
-    .select({ status: opportunities.status })
-    .from(opportunities)
-    .where(eq(opportunities.id, opportunityId))
+  const [reviewer] = await db
+    .select({
+      status: users.status,
+      emailVerifiedAt: users.emailVerifiedAt,
+      deletedAt: users.deletedAt,
+    })
+    .from(users)
+    .where(eq(users.id, reviewerUserId))
     .limit(1);
-  if (!row || row.status !== "published") denyPrivate();
+
+  if (!reviewer || reviewer.deletedAt !== null) {
+    throw new AppError("Reviewer account not found.", { code: "NOT_FOUND" });
+  }
+  if (reviewer.status !== "active") {
+    throw new AppError("Reviewer account not found.", { code: "NOT_FOUND" });
+  }
+  if (reviewer.emailVerifiedAt === null) {
+    throw new AppError("The reviewer must have a verified email address.", {
+      code: "BAD_REQUEST",
+    });
+  }
 }
 
 export interface AddSourceInput {
@@ -92,7 +117,7 @@ export async function listSources(
   context: AccessContext,
   opportunityId: string,
 ): Promise<OpportunitySource[]> {
-  await requireEvidenceAccess(db, context, opportunityId);
+  requireEvidenceAccess(context);
 
   return db
     .select()
@@ -106,13 +131,14 @@ export async function listSourceChecks(
   context: AccessContext,
   sourceId: string,
 ): Promise<OpportunitySourceCheck[]> {
+  requireEvidenceAccess(context);
+
   const [source] = await db
-    .select({ opportunityId: opportunitySources.opportunityId })
+    .select({ id: opportunitySources.id })
     .from(opportunitySources)
     .where(eq(opportunitySources.id, sourceId))
     .limit(1);
   if (!source) denyPrivate();
-  await requireEvidenceAccess(db, context, source.opportunityId);
 
   return db
     .select()
@@ -191,6 +217,8 @@ export async function acceptSource(
   requireSystemContext(context, ["admin_console"]);
 
   return db.transaction(async (tx) => {
+    await requireEligibleReviewer(tx, input.reviewerUserId);
+
     const reviewedAt = new Date();
     const [row] = await tx
       .update(opportunitySources)
@@ -221,19 +249,23 @@ export async function rejectSource(
 ): Promise<OpportunitySource> {
   requireSystemContext(context, ["admin_console"]);
 
-  const [row] = await db
-    .update(opportunitySources)
-    .set({
-      status: "rejected",
-      reviewerUserId: input.reviewerUserId,
-      reviewedAt: new Date(),
-      reviewerNote: input.note ?? null,
-    })
-    .where(eq(opportunitySources.id, input.sourceId))
-    .returning();
+  return db.transaction(async (tx) => {
+    await requireEligibleReviewer(tx, input.reviewerUserId);
 
-  if (!row) throw new AppError("Source not found.", { code: "NOT_FOUND" });
-  return row;
+    const [row] = await tx
+      .update(opportunitySources)
+      .set({
+        status: "rejected",
+        reviewerUserId: input.reviewerUserId,
+        reviewedAt: new Date(),
+        reviewerNote: input.note ?? null,
+      })
+      .where(eq(opportunitySources.id, input.sourceId))
+      .returning();
+
+    if (!row) throw new AppError("Source not found.", { code: "NOT_FOUND" });
+    return row;
+  });
 }
 
 export interface AddEvidenceClaimInput {

@@ -24,9 +24,17 @@ export type SystemPurpose =
   | "background_job"
   | "admin_console";
 
+/**
+ * Runtime brand for internal contexts. A symbol is not representable in JSON,
+ * so an object assembled from a request body can never satisfy it even if it
+ * copies `kind` and `purpose`.
+ */
+const INTERNAL = Symbol.for("caravan.system-context");
+
 export interface SystemContext {
   readonly kind: "system";
   readonly purpose: SystemPurpose;
+  readonly [INTERNAL]: true;
 }
 
 export type AccessContext = Actor | SystemContext;
@@ -34,7 +42,8 @@ export type AccessContext = Actor | SystemContext;
 const NOT_FOUND = "Not found.";
 
 export function isSystemContext(context: AccessContext): context is SystemContext {
-  return (context as SystemContext).kind === "system";
+  const candidate = context as Partial<SystemContext> & { readonly kind?: unknown };
+  return candidate.kind === "system" && candidate[INTERNAL] === true;
 }
 
 /**
@@ -42,7 +51,7 @@ export function isSystemContext(context: AccessContext): context is SystemContex
  * above; there is no "unknown" or client-settable variant.
  */
 export function systemContext(purpose: SystemPurpose): SystemContext {
-  return { kind: "system", purpose };
+  return { kind: "system", purpose, [INTERNAL]: true };
 }
 
 /** The actor's own id, or null when the context is an internal one. */

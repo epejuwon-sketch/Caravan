@@ -10,6 +10,7 @@ import {
   makeDraft,
   makeProvider,
   makePublishedOpportunity,
+  makeReviewer,
   makeUser,
   publishOpportunity,
   truncateRegistry,
@@ -138,7 +139,7 @@ describe("public catalogue", () => {
 
   it("paginates and reports the total independently of the page size", async () => {
     const provider = await makeProvider();
-    const reviewerId = await makeUser("pager@example.com");
+    const reviewerId = await makeReviewer("pager@example.com");
 
     for (const suffix of ["one", "two", "three"]) {
       const draft = await makeDraft({

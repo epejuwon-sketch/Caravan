@@ -25,6 +25,7 @@ import {
   makeDraft,
   makeProvider,
   makePublishedOpportunity,
+  makeReviewer,
   makeUser,
   SYSTEM,
   truncateRegistry,
@@ -186,7 +187,7 @@ describe("claim-level evidence", () => {
 describe("public provenance", () => {
   it("shows only accepted sources on the public record", async () => {
     const provider = await makeProvider();
-    const reviewerId = await makeUser("reviewer@example.com");
+    const reviewerId = await makeReviewer("reviewer@example.com");
     const draft = await makeDraft({ providerId: provider.id, slug: "public-sources" });
 
     const accepted = await addSource(draft.id, "https://funder.example.com/accepted");
@@ -222,7 +223,7 @@ describe("public provenance", () => {
 
   it("blocks publication without a human-accepted source", async () => {
     const provider = await makeProvider();
-    const reviewerId = await makeUser("reviewer@example.com");
+    const reviewerId = await makeReviewer("reviewer@example.com");
     const draft = await makeDraft({ providerId: provider.id, slug: "no-accepted" });
 
     await addSource(draft.id, "https://funder.example.com/proposed");
@@ -253,7 +254,7 @@ describe("public provenance", () => {
 
   it("refreshes the opportunity's last-checked date when a source is accepted", async () => {
     const provider = await makeProvider();
-    const reviewerId = await makeUser("reviewer@example.com");
+    const reviewerId = await makeReviewer("reviewer@example.com");
     const draft = await makeDraft({ providerId: provider.id, slug: "freshness" });
     const source = await addSource(draft.id, "https://funder.example.com/freshness");
 

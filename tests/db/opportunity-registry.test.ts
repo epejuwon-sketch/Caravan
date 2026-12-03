@@ -129,7 +129,7 @@ describe("opportunity draft management", () => {
     expect(JSON.stringify(appError.details)).toContain("fixedAwardMinor");
   });
 
-  it("rejects an unknown provider id at the database boundary", async () => {
+  it("rejects an unknown provider id", async () => {
     const error = await captureError(
       createOpportunityDraft(getDatabase(), SYSTEM, {
         slug: "orphan-grant",
@@ -141,7 +141,8 @@ describe("opportunity draft management", () => {
       }),
     );
 
-    expect(postgresErrorCode(error)).toBe("23503");
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).code).toBe("NOT_FOUND");
   });
 
   it("updates a draft and records the change", async () => {

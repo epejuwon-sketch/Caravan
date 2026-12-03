@@ -7,37 +7,39 @@ Work only inside this repository.
 
 ## Current state
 
-Foundation build (v0.1.0), the public platform, the core data model and the identity layer.
-Branch `p05-auth-security`, 2026-12-03. Next.js 16 + React 19 + TypeScript strict + PostgreSQL 17
-
-- Drizzle + Auth.js (NextAuth v5), with unit, database and browser suites (167 unit/API, 101
-  database, 41 public browser and 7 authentication browser tests passing locally).
+Foundation build (v0.1.0), the public platform, the core data model, the identity layer and the
+opportunity registry. Branch `p06-opportunity-registry`, 2026-12-03. Next.js 16 + React 19 +
+TypeScript strict + PostgreSQL 17 + Drizzle + Auth.js (NextAuth v5), with unit, database and browser
+suites (187 unit, 183 database, 43 browser tests passing locally).
 
 Exists: the public website (home, about, how it works, who we serve, seven `/for-*` pathways,
-opportunities empty state, contact, legal drafts, status), content model in `src/content/`, SEO
-(metadata, sitemap, robots, Open Graph image), contact form with shared validation, environment
-contract, database client, the core domain schema (30 tables, 21 enums, check constraints,
-append-only triggers, publication guard), idempotent reference seed, typed repositories,
-liveness and readiness endpoints, security headers/CSP, structured logging with redaction, request
-IDs, payment mode detection with a live-key safety gate, tooling and CI workflows.
+opportunities catalogue and detail, contact, legal drafts, status), content model in `src/content/`,
+SEO (metadata, sitemap, robots, Open Graph image), contact form with shared validation, environment
+contract, database client, the core domain schema (37 tables, 21 enums, check constraints, append-only
+triggers, publication guard), idempotent reference seed, typed repositories, liveness and readiness
+endpoints, security headers/CSP, structured logging with redaction, request IDs, payment mode
+detection with a live-key safety gate, tooling and CI workflows.
 
-Also exists: registration with email verification, sign-in and sign-out, password reset,
-server-side sessions with revocation and idle expiry, account lockout, organisation role matrix,
-resource ownership checks, `/account` and account APIs, auth audit events.
+Also exists: registration with email verification, sign-in and sign-out, password reset, server-side
+sessions with revocation and idle expiry, account lockout, organisation role matrix, resource
+ownership checks, `/account` and account APIs, auth audit events; funding-provider and opportunity
+registry repositories, the lifecycle state machine with audit events, source provenance with
+human-accepted evidence, and published-only public reads with search, filters and honest empty states.
 
 Does not exist: transactional email delivery to real inboxes (outbox only), MFA/passkeys/SSO,
-organisation invitations, email change, account deletion or export, opportunity records in any
-environment, search, application submission, file storage, notifications, billing, admin UI,
-background jobs, contact delivery, any deployment. The schema can store these entities; nothing
-creates or serves them yet. Never describe them as working.
+organisation invitations, email change, account deletion or export, discovery or ingestion of any
+opportunity, admin console or admin role, search ranking, application submission, file storage,
+notifications, billing, background jobs, contact delivery, any deployment. There is no opportunity
+record in any environment: every published record ever rendered was a test fixture. Never describe
+these as working.
 
 Sources of truth:
 
-- `CARAVAN_MASTER_AUDIT.md` — audit, plus §13 (P02), §14 (P03), §15 (P04)
+- `CARAVAN_MASTER_AUDIT.md` — audit, plus §13 (P02), §14 (P03), §15 (P04), §16 (P06-1)
 - `docs/DATA_MODEL.md` — tables, invariants, lifecycle, seed provenance, migration workflow
 - `docs/PUBLIC_PLATFORM.md` — public routes, content model and contact API
 - `CARAVAN_CAPABILITY_REGISTER.md` — per-capability status
-- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G P02, §H P03, §I P04, §J P05, §K P05-1)
+- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G P02, §H P03, §I P04, §J P05, §K P05-1, §L P06, §M P06-1)
 - `docs/AUTHENTICATION.md` — accounts, sessions, roles, threat model, config
 - `docs/AUTHORISATION.md` — access-context model and the full private read-path inventory
 - `CARAVAN_RISK_REGISTER.md` — risks and mitigations
@@ -50,6 +52,14 @@ Sources of truth:
   `systemContext(purpose)`) as the second argument and enforce ownership themselves. Do not add a
   private read that takes a bare id. See `docs/AUTHORISATION.md`.
 - A route must resolve the caller with `getActor()`; it must never accept a user id as identity.
+- `systemContext(purpose)` is the only way to build an internal context. It carries a
+  `Symbol.for("caravan.system-context")` brand; never construct `{kind: "system"}` by hand, and never
+  let a request body become a context.
+- Evidence (`listSources`, `listSourceChecks`, `listEvidenceClaims`) is internal at every status. The
+  public page reads `PublishedOpportunitySource` (url, title, type, last checked) and nothing else.
+- Accepting a source requires a reviewer who is an active account with a verified email; the check
+  runs inside the transaction. Do not relax it to "any user id".
+- Never publish or attribute a listing to an archived provider; archive timestamps are set once.
 
 ## Commands
 

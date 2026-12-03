@@ -49,6 +49,10 @@ async function makeUser(email: string): Promise<string> {
     email,
     displayName: local ?? email,
   });
+  await getSqlClient().unsafe(
+    `update users set email_verified_at = now() where id = $1`,
+    [user.id],
+  );
   return user.id;
 }
 

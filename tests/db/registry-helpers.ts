@@ -60,6 +60,19 @@ export async function makeUser(email: string): Promise<string> {
   return user.id;
 }
 
+/**
+ * A reviewer must be an active account with a verified email, so fixtures that
+ * publish or review use this instead of `makeUser`.
+ */
+export async function makeReviewer(email = "reviewer@example.com"): Promise<string> {
+  const id = await makeUser(email);
+  await getSqlClient().unsafe(
+    `update users set email_verified_at = now() where id = $1`,
+    [id],
+  );
+  return id;
+}
+
 export interface ProviderOptions {
   readonly slug?: string;
   readonly officialName?: string;
@@ -161,7 +174,7 @@ export async function makePublishedOpportunity(
   options: PublishedOptions = {},
 ): Promise<{ opportunity: Opportunity; providerId: string; reviewerId: string }> {
   const provider = await makeProvider(options.provider);
-  const reviewerId = await makeUser(options.reviewerEmail ?? "reviewer@example.com");
+  const reviewerId = await makeReviewer(options.reviewerEmail ?? "reviewer@example.com");
   const draft = await makeDraft({ ...options, providerId: provider.id });
   const opportunity = await publishOpportunity(draft.id, reviewerId);
   return { opportunity, providerId: provider.id, reviewerId };

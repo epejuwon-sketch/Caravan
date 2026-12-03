@@ -189,6 +189,13 @@ Not delivered, with reasons in ledger §L: the admin CRUD routes and admin UI (n
 P15), the public JSON endpoint (P09 owns the search contract), and extra transition triggers (the P04
 publication trigger already enforces the gate).
 
+**P06-1 security and regression audit (2026-12-03).** Five defects were fixed and probed
+(`tests/db/security-audit.test.ts`): a reviewer must now be a real, active, verified account; evidence
+is internal at every status, with the public page reading a narrow projection; a system context
+carries a runtime symbol brand so a JSON body cannot forge one; an archived provider cannot take new
+listings; and archive timestamps are stable. Ledger §M, risks R-90…R-99. The stage's blockers are
+unchanged: no admin role (P15), no ingestion (P07), no re-check job (P08).
+
 ## P07 — Discovery, ingestion and provenance
 
 1. **Objective.** Bring opportunities in from controlled sources with full provenance, starting with the lowest-risk channels.
@@ -204,6 +211,12 @@ publication trigger already enforces the gate).
 11. **Acceptance criteria.** Every ingested opportunity carries complete provenance and lands in `DISCOVERED` only; duplicates are flagged, not silently merged; no non-allow-listed domain is contacted.
 12. **External dependencies and blockers.** AI-assisted discovery scope decision (B8); partner agreements if a partner API is used; legal review of crawl targets.
 
+**Carried in from P06-1.** Ingested records must land in the draft state only, with discovery
+provenance (channel, run id, fetched-at, extractor version) recorded on the source row; nothing an
+ingester writes may satisfy the reviewer requirement. The evidence tables are internal-only, so an
+ingestion adapter must never be handed a public read path. Record the discovery channel on every
+source — the schema does not carry it yet.
+
 ## P08 — Verification workflow, evidence and lifecycle jobs
 
 1. **Objective.** Turn "we found it" into "we can defend it", and keep it true over time.
@@ -218,6 +231,13 @@ publication trigger already enforces the gate).
 10. **Browser tests.** Reviewer opens a queue item, inspects evidence, approves, and the public page shows `PUBLISHED` with correct dates; a simulated closing date passes and the page becomes unavailable.
 11. **Acceptance criteria.** No record reaches `PUBLISHED` without a named human reviewer and a stored evidence snapshot; material source change forces re-review; expired records leave public search without being deleted.
 12. **External dependencies and blockers.** Archival storage; job scheduler; reviewer staffing decision.
+
+**Carried in from P06-1.** Three gaps found in the audit belong here: `withdrawn` is not a state, so a
+cancelled opportunity can only be archived (R-95); `last_checked_at` is stored but never refreshed, so
+a published record can show a stale check date (R-94); and the re-check job must demote or flag a
+record whose source changed rather than leave it published. Reviewer accounts must be verified before
+they can sign off, which means the console needs a way to resend verification and to see who is
+eligible.
 
 ## P09 — Search, filtering and discovery experience
 
@@ -324,6 +344,12 @@ publication trigger already enforces the gate).
 11. **Acceptance criteria.** Every state-changing admin action is audited; non-admins cannot reach any admin route by URL or API; destructive actions require explicit confirmation.
 12. **External dependencies and blockers.** Staffing and role-assignment decision.
 
+**Carried in from P06-1.** The registry already demands an internal `admin_console` context and refuses
+a `background_job` context, so the console must mint that context server-side from a session-derived
+admin grant and never from a request body (R-90). Reviewers must have verified emails (M-02), so the
+console needs the eligibility view before the review queue is usable. R-96 stays open until the role
+and grant model exists.
+
 ## P16 — Marketing, SEO and consent-gated analytics
 
 1. **Objective.** Make CARAVAN discoverable and measurable without fabricating traction or tracking users without consent.
@@ -353,6 +379,12 @@ publication trigger already enforces the gate).
 10. **Browser tests.** Request an export and download it; request deletion and confirm the account is inaccessible and documents are gone; verify consent history renders.
 11. **Acceptance criteria.** No Critical or High threat-model finding remains open without a signed risk acceptance; a restore drill has been performed and timed; retention jobs run and are monitored.
 12. **External dependencies and blockers.** Legal counsel; NDPC registration decision (B6); penetration-test provider.
+
+**Carried in from P06-1.** Two controls need to land here: the rate limiter is in-memory and wired only
+to the contact route, so a shared store is required before more than one instance serves traffic
+(N-1, R-64); and `/status` publishes readiness detail — which variable is missing, which provider is
+configured — to anonymous callers, so decide whether that detail moves behind authentication
+(N-7, R-97).
 
 ## P18 — Reliability, background jobs and observability
 

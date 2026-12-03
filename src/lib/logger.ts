@@ -1,3 +1,5 @@
+import { getEnv } from "@/modules/config/env";
+
 type LogLevel = "debug" | "info" | "warn" | "error" | "silent";
 
 const LEVEL_WEIGHT: Record<LogLevel, number> = {
@@ -59,7 +61,7 @@ export function redactValue(value: unknown, depth = 0): unknown {
 }
 
 function currentLevel(): LogLevel {
-  const raw = process.env.LOG_LEVEL;
+  const raw = getEnv("LOG_LEVEL");
   if (
     raw === "debug" ||
     raw === "info" ||
@@ -69,7 +71,7 @@ function currentLevel(): LogLevel {
   ) {
     return raw;
   }
-  return process.env.NODE_ENV === "production" ? "info" : "debug";
+  return getEnv("NODE_ENV") === "production" ? "info" : "debug";
 }
 
 export interface Logger {

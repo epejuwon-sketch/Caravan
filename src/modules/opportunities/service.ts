@@ -7,11 +7,13 @@ import type { AccessContext } from "@/modules/auth/access";
 import type { Database } from "@/modules/database/client";
 import { recordAuditEvent } from "@/modules/database/repositories/audit";
 import {
+  acceptSource,
   addEvidenceClaim,
   addSource,
   listEvidenceClaims,
   listSourceChecks,
   listSources,
+  rejectSource,
 } from "@/modules/database/repositories/evidence";
 import {
   replaceCriteria,
@@ -47,6 +49,7 @@ import {
   providerInputSchema,
   providerSourceSchema,
   providerUpdateSchema,
+  sourceReviewSchema,
 } from "./validation";
 
 /**
@@ -283,6 +286,59 @@ export async function recordOpportunitySource(
       sourceType: source.sourceType,
       reliability: source.reliability,
     },
+  });
+
+  return source;
+}
+
+/**
+ * Source acceptance is a human decision and is recorded as one: the repository
+ * refuses a reviewer who is not an active, verified account, and the audit
+ * event names that reviewer.
+ */
+export async function acceptOpportunitySource(
+  db: Database,
+  context: AccessContext,
+  input: unknown,
+) {
+  const parsed = parseInput(sourceReviewSchema, input, "Source review");
+  const source = await acceptSource(
+    db,
+    context,
+    compact<Parameters<typeof acceptSource>[2]>(parsed),
+  );
+
+  await recordAuditEvent(db, {
+    eventType: "opportunity.source_accepted",
+    entityType: "opportunity",
+    entityId: source.opportunityId,
+    actorType: "user",
+    actorUserId: parsed.reviewerUserId,
+    metadata: { sourceId: source.id, sourceType: source.sourceType },
+  });
+
+  return source;
+}
+
+export async function rejectOpportunitySource(
+  db: Database,
+  context: AccessContext,
+  input: unknown,
+) {
+  const parsed = parseInput(sourceReviewSchema, input, "Source review");
+  const source = await rejectSource(
+    db,
+    context,
+    compact<Parameters<typeof rejectSource>[2]>(parsed),
+  );
+
+  await recordAuditEvent(db, {
+    eventType: "opportunity.source_rejected",
+    entityType: "opportunity",
+    entityId: source.opportunityId,
+    actorType: "user",
+    actorUserId: parsed.reviewerUserId,
+    metadata: { sourceId: source.id, sourceType: source.sourceType },
   });
 
   return source;

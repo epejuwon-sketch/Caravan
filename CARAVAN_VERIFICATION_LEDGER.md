@@ -374,3 +374,54 @@ them.
 | Admin opportunity management and verification UI | No admin surface; transitions are service calls only | NOT_IMPLEMENTED (P15) |
 | Discovery, crawling, dedupe, staleness re-checks | Out of scope for P06; provenance records exist, ingestion does not | NOT_IMPLEMENTED (P07/P08) |
 | Full-text search ranking | The catalogue uses `ILIKE` over title, summary and provider name | NOT_IMPLEMENTED (P09) |
+
+## M. P06-1 security and regression audit (branch `p06-opportunity-registry`, 2026-12-03)
+
+Scope: an evidence-first review of the Prompt 06 registry to answer one question — can the
+opportunity registry, its evidence and its reviewer record be driven or read from outside the
+process boundary, and does the suite still pass? Baseline for the stage was commit `a010527`
+on top of `f82514e`. No feature was added; five defects were found and fixed, each with a probe
+in `tests/db/security-audit.test.ts`.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| M-01 | The three failures present at the start of the stage were test defects, not product defects | Reading the failing assertions, then re-running | (a) reviewer fixtures used unverified accounts while acceptance now requires a verified email — fixed with `makeReviewer()` in `tests/db/registry-helpers.ts`; (b) an unknown provider id was asserted as Postgres `23503` while the repository returns typed `NOT_FOUND`; (c) the health test read `process.env.NODE_ENV` directly instead of the validating env module, so it saw `development`. All three corrected; suite green | FIXED |
+| M-02 | A source can only be accepted by a real, active account with a verified email | `requireEligibleReviewer` in `src/modules/database/repositories/evidence.ts`; `tests/db/security-audit.test.ts` | Unknown id, deleted account and suspended account return `NOT_FOUND`; an unverified email returns `BAD_REQUEST`. The check runs inside the accepting transaction, so a rejection writes nothing | TESTED |
+| M-03 | A request body cannot forge an internal context | `systemContext()`/`isSystemContext()` in `src/modules/auth/access.ts`; probe in `security-audit.test.ts` | `SystemContext` now carries a `Symbol.for("caravan.system-context")` brand that JSON cannot represent. A JSON round-trip of `{kind:"system",purpose:"admin_console"}` is refused with `NOT_FOUND` | TESTED |
+| M-04 | Purpose separation holds: a background job cannot accept or reject a source | `requireSystemContext(context, ["admin_console"])` in `acceptSource`/`rejectSource`; probe | A `background_job` context is refused with `NOT_FOUND`. Creating drafts still accepts both purposes | TESTED |
+| M-05 | Evidence rows are internal at every status, including `published` | `listSources`, `listSourceChecks`, `listEvidenceClaims` now call `requireEvidenceAccess` (internal contexts only); the public read uses `PublishedOpportunitySource` (`url`, `title`, `sourceType`, `lastCheckedAt`) | An actor, signed in or not, receives `NOT_FOUND` for all three; the public detail page still renders accepted sources with their check date, because it never calls these functions | TESTED |
+| M-06 | A retired funder cannot take new listings, and its archive timestamp is stable | `requireActiveProvider` in `createOpportunity`; `updateProvider` in `providers.ts`; `security-audit.test.ts`, `provider-registry.test.ts` | Archiving a provider makes `createOpportunity` return `CONFLICT`; reactivation clears `archived_at`; archiving twice keeps the first timestamp (`coalesce(archived_at, now())`) | TESTED |
+| M-07 | The public record exposes no operator identity | Reading `opportunities` schema and `findPublishedOpportunityBySlug` | The table has no user-id column at all; reviewer identity lives only in `opportunity_sources.reviewer_user_id`, `opportunity_evidence` and `opportunity_status_history`, none of which the public query selects | VERIFIED (read of code and schema) |
+| M-08 | The public detail cannot show an unpublished record | `findPublishedOpportunityBySlug` filters `status = 'published'`; the P04 trigger requires `published_at` for that status | Unpublished slugs return `undefined` and the page calls `notFound()`. The query does not repeat the `published_at IS NOT NULL` predicate; the trigger is the guarantee, recorded as an observation, not a defect | VERIFIED (read of code and schema) |
+| M-09 | A database failure is never rendered as "no opportunities" | Reading `loadCatalogue` in `src/app/opportunities/page.tsx` | A failed read returns `failed: true` and the page renders a "catalogue is temporarily unavailable — nothing has been substituted" callout instead of the empty state | VERIFIED (read of code; observed live, see M-15) |
+| M-10 | Document metadata never carries storage keys into a projection | `src/modules/database/repositories/documents.ts` | The public and owner projections list columns explicitly and omit `storage_key`, `storage_provider`; uploads and scanning still do not exist (P11) | VERIFIED (read of code) |
+| M-11 | Rate limiting is honest about its limits | `src/lib/rate-limit.ts`, `src/proxy.ts`, route usage | The limiter is in-memory and per process, keyed by caller with an optional global ceiling, and is wired only to the contact route. Its own comments require a shared store before multi-instance deployment. It is not presented as protecting auth or search yet | VERIFIED (read of code) |
+| M-12 | The session cookie and password storage are sound | `src/modules/auth/index.ts`, `password.ts`, `store.ts`; grep for cookie writes | No application code writes cookies; the session cookie is set by Auth.js (httpOnly by default). Sessions are server rows with idle and absolute expiry and revocation; passwords are argon2id (`m=19456,t=2,p=1`). No 2FA, no password-breach check | VERIFIED (read of code) |
+| M-13 | No payment can be charged in this build | `src/modules/config/payments.ts`; env | No Paystack or Flutterwave keys are present, so the status is `NOT_CONFIGURED`; `PaymentSafetyError` and `BILLING_LIVE_ENABLED` gate live mode. No charge-capable route exists | VERIFIED (read of code and env) |
+| M-14 | The whole suite is green after the fixes | `npx prettier --check`, `npx eslint .`, `npx tsc --noEmit`, `npx vitest run --project unit`, `--project db`, `npx next build`, `npx playwright test` | 187/187 unit (20 files), 183/183 db (13 files, 15 of them new probes), typecheck, lint, format and build clean; 43/43 Playwright against the production build | VERIFIED (local) |
+| M-15 | A stale local database fails closed, and the failure is visible | Observed during M-14: the first Playwright run failed 4 catalogue tests with "catalogue query failed" | `caravan_dev` had 33 of 37 tables — the two P06 migrations had never been applied there. The page showed the unavailable callout, not an empty catalogue. `npm run db:migrate` applied 2 migrations (5/5, `UP_TO_DATE`), after which 43/43 passed | VERIFIED (local, after migrate) |
+| M-16 | Nothing was deployed or pushed during this stage | `git status`, `git log` | Working tree holds the remediation edits; no commit, push or deployment was made from this stage | VERIFIED |
+
+### Defects fixed at P06-1
+
+| ID | Defect | Severity before fix | Fix |
+|---|---|---|---|
+| D-1 | `acceptSource`/`rejectSource` recorded any UUID as the human reviewer, including a nonexistent, suspended or never-verified account | High | `requireEligibleReviewer` (M-02) |
+| D-2 | Evidence, including the reviewer's id and note, was readable by any signed-in actor once the opportunity was published | High | Internal-only access (M-05) |
+| D-3 | A system context was forgeable: `{kind:"system"}` in a JSON body satisfied `isSystemContext` | High (latent — no route accepts a context yet) | Runtime symbol brand (M-03) |
+| D-4 | New opportunities could be attributed to an archived funding provider | Medium | `requireActiveProvider` (M-06) |
+| D-5 | Reactivating a provider left a stale `archived_at`; archiving twice rewrote the archive timestamp | Low | Clear on reactivation; `coalesce` on repeat archive (M-06) |
+
+### Findings recorded, not fixed at P06-1
+
+| ID | Finding | Why it is deferred | Milestone |
+|---|---|---|---|
+| N-1 | The rate limiter is process-local and wired only to the contact route | Needs a shared store and deployment topology decisions; wiring it to auth before then would give false assurance | P17 |
+| N-2 | No admin route, admin role or `admin_console` grant exists, so the registry is reachable only from code | Requires the admin console and RBAC stage; an unauthenticated admin route would be worse than none | P15 |
+| N-3 | Discovery provenance is recorded but not produced: nothing crawls, ingests or deduplicates | Out of P06 scope | P07 |
+| N-4 | The lifecycle vocabulary is `draft/pending_review/verified/published/expired/archived`; the brief's `DISCOVERED → UNDER_REVIEW → VERIFIED → PUBLISHED → EXPIRED/WITHDRAWN` maps onto it except `withdrawn`, which does not exist | Adding a state is a schema and workflow change, not an audit fix | P08 |
+| N-5 | `last_checked_at` is stored but nothing re-checks sources, so it can only age | Needs a scheduler and a fetch policy | P08 |
+| N-6 | No upload endpoint, MIME allow-list, size limit or malware scanning exists; documents are metadata only | P11 | P11 |
+| N-7 | `/status` publishes the readiness report, including which environment variable is missing and the configured provider names, without credentials | Deliberate operational transparency from P03; contains no secret values. Decide at P17 whether details stay public | P17 |
+| N-8 | The catalogue falls back to an empty result set when the database read fails, which a monitoring system could misread as "no data" | The page shows an explicit unavailable callout (M-09); alerting should key on the log event `Opportunity catalogue query failed` | P18 |
+| N-9 | Audit events are written after the domain transaction commits, so a crash in between leaves a mutation without its `audit_events` row. The affected rows carry their own actor (`reviewer_user_id`, `opportunity_status_history.actor_user_id`), so the trail is reconstructable, and every service function follows this pattern today | Fixing it means passing a transaction into `recordAuditEvent` at nine call sites; do it as one change, not piecemeal | P17 |

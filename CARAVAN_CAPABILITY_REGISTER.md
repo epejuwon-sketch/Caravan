@@ -20,16 +20,16 @@
 | Status | Count |
 |---|---|
 | IMPLEMENTED | 2 |
-| TESTED | 34 |
-| VERIFIED | 1 (public opportunity listing, L-07/L-08) |
+| TESTED | 41 |
+| VERIFIED | 3 (public opportunity listing and detail, L-07/L-08; published-only catalogue reads, M-09) |
 | PARTIALLY_IMPLEMENTED | 18 |
 | SIMULATED | 0 |
 | BLOCKED | 8 (blocked capability dependencies B-01…B-08) |
-| NOT_IMPLEMENTED | 55 |
+| NOT_IMPLEMENTED | 56 |
 
-Total capability rows: 110. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities. Counts last recomputed at P06 by parsing every capability row in this file.
+Total capability rows: 120. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities. Counts last recomputed at P06-1 by parsing every capability row in this file.
 
-Last updated: P05-1 repository read-path enforcement (branch `p05-auth-security`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I and P05 in §J and P05-1 in §K. No capability is VERIFIED because nothing is deployed and no transactional email provider is connected.
+Last updated: P06-1 security and regression audit (branch `p06-opportunity-registry`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I, P05 in §J, P05-1 in §K, P06 in §L and P06-1 in §M. VERIFIED still means "exercised locally against a production build", not "deployed": nothing is deployed and no transactional email provider is connected.
 
 ## Platform foundation
 
@@ -86,7 +86,7 @@ Last updated: P05-1 repository read-path enforcement (branch `p05-auth-security`
 | O-09 | AI-assisted discovery (advisory only) | NOT_IMPLEMENTED | No model integration | P07 (gated) |
 | O-10 | Deduplication across sources | NOT_IMPLEMENTED | No code | P07 |
 | O-11 | Evidence snapshotting (content hash + archived copy) | PARTIALLY_IMPLEMENTED | `opportunity_sources`, `opportunity_evidence` and `opportunity_source_checks` record publisher, reliability, retrieval time and last-checked time with database checks; no content hash and no archived copy (L-04, L-05) | P08 |
-| O-12 | Human verification workflow and reviewer sign-off | PARTIALLY_IMPLEMENTED | Source acceptance records a reviewer and is refused without one; the reviewer UI and review queue do not exist (L-05) | P08 |
+| O-12 | Human verification workflow and reviewer sign-off | PARTIALLY_IMPLEMENTED | Source acceptance records a reviewer and is refused without one; the reviewer must be a real, active account with a verified email (M-02); the reviewer UI and review queue do not exist (L-05) | P08 |
 | O-13 | Source re-check / staleness detection | NOT_IMPLEMENTED | No scheduler | P08 |
 | O-14 | Expiry and withdrawal handling | NOT_IMPLEMENTED | No scheduler, no states | P08 |
 | O-15 | Verification audit trail | PARTIALLY_IMPLEMENTED | Every transition and evidence addition writes an append-only `audit_events` row; there is no reviewer-facing history view (L-02) | P08 |
@@ -204,3 +204,21 @@ Last updated: P05-1 repository read-path enforcement (branch `p05-auth-security`
 | M-10 | Application records and status history | TESTED | `applications` one per owner per opportunity; history appended on create and transition; submission timestamp rules (I-09) | P04 |
 | M-11 | Typed repositories | TESTED | `src/modules/database/repositories/*` — plain functions taking the database as first argument; covered by 33 repository tests (I-10) | P04 |
 | M-12 | Multi-tenant read isolation | PARTIALLY_IMPLEMENTED | Application-layer checks: documents and applications resolve ownership or membership, foreign ids return 404, and cross-account database tests pass (J-10). Row-level security is not enabled | P11, P17 |
+
+## Opportunity registry and verification security (P06, P06-1)
+
+Evidence: `CARAVAN_VERIFICATION_LEDGER.md` §L and §M. Rows here describe what the registry can be
+trusted to do today; the operator surface that would use them does not exist until P15.
+
+| ID | Capability | Status | Evidence | Milestone |
+|---|---|---|---|---|
+| V-01 | Opportunity registry CRUD (create, update, classify) with a DRAFT-only write path | TESTED | `createOpportunity` and `updateOpportunity` require an internal context; classification sets are replaced transactionally; a new listing is refused for an archived provider (M-06) | P06 |
+| V-02 | Lifecycle state machine with audit events | TESTED | `ALLOWED_TRANSITIONS` rejects skips and moves out of terminal states with `CONFLICT`; each transition appends history and an audit event; the P04 trigger still blocks publication without accepted evidence (L-02) | P06 |
+| V-03 | Funding-provider registry with duplicate detection that never merges | TESTED | Normalised name must equal the official name, duplicates are reported not merged, archive and reactivation are timestamped and idempotent (L-03, M-06) | P06 |
+| V-04 | Source provenance with a human reviewer | TESTED | Sources are proposed, accepted or rejected; acceptance records the reviewer and requires evidence content; the reviewer must be a real, active, verified account (L-04, L-05, M-02) | P06 |
+| V-05 | Internal-only access to evidence | TESTED | `listSources`, `listSourceChecks` and `listEvidenceClaims` require an internal context at every status; the public projection exposes url, title, type and last-checked date only (M-05) | P06-1 |
+| V-06 | Unforgeable internal context | TESTED | `SystemContext` carries a symbol brand that JSON cannot carry; a JSON-shaped forgery is refused with `NOT_FOUND` (M-03) | P06-1 |
+| V-07 | Purpose separation between admin console and background jobs | TESTED | Accepting or rejecting a source demands `admin_console`; a `background_job` context is refused (M-04) | P06-1 |
+| V-08 | Public catalogue: published-only reads with search, filters and honest empty states | VERIFIED | `/opportunities` and `/opportunities/[slug]` render published records only; filters round-trip through the URL; a failed read shows an unavailable callout rather than an empty catalogue (L-06…L-09, M-09) | P06 |
+| V-09 | Public detail provenance (funder, amount, availability, required documents, sources with check date) | VERIFIED | Rendered in a production build with a synthetic fixture and exercised by Playwright (L-07, L-08) | P06 |
+| V-10 | Operator console for review, verification and publication | NOT_IMPLEMENTED | No admin role, grant or route exists; the registry is callable only from server code (N-2, R-96) | P15 |

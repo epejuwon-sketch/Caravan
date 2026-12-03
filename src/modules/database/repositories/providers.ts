@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 
 import { AppError } from "@/lib/errors";
 import { requireSystemContext, type AccessContext } from "@/modules/auth/access";
@@ -136,7 +136,11 @@ export async function updateProvider(
       ...(input.duplicateOfProviderId !== undefined
         ? { duplicateOfProviderId: input.duplicateOfProviderId }
         : {}),
-      ...(input.status === "archived" ? { archivedAt: new Date() } : {}),
+      ...(input.status === "archived"
+        ? { archivedAt: sql`coalesce(${fundingProviders.archivedAt}, now())` }
+        : input.status !== undefined
+          ? { archivedAt: null }
+          : {}),
     })
     .where(eq(fundingProviders.id, providerId))
     .returning();

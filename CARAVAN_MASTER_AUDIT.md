@@ -669,3 +669,79 @@ Full rows: `CARAVAN_VERIFICATION_LEDGER.md` §I. Schema reference: `docs/DATA_MO
 6. Document bytes, upload endpoints, MIME allow-listing and malware scanning do not exist (P11).
 7. Commerce tables are absent because no pricing was approved. The previously discussed
    $19/$49/$99/$249 tiers remain unapproved and are not encoded anywhere.
+
+## 16. P06-1 update — security and regression audit (2026-12-03, branch `p06-opportunity-registry`)
+
+This stage added no feature. It asked one question of the Prompt 06 registry: can its records, its
+evidence or its reviewer attribution be driven or read from outside the process boundary, and does the
+suite still pass? The answer, after five fixes, is that the registry fails closed on every path
+tested; the operator surface that would use it does not exist yet, which is now the largest gap.
+
+### 16.1 What was inspected
+
+`src/modules/auth/{access,actor,index,handlers,service,store,password,policy}.ts`;
+`src/modules/database/repositories/{opportunities,providers,evidence,documents}.ts`;
+`src/modules/opportunities/{service,validation}.ts`; `src/app/opportunities/page.tsx`;
+`src/lib/{rate-limit,csp,version,logger}.ts`; `src/proxy.ts`; `src/modules/config/payments.ts`;
+`src/modules/health/service.ts`; `src/app/api/{health,contact}/*`; `src/app/sitemap.ts`;
+`.github/workflows/*`; `tests/db/*`; `tests/e2e/*`.
+
+### 16.2 Defects found and fixed
+
+| ID | Defect | Severity | Fix | Probe |
+|---|---|---|---|---|
+| D-1 | Source acceptance recorded any UUID as the human reviewer — nonexistent, suspended or never-verified accounts included — so the verification audit trail could be fiction | High | `requireEligibleReviewer` runs inside the accepting transaction | `tests/db/security-audit.test.ts` — unknown, deleted, suspended → `NOT_FOUND`; unverified → `BAD_REQUEST` |
+| D-2 | Evidence rows, including the reviewer id and review note, were readable by any signed-in actor once the opportunity was published | High | Evidence reads require an internal context at every status; the public page uses a four-field source projection | Probe asserts an actor gets `NOT_FOUND`; public detail still renders sources with check dates |
+| D-3 | A system context was forgeable: `{kind:"system",purpose:"admin_console"}` in a JSON body satisfied `isSystemContext` | High (latent — no route accepts a context yet) | `SystemContext` carries a `Symbol.for("caravan.system-context")` brand | JSON round-trip probe refused with `NOT_FOUND` |
+| D-4 | New opportunities could be attributed to an archived funding provider | Medium | `requireActiveProvider` in `createOpportunity` | `CONFLICT` probe |
+| D-5 | Reactivation left a stale `archived_at`; archiving twice rewrote the timestamp | Low | Clear on reactivation; `coalesce(archived_at, now())` on repeat archive | Two probes |
+
+Three failures existed at the start of the stage and were test defects, not product defects: reviewer
+fixtures used unverified accounts, an unknown provider id was asserted as Postgres `23503` instead of
+the typed `NOT_FOUND`, and the health test bypassed the validating env module. All three were
+corrected.
+
+### 16.3 Findings recorded but not fixed
+
+| ID | Finding | Milestone |
+|---|---|---|
+| N-1 | The rate limiter is in-memory, per process, and wired only to the contact route | P17 |
+| N-2 | No admin role, grant or route: the registry is callable only from server code | P15 |
+| N-3 | Discovery provenance is recorded but not produced — no crawler, ingester or dedupe | P07 |
+| N-4 | `withdrawn` is not a lifecycle state; a cancelled opportunity can only be archived | P08 |
+| N-5 | `last_checked_at` is never refreshed, so a published record can show a stale check date | P08 |
+| N-6 | No upload endpoint, MIME allow-list, size limit or malware scanning; documents are metadata only | P11 |
+| N-7 | `/status` publishes readiness detail, including which variable is missing, to anonymous callers | P17 |
+| N-8 | A failed catalogue read returns an empty result set; the page shows an explicit unavailable callout, but monitoring should alert on the log event | P18 |
+| N-9 | Audit events are written after the domain transaction commits, so a crash can leave a change without its audit row; the changed rows carry their own actor, so the trail is reconstructable | P17 |
+
+### 16.4 Verification evidence
+
+| Check | Result |
+|---|---|
+| `npx prettier --check` | Clean |
+| `npx eslint .` | Clean |
+| `npx tsc --noEmit` | Clean |
+| `npx vitest run --project unit` | 20 files, 187 tests passed |
+| `npx vitest run --project db` | 13 files, 183 tests passed (15 are the new security probes) |
+| `npx next build` | Compiled successfully |
+| `npx playwright test` | 43 tests passed against the production build |
+| `npm run db:migrate` | Local `caravan_dev` was two migrations behind (33 of 37 tables); applied to 5/5, `UP_TO_DATE` |
+
+Schema is unchanged at 37 tables and 5 migrations: this stage added no migration. Deployment status is
+unchanged — nothing is deployed, and the push to `origin` still returns `403`.
+
+### 16.5 Honest status statement
+
+The registry can be trusted to refuse an unverifiable reviewer, to keep evidence internal, to reject a
+forged internal context, and to leave unpublished records invisible. It cannot yet be *operated* by a
+human: there is no admin role, no console and no route. Nothing here demonstrates that a real funding
+opportunity has been discovered, verified or published — the only published records ever rendered were
+synthetic fixtures created for tests and removed afterwards.
+
+### 16.6 Recommended next milestone
+
+P07 (discovery, ingestion and provenance), with one dependency to respect: the ingest path must write
+drafts only and record discovery channel, run id and fetch time, and it must not be given a path that
+satisfies the reviewer requirement. P15 (admin console) remains the gate before any real curator can
+work, so P07 output will sit in `draft`/`pending_review` until then.

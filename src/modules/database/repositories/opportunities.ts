@@ -80,6 +80,27 @@ function moneyFields(input: CreateOpportunityInput) {
 }
 
 /**
+ * An archived provider is retired: a new listing must not be attributed to it.
+ * Existing listings are untouched, so the relationship is preserved.
+ */
+async function requireActiveProvider(tx: Database, providerId: string): Promise<void> {
+  const [provider] = await tx
+    .select({ status: fundingProviders.status })
+    .from(fundingProviders)
+    .where(eq(fundingProviders.id, providerId))
+    .limit(1);
+
+  if (!provider) {
+    throw new AppError("Funding provider not found.", { code: "NOT_FOUND" });
+  }
+  if (provider.status === "archived") {
+    throw new AppError("An archived funding provider cannot take new opportunities.", {
+      code: "CONFLICT",
+    });
+  }
+}
+
+/**
  * Creates a DRAFT opportunity with its classification sets.
  * Draft is the only status this function will write: publication goes through
  * `transitionOpportunityStatus` so the history and evidence rules apply.
@@ -92,6 +113,8 @@ export async function createOpportunity(
   requireSystemContext(context, ["admin_console", "background_job"]);
 
   return db.transaction(async (tx) => {
+    await requireActiveProvider(tx, input.providerId);
+
     const [row] = await tx
       .insert(opportunities)
       .values({

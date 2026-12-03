@@ -95,18 +95,25 @@ reachable from an HTTP handler today; "Service" means only from server code.
 
 ### Opportunity pipeline (private until published)
 
-| File               | Function                                                         | ctx | Rule                                                | Reachable | Status   |
-| ------------------ | ---------------------------------------------------------------- | --- | --------------------------------------------------- | --------- | -------- |
-| `opportunities.ts` | `findOpportunityById`                                            | yes | Actor sees only `published`; system sees any status | Service   | ENFORCED |
-| `opportunities.ts` | `findOpportunityBySlug`                                          | yes | Same                                                | Service   | ENFORCED |
-| `opportunities.ts` | `createOpportunity`                                              | yes | System (`admin_console`, `background_job`)          | Internal  | ENFORCED |
-| `opportunities.ts` | `transitionOpportunityStatus`                                    | yes | System (`admin_console`) only                       | Internal  | ENFORCED |
-| `opportunities.ts` | `expireDueOpportunities`                                         | yes | System (`background_job`) only                      | Internal  | ENFORCED |
-| `evidence.ts`      | `listSources`                                                    | yes | Published opportunity, or system                    | Service   | ENFORCED |
-| `evidence.ts`      | `listSourceChecks`                                               | yes | Published opportunity, or system                    | Service   | ENFORCED |
-| `evidence.ts`      | `addSource`, `recordSourceCheck`, `acceptSource`, `rejectSource` | yes | System (`admin_console`/`background_job`)           | Internal  | ENFORCED |
-| `eligibility.ts`   | `listCriteria`                                                   | yes | Published opportunity, or system                    | Service   | ENFORCED |
-| `eligibility.ts`   | `replaceCriteria`                                                | yes | System (`admin_console`)                            | Internal  | ENFORCED |
+| File               | Function                                                | ctx | Rule                                                | Reachable | Status   |
+| ------------------ | ------------------------------------------------------- | --- | --------------------------------------------------- | --------- | -------- |
+| `opportunities.ts` | `findOpportunityById`                                   | yes | Actor sees only `published`; system sees any status | Service   | ENFORCED |
+| `opportunities.ts` | `findOpportunityBySlug`                                 | yes | Same                                                | Service   | ENFORCED |
+| `opportunities.ts` | `createOpportunity`                                     | yes | System (`admin_console`, `background_job`)          | Internal  | ENFORCED |
+| `opportunities.ts` | `transitionOpportunityStatus`                           | yes | System (`admin_console`) only                       | Internal  | ENFORCED |
+| `opportunities.ts` | `expireDueOpportunities`                                | yes | System (`background_job`) only                      | Internal  | ENFORCED |
+| `evidence.ts`      | `listSources`, `listSourceChecks`, `listEvidenceClaims` | yes | System (`admin_console`/`background_job`) only      | Internal  | ENFORCED |
+| `evidence.ts`      | `addSource`, `recordSourceCheck`                        | yes | System (`admin_console`/`background_job`)           | Internal  | ENFORCED |
+| `evidence.ts`      | `acceptSource`, `rejectSource`                          | yes | System (`admin_console`) only                       | Internal  | ENFORCED |
+
+Evidence rows carry the reviewer's id and note, so they are internal at every status, including
+`published`. The public detail page reads `PublishedOpportunitySource` — url, title, source type and
+last-checked date — from `findPublishedOpportunityBySlug`, not from this module. `acceptSource` and
+`rejectSource` additionally require the reviewer to be an active account with a verified email
+(`requireEligibleReviewer`), checked inside the same transaction. A `background_job` context cannot
+accept a source; it may only propose one and record a check.
+| `eligibility.ts` | `listCriteria` | yes | Published opportunity, or system | Service | ENFORCED |
+| `eligibility.ts` | `replaceCriteria` | yes | System (`admin_console`) | Internal | ENFORCED |
 
 ### Public reference data (no context required)
 

@@ -299,6 +299,16 @@ export const evidenceClaimSchema = z
   });
 export type EvidenceClaimInput = z.infer<typeof evidenceClaimSchema>;
 
+export const sourceReviewSchema = z
+  .object({
+    sourceId: z.uuid(),
+    reviewerUserId: z.uuid(),
+    note: optionalText(1000),
+  })
+  .strict();
+
+export type SourceReviewInput = z.infer<typeof sourceReviewSchema>;
+
 const criterionPayload = {
   applicantTypeSlug: z.string().trim().min(1).max(40).nullable().optional(),
   countryCode: z
