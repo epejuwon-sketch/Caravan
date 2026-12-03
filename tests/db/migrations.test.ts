@@ -1,0 +1,98 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { getMigrationStatus, runMigrations } from "@/modules/database/migrations";
+
+import {
+  createConnection,
+  createTempDatabase,
+  type TempDatabase,
+  type TestConnection,
+} from "./helpers";
+
+let temp: TempDatabase;
+let connection: TestConnection;
+
+beforeAll(async () => {
+  temp = await createTempDatabase();
+  connection = createConnection(temp.url);
+});
+
+afterAll(async () => {
+  await connection.client.end({ timeout: 5 });
+  await temp.drop();
+});
+
+describe("migrations on an empty database", () => {
+  it("reports PENDING before any migration runs", async () => {
+    const status = await getMigrationStatus(connection.db);
+    expect(status.state).toBe("PENDING");
+    expect(status.applied).toBe(0);
+    expect(status.expected).toBeGreaterThanOrEqual(1);
+  });
+
+  it("creates exactly the expected tables", async () => {
+    await runMigrations(connection.db);
+
+    const rows = await connection.client<{ table_name: string }[]>`
+      select table_name
+      from information_schema.tables
+      where table_schema = 'public'
+      order by table_name
+    `;
+
+    expect(rows.map((row) => row.table_name)).toEqual([
+      "schema_metadata",
+      "schema_metadata_history",
+    ]);
+  });
+
+  it("reports UP_TO_DATE after migrating", async () => {
+    const status = await getMigrationStatus(connection.db);
+    expect(status.state).toBe("UP_TO_DATE");
+    expect(status.applied).toBe(status.expected);
+  });
+
+  it("records applied migrations in the drizzle schema", async () => {
+    const rows = await connection.client<{ count: number }[]>`
+      select count(*)::int as count from drizzle.__drizzle_migrations
+    `;
+    const status = await getMigrationStatus(connection.db);
+    expect(rows[0]?.count).toBe(status.expected);
+  });
+
+  it("is idempotent when run twice", async () => {
+    const before = await getMigrationStatus(connection.db);
+    await runMigrations(connection.db);
+    const after = await getMigrationStatus(connection.db);
+
+    expect(after.state).toBe("UP_TO_DATE");
+    expect(after.applied).toBe(before.applied);
+  });
+
+  it("creates the foreign key with cascade delete", async () => {
+    const rows = await connection.client<
+      { delete_rule: string; constraint_type: string }[]
+    >`
+      select rc.delete_rule, tc.constraint_type
+      from information_schema.table_constraints tc
+      join information_schema.referential_constraints rc
+        on rc.constraint_name = tc.constraint_name
+      where tc.table_name = 'schema_metadata_history'
+        and tc.constraint_type = 'FOREIGN KEY'
+    `;
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.delete_rule).toBe("CASCADE");
+  });
+
+  it("creates the expected indexes", async () => {
+    const rows = await connection.client<{ indexname: string }[]>`
+      select indexname from pg_indexes
+      where schemaname = 'public' and tablename = 'schema_metadata_history'
+      order by indexname
+    `;
+    expect(rows.map((row) => row.indexname)).toContain(
+      "schema_metadata_history_key_changed_at_idx",
+    );
+  });
+});

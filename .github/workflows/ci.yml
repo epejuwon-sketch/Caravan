@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (format, lint, types, unit, database, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: caravan
+          POSTGRES_PASSWORD: caravan_ci_password
+          POSTGRES_DB: caravan_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U caravan"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      APP_URL: http://localhost:3000
+      DATABASE_URL: postgresql://caravan:caravan_ci_password@localhost:5432/caravan_test
+      TEST_DATABASE_URL: postgresql://caravan:caravan_ci_password@localhost:5432/caravan_test
+      # Throwaway value for CI only. Never reuse it anywhere.
+      AUTH_SECRET: ci-only-secret-value-never-used-outside-ci
+      LOG_LEVEL: silent
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run format:check
+
+      - run: npm run lint
+
+      - run: npm run typecheck
+
+      - run: npm run test:unit
+
+      - run: npm run test:db
+
+      - run: npm run build
+
+  browser:
+    name: Browser tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: verify
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: caravan
+          POSTGRES_PASSWORD: caravan_ci_password
+          POSTGRES_DB: caravan_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U caravan"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      APP_URL: http://localhost:3100
+      DATABASE_URL: postgresql://caravan:caravan_ci_password@localhost:5432/caravan_test
+      AUTH_SECRET: ci-only-secret-value-never-used-outside-ci
+      LOG_LEVEL: silent
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      - run: npm run db:migrate
+
+      - run: npm run build
+
+      - run: npm run test:e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7

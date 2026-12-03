@@ -66,6 +66,15 @@ Critical path: **P02 → P04 → P05 → P06 → P08 → P09 → P11 → P14 →
 
 ## P02 — Foundation and Governance
 
+> **Status: PARTIALLY DELIVERED (2026-12-03, branch `p02-foundation`).** The framework, configuration
+> contract, database and migration harness, health endpoints, security headers, logging, auth
+> boundary, payment safety gate, tooling and test suites are implemented and tested locally.
+> Not delivered: any deployment (preview, staging, production), branch protection and repository
+> security settings, and a CI run on GitHub. Evidence: `CARAVAN_VERIFICATION_LEDGER.md` §G.
+> Actuals differ from the plan below: no `db/migrations/0000_baseline.sql` (Drizzle writes to
+> `drizzle/`), health is split into liveness and readiness, and the baseline migration creates
+> two infrastructure tables rather than being empty.
+
 1. **Objective.** Create the smallest deployable, testable, governed foundation on an approved stack, so every later milestone inherits CI, environments, migrations and security hygiene.
 2. **Features and modules.** Framework scaffold; environment contract; database connection; migration harness with one baseline migration; health endpoint; CI pipeline; governance files; ADR folder seeded with ADR-001.
 3. **Dependencies.** Owner approval of ADR-001 (audit §10.3 B1); repository visibility and licence decisions (B3, B4).
@@ -385,6 +394,12 @@ Critical path: **P02 → P04 → P05 → P06 → P08 → P09 → P11 → P14 →
 
 **P02 — Foundation and Governance**, contingent on ADR-001 approval.
 
+> **Delivery status:** code-level deliverables (1, 2, 3, 4, 6, 7) are implemented and verified
+> locally — see `CARAVAN_VERIFICATION_LEDGER.md` §G. Deliverable 5 (preview deployment) and the
+> branch-protection part of 6 are **not done**; they need a hosting account and repository
+> administrator action. Exit criteria are therefore not yet met: no merged pull request with green
+> CI, no preview URL, no verified branch protection.
+
 Deliverables:
 
 1. Framework scaffold on the approved stack, TypeScript strict mode.
@@ -406,3 +421,4 @@ Exit criteria: a merged pull request shows green CI; the preview URL serves `/ap
 | L — large, integrity-critical | P04, P06, P08, P10, P11, P14, P15, P17, P19, P21 |
 
 Calendar estimates are deliberately omitted: they depend on team size, provider approvals and legal review, none of which are known. Sequencing and gates, not dates, are the contract.
+

@@ -1,0 +1,49 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+
+# production
+/build
+
+# testing
+/coverage
+/playwright-report
+/test-results
+/blob-report
+/.playwright
+
+# env files (never commit real values)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# logs and runtime
+*.log
+npm-debug.log*
+.pids
+*.pid
+*.seed
+
+# editor / os
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# typescript
+*.tsbuildinfo
+
+# drizzle generated local artefacts
+drizzle/meta/_journal.json.bak
+
+# local database dumps
+*.dump
+*.sql.gz

@@ -1,0 +1,226 @@
+/**
+ * Environment specification.
+ *
+ * One list drives validation, readiness reporting and documentation, so a key
+ * cannot be required by the validator but invisible to the status endpoint.
+ * This module returns metadata only. Values never leave the env module.
+ */
+
+export type EnvClass =
+  "REQUIRED" | "OPTIONAL" | "DEVELOPMENT_ONLY" | "TEST_ONLY" | "PRODUCTION_REQUIRED";
+
+export type EnvValueKind = "string" | "url" | "integer" | "boolean" | "enum" | "secret";
+
+export interface EnvSpec {
+  readonly key: string;
+  readonly classification: EnvClass;
+  readonly kind: EnvValueKind;
+  readonly description: string;
+  readonly allowedValues?: readonly string[];
+  readonly pattern?: RegExp;
+  readonly defaultValue?: string;
+}
+
+export const ENV_SPECS: readonly EnvSpec[] = [
+  {
+    key: "NODE_ENV",
+    classification: "REQUIRED",
+    kind: "enum",
+    allowedValues: ["development", "test", "production"],
+    defaultValue: "development",
+    description: "Runtime environment.",
+  },
+  {
+    key: "APP_URL",
+    classification: "REQUIRED",
+    kind: "url",
+    defaultValue: "http://localhost:3000",
+    description: "Public base URL of the application.",
+  },
+  {
+    key: "APP_COMMIT_SHA",
+    classification: "OPTIONAL",
+    kind: "string",
+    description: "Commit SHA of the running build, injected by CI or the host.",
+  },
+  {
+    key: "DATABASE_URL",
+    classification: "REQUIRED",
+    kind: "secret",
+    pattern: /^postgres(ql)?:\/\/.+/,
+    description: "PostgreSQL connection string. Server-side only.",
+  },
+  {
+    key: "DATABASE_POOL_MAX",
+    classification: "OPTIONAL",
+    kind: "integer",
+    defaultValue: "10",
+    description: "Maximum database pool connections.",
+  },
+  {
+    key: "AUTH_SECRET",
+    classification: "PRODUCTION_REQUIRED",
+    kind: "secret",
+    description: "Auth.js signing secret. At least 32 characters.",
+  },
+  {
+    key: "AUTH_URL",
+    classification: "OPTIONAL",
+    kind: "url",
+    description: "Canonical Auth.js base URL when it differs from APP_URL.",
+  },
+  {
+    key: "AUTH_TRUST_HOST",
+    classification: "OPTIONAL",
+    kind: "boolean",
+    defaultValue: "false",
+    description: "Trust the incoming host header for Auth.js callbacks.",
+  },
+  {
+    key: "STORAGE_DRIVER",
+    classification: "OPTIONAL",
+    kind: "enum",
+    allowedValues: ["none", "local", "s3"],
+    defaultValue: "none",
+    description: "Document storage backend. Documents arrive in a later stage.",
+  },
+  {
+    key: "S3_ENDPOINT",
+    classification: "OPTIONAL",
+    kind: "url",
+    description: "S3-compatible endpoint for private document storage.",
+  },
+  {
+    key: "S3_BUCKET",
+    classification: "OPTIONAL",
+    kind: "string",
+    description: "Private bucket name for user documents.",
+  },
+  {
+    key: "S3_REGION",
+    classification: "OPTIONAL",
+    kind: "string",
+    description: "Bucket region.",
+  },
+  {
+    key: "S3_ACCESS_KEY_ID",
+    classification: "OPTIONAL",
+    kind: "secret",
+    description: "Storage access key. Server-side only.",
+  },
+  {
+    key: "S3_SECRET_ACCESS_KEY",
+    classification: "OPTIONAL",
+    kind: "secret",
+    description: "Storage secret key. Server-side only.",
+  },
+  {
+    key: "EMAIL_PROVIDER",
+    classification: "OPTIONAL",
+    kind: "enum",
+    allowedValues: ["none", "console", "smtp", "resend"],
+    defaultValue: "none",
+    description: "Transactional email transport.",
+  },
+  {
+    key: "EMAIL_FROM",
+    classification: "OPTIONAL",
+    kind: "string",
+    description: "Verified sender address for transactional email.",
+  },
+  {
+    key: "RESEND_API_KEY",
+    classification: "OPTIONAL",
+    kind: "secret",
+    description: "Email provider API key. Server-side only.",
+  },
+  {
+    key: "SMTP_URL",
+    classification: "OPTIONAL",
+    kind: "secret",
+    description: "SMTP connection string for email delivery.",
+  },
+  {
+    key: "PAYSTACK_SECRET_KEY",
+    classification: "OPTIONAL",
+    kind: "secret",
+    description: "Paystack secret key. Test keys only until launch approval.",
+  },
+  {
+    key: "PAYSTACK_PUBLIC_KEY",
+    classification: "OPTIONAL",
+    kind: "string",
+    description: "Paystack public key. Test keys only until launch approval.",
+  },
+  {
+    key: "PAYSTACK_WEBHOOK_SECRET",
+    classification: "OPTIONAL",
+    kind: "secret",
+    description: "Paystack webhook signing secret.",
+  },
+  {
+    key: "FLUTTERWAVE_SECRET_KEY",
+    classification: "OPTIONAL",
+    kind: "secret",
+    description: "Flutterwave secret key. Test keys only until launch approval.",
+  },
+  {
+    key: "FLUTTERWAVE_PUBLIC_KEY",
+    classification: "OPTIONAL",
+    kind: "string",
+    description: "Flutterwave public key. Test keys only until launch approval.",
+  },
+  {
+    key: "FLUTTERWAVE_WEBHOOK_SECRET_HASH",
+    classification: "OPTIONAL",
+    kind: "secret",
+    description: "Flutterwave webhook verification hash.",
+  },
+  {
+    key: "BILLING_LIVE_ENABLED",
+    classification: "PRODUCTION_REQUIRED",
+    kind: "boolean",
+    defaultValue: "false",
+    description: "Explicit approval flag. Live payment keys are rejected unless true.",
+  },
+  {
+    key: "SENTRY_DSN",
+    classification: "OPTIONAL",
+    kind: "url",
+    description: "Error monitoring DSN.",
+  },
+  {
+    key: "LOG_LEVEL",
+    classification: "OPTIONAL",
+    kind: "enum",
+    allowedValues: ["debug", "info", "warn", "error", "silent"],
+    defaultValue: "info",
+    description: "Minimum log level.",
+  },
+  {
+    key: "TEST_DATABASE_URL",
+    classification: "TEST_ONLY",
+    kind: "secret",
+    pattern: /^postgres(ql)?:\/\/.+/,
+    description: "Database used by integration tests. Never used at runtime.",
+  },
+  {
+    key: "ALLOW_PROD_MIGRATION",
+    classification: "PRODUCTION_REQUIRED",
+    kind: "boolean",
+    defaultValue: "false",
+    description: "Second confirmation before applying migrations in production.",
+  },
+  {
+    key: "CONFIRM_DB_RESET",
+    classification: "DEVELOPMENT_ONLY",
+    kind: "string",
+    description: "Must equal 'reset' for the local reset script to run.",
+  },
+];
+
+export const ENV_KEYS: readonly string[] = ENV_SPECS.map((spec) => spec.key);
+
+export const SECRET_ENV_KEYS: ReadonlySet<string> = new Set(
+  ENV_SPECS.filter((spec) => spec.kind === "secret").map((spec) => spec.key),
+);

@@ -467,3 +467,80 @@ No software defects can be reported, because there is no software. The only defe
 | `CARAVAN_IMPLEMENTATION_ROADMAP.md` | Sequenced prompts P02–P21 with all twelve required fields |
 
 All five documents derive from the same evidence set and must be updated together when the baseline changes.
+
+---
+
+## 13. P02 update — foundation build (2026-12-03)
+
+This section records what changed after the baseline audit. It does not replace the audit; it
+supersedes only the statements it explicitly names. Full evidence is in
+`CARAVAN_VERIFICATION_LEDGER.md` §G.
+
+### 13.1 What now exists
+
+| Area | State | Evidence |
+|---|---|---|
+| Framework | Next.js 16.5.0 (App Router), React 19.3.1, TypeScript 5.9 strict (`exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`) | `npm run build`, `tsc --noEmit` |
+| Styling | Tailwind CSS 4 with CSS custom properties; functional shell only | `src/app/globals.css`, E2E layout tests |
+| Configuration | Single declarative spec with REQUIRED / PRODUCTION_REQUIRED / OPTIONAL / DEVELOPMENT_ONLY / TEST_ONLY; blank treated as missing; values never printed | `src/modules/config/env-spec.ts`, 14 unit tests |
+| Database | PostgreSQL 17 via postgres.js + Drizzle 0.45; pooled singleton; error mapping over the cause chain; transaction helper | `src/modules/database/*`, 26 database tests |
+| Migrations | One baseline migration creating `schema_metadata` and `schema_metadata_history` with format/blank CHECKs, cascade FK and an index; production guarded by `ALLOW_PROD_MIGRATION` | `drizzle/0000_foundation.sql`, migration tests on a disposable database |
+| Health | `GET /api/health` liveness (no database access) and `GET /api/health/ready` readiness with per-subsystem states and 200/503 | 4 unit/API tests, 9 database-backed tests, E2E |
+| Auth | Auth.js boundary only; no provider, no session, no login; `/api/auth/*` returns 503 `NOT_CONFIGURED` | 4 API tests, E2E |
+| Payments | Mode detection (test/live/mixed/unknown) and a safety gate that treats live keys as unsafe unless `BILLING_LIVE_ENABLED=true`; no charge path | 13 unit tests |
+| Security headers | Nonce-based CSP, `strict-dynamic`, `object-src 'none'`, `frame-ancestors 'none'`, HSTS in production, `nosniff`, `X-Frame-Options: DENY`, referrer and permissions policy, `x-powered-by` removed | unit + E2E header assertions |
+| Observability | JSON logs with redaction, request IDs propagated from proxy to handlers | 9 redaction tests, 5 request-id tests |
+| Tooling | ESLint 10 flat config, Prettier 3, Vitest 5 (unit + db projects), Playwright 1.65, Drizzle Kit, tsx scripts | `npm run verify`, `npm run test:db`, `npm run test:e2e` |
+| Governance | `SECURITY.md`, `CONTRIBUTING.md`, `docs/ENGINEERING_GOVERNANCE.md`, ADR-001, `.env.example`, `.gitignore`, Dependabot, CI and security workflows | repository review; CI not yet executed |
+
+### 13.2 Test results now
+
+| Check | Result |
+|---|---|
+| Formatting | Pass |
+| Lint | Pass, 0 problems |
+| Typecheck | Pass |
+| Unit + API tests | 116 passed in 16 files (12 files / 90 tests in the unit project) |
+| Database integration tests | 26 passed in 4 files |
+| Production build | Pass |
+| Browser tests | 18 passed (Chromium) against the production build |
+| `npm audit --omit=dev` | 0 vulnerabilities |
+
+Defects found and fixed during this stage are recorded as G-D1…G-D4 in the ledger. They include a
+real migration-status bug (`3F000` not treated as "never migrated") and Drizzle's error wrapping
+hiding PostgreSQL codes from the mapper — both would have caused false failure signals later.
+
+### 13.3 What has not changed
+
+- **No deployment exists.** No hosting account, preview environment, staging or production. The
+  application has only been run locally.
+- **No user data, accounts, organisations, opportunities, applications, documents or payments.**
+- **No branch protection or repository settings verification.** Those remain owner actions.
+- **No verified capability.** Every status in the register is at most TESTED; VERIFIED requires an
+  exercised deployment.
+
+### 13.4 Security findings update
+
+| Baseline finding | Now |
+|---|---|
+| No security headers or CSP | Implemented and tested; `style-src 'unsafe-inline'` remains as a documented gap |
+| No error hygiene | Generic 500 body, stack traces server-side only, tested |
+| No secret redaction | Implemented and tested |
+| No rate limiting | Library exists and is tested, but is **not wired** to any route; no mutating route exists yet |
+| No auth | Unchanged by design; the boundary fails closed |
+| No audit log | Unchanged; P15 |
+| No backups | Unchanged; P17/P21 |
+| No upload validation | Unchanged; no upload path exists |
+
+### 13.5 Outstanding defects and gaps
+
+1. CI workflows have never run on GitHub. The first push must be observed before F-03 leaves
+   IMPLEMENTED.
+2. No deployment target, so readiness and headers are verified only locally.
+3. `style-src 'unsafe-inline'` weakens the CSP's style protection (P17).
+4. The rate limiter is unused (P17).
+5. `AUTH_URL` and `AUTH_TRUST_HOST` are declared but only exercised by unit-level configuration
+   checks; no real Auth.js flow has run (P05).
+6. Migration naming is manual: a generated file was renamed and the journal tag updated by hand.
+   This is documented in `docs/DEVELOPMENT.md` and should be scripted if it becomes error-prone.
+

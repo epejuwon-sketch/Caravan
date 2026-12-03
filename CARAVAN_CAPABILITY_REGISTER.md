@@ -19,29 +19,41 @@
 
 | Status | Count |
 |---|---|
-| IMPLEMENTED | 0 |
-| TESTED | 0 |
+| IMPLEMENTED | 2 |
+| TESTED | 11 |
 | VERIFIED | 0 capabilities (repository baseline facts are verified in the ledger, not as capabilities) |
-| PARTIALLY_IMPLEMENTED | 0 |
+| PARTIALLY_IMPLEMENTED | 3 |
 | SIMULATED | 0 |
 | BLOCKED | 8 (blocked capability dependencies B-01…B-08) |
-| NOT_IMPLEMENTED | 87 |
+| NOT_IMPLEMENTED | 81 |
 
-Total capability rows: 95. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities.
+Total capability rows: 105 (95 at baseline + 10 rows added by P02 for F-10…F-19). Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities.
+
+Last updated: P02 foundation build (branch `p02-foundation`, 2026-12-03). Evidence for every status change is in `CARAVAN_VERIFICATION_LEDGER.md` §G.
 
 ## Platform foundation
 
 | ID | Capability | Status | Evidence | Milestone |
 |---|---|---|---|---|
-| F-01 | Application scaffold / build system | NOT_IMPLEMENTED | No `package.json`, no framework config | P02 |
-| F-02 | Environment configuration contract | NOT_IMPLEMENTED | No `.env.example` | P02 |
-| F-03 | CI pipeline (lint, typecheck, test, build) | NOT_IMPLEMENTED | No `.github/workflows` | P02 |
-| F-04 | Database schema & migrations | NOT_IMPLEMENTED | No schema, no migration files, no ORM | P04 |
+| F-01 | Application scaffold / build system | TESTED | Next.js 16.5.0 + React 19.3.1 + TypeScript 5.9 strict; `npm run build` succeeds; 18 Playwright tests pass against the production build (ledger G-01, G-08) | P02 |
+| F-02 | Environment configuration contract | TESTED | `src/modules/config/env-spec.ts` + `env.ts`; 14 unit tests cover missing, blank, invalid, enum, boolean, production-only and secret-leak cases (G-04) | P02 |
+| F-03 | CI pipeline (lint, typecheck, test, build) | IMPLEMENTED | `.github/workflows/ci.yml` (verify + browser jobs, Postgres 17 service) and `security.yml` (dependency review, audit, CodeQL) committed; **never executed on GitHub yet** | P02 |
+| F-04 | Database schema & migrations | PARTIALLY_IMPLEMENTED | Drizzle 0.45 + postgres.js client, migration harness, one baseline migration (`drizzle/0000_foundation.sql`) creating `schema_metadata` and `schema_metadata_history`; product schema is still P04 (G-05, G-06) | P04 |
 | F-05 | Background job runner / scheduler | NOT_IMPLEMENTED | No worker, cron or queue | P18 |
-| F-06 | Object storage for user files | NOT_IMPLEMENTED | No storage config or SDK | P11 |
-| F-07 | Observability (logs, errors, uptime) | NOT_IMPLEMENTED | No logging or monitoring code | P18 |
-| F-08 | Backup & restore | NOT_IMPLEMENTED | No database exists | P17 |
-| F-09 | Repository governance (protection, scanning, licence, security policy) | NOT_IMPLEMENTED | No `LICENSE`, `SECURITY.md`, `.gitignore`, `.github/`; branch protection unverified (API 403) | P02 |
+| F-06 | Object storage for user files | NOT_IMPLEMENTED | No storage adapter; `STORAGE_DRIVER=none` is reported as NOT_CONFIGURED | P11 |
+| F-07 | Observability (logs, errors, uptime) | PARTIALLY_IMPLEMENTED | Structured JSON logs with redaction, request IDs and health/readiness endpoints are tested; no error tracker, metrics or uptime monitor | P18 |
+| F-08 | Backup & restore | NOT_IMPLEMENTED | No managed database or backup configuration exists yet | P17 |
+| F-09 | Repository governance (protection, scanning, licence, security policy) | PARTIALLY_IMPLEMENTED | `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, governance doc, ADR-001, Dependabot and CodeQL/dependency-review workflows exist; branch protection and licence remain owner decisions | P02 |
+| F-10 | Liveness endpoint (`GET /api/health`) | TESTED | 4 unit/API tests and an E2E assertion; never touches the database; no credentials in output (G-04, G-08) | P02 |
+| F-11 | Readiness endpoint (`GET /api/health/ready`) with per-subsystem states | TESTED | 9 database-backed tests cover READY, unreachable database (503), missing `DATABASE_URL` (503) and liveness independence (G-06) | P02 |
+| F-12 | Security headers and nonce-based CSP | TESTED | `src/proxy.ts` + `src/lib/csp.ts`; 9 unit tests and 3 E2E assertions (CSP nonce, `strict-dynamic`, no inline scripts, HSTS in production) (G-04, G-08) | P02 |
+| F-13 | Structured logging with secret redaction | TESTED | `src/lib/logger.ts`; 9 unit tests cover connection strings, provider keys, bearer tokens, hex secrets and nesting (G-04) | P02 |
+| F-14 | Request ID correlation | TESTED | `src/lib/request-id.ts` + proxy propagation; 5 unit tests and an E2E echo test (G-04, G-08) | P02 |
+| F-15 | Rate limiter library (memory store, not wired) | IMPLEMENTED | `src/lib/rate-limit.ts` with 6 tests; no route uses it yet, so it does not protect anything in production | P17 |
+| F-16 | Database error mapping and transactions | TESTED | `src/modules/database/errors.ts` and `transactions.ts`; 6 unit tests + 3 database tests including rollback (G-04, G-06) | P02 |
+| F-17 | Migration and destructive-script guards | TESTED | Production migration requires `ALLOW_PROD_MIGRATION=true`; `db:reset` requires token + non-production + `_dev`/`_test` suffix; 4 unit tests plus exercised reset/migrate runs (G-03, G-04) | P02 |
+| F-18 | Auth boundary that fails closed | TESTED | `/api/auth/*` returns `503 NOT_CONFIGURED`; 4 API tests and 1 E2E test; no provider, no session, no login (G-04, G-08) | P05 |
+| F-19 | Payment mode detection and live-key safety gate | TESTED | `src/modules/config/payments.ts`; 13 unit tests covering test/live/mixed/unknown modes and the `BILLING_LIVE_ENABLED` gate; no charge path exists (G-04) | P14 |
 
 ## Identity, accounts and organisations
 
@@ -171,6 +183,6 @@ Total capability rows: 95. Counts exclude the blocked-dependency table, which li
 
 ## Preservation notes
 
-- **Frontend:** no frontend exists, so nothing is at risk of premature consolidation. The roadmap still defers comprehensive design consolidation, responsive verification and accessibility remediation to P19.
+- **Frontend:** P02 added a functional shell (home, status, header/footer, error and not-found pages) with no design consolidation. Comprehensive responsive, accessibility and visual work remains at P19; P02's browser tests only assert no horizontal overflow at three widths and basic semantics.
 - **E.V. / ULTRON:** untouched. Verified by repository scope; only the CARAVAN working tree was written to.
 - **Data:** none existed, so none was deleted, migrated or altered.

@@ -1,0 +1,12 @@
+.next
+node_modules
+coverage
+playwright-report
+test-results
+drizzle
+package-lock.json
+.env*
+next-env.d.ts
+
+# Audit documents are hand-maintained; formatting them adds noise to diffs.
+CARAVAN_*.md

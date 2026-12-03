@@ -2,33 +2,100 @@
 
 ## What this repository is
 
-CARAVAN: a standalone funding and opportunities platform. It is not a module of E.V. or ULTRON. Work only inside this repository.
+CARAVAN: a standalone funding and opportunities platform. It is not a module of E.V. or ULTRON.
+Work only inside this repository.
 
-## Current state (baseline `041943a`, 2026-12-03)
+## Current state
 
-The repository is empty apart from `README.md`. There is no application code, database, migration, test, CI pipeline or deployment configuration. Do not assume otherwise, and do not describe absent features as working.
+Foundation build (v0.1.0), branch `p02-foundation`, 2026-12-03. Next.js 16 + React 19 + TypeScript
+strict + PostgreSQL 17 + Drizzle + Auth.js boundary, with unit, database and browser suites.
 
-The audit set is the source of truth for the baseline:
+Exists: app shell, environment contract, database client and baseline migration, liveness and
+readiness endpoints, security headers/CSP, structured logging with redaction, request IDs,
+payment mode detection with a live-key safety gate, tooling and CI workflows.
 
-- `CARAVAN_MASTER_AUDIT.md` — findings, evidence, final report
-- `CARAVAN_CAPABILITY_REGISTER.md` — capability status and target milestone
-- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result
+Does not exist: accounts, sessions, organisations, opportunities, applications, documents,
+notifications, billing, admin, background jobs, any deployment. Never describe these as working.
+
+Sources of truth:
+
+- `CARAVAN_MASTER_AUDIT.md` — audit, plus §13 for the P02 update
+- `CARAVAN_CAPABILITY_REGISTER.md` — per-capability status
+- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G for P02)
 - `CARAVAN_RISK_REGISTER.md` — risks and mitigations
 - `CARAVAN_IMPLEMENTATION_ROADMAP.md` — sequenced prompts P02–P21
+- `docs/ENGINEERING_GOVERNANCE.md` — definition of done and honesty rules
+
+## Commands
+
+```bash
+npm ci
+npm run dev            # http://localhost:3000
+npm run verify         # format:check + lint + typecheck + test:unit + build
+npm run test:unit      # unit + API tests, no database
+npm run test:db        # database integration tests, needs TEST_DATABASE_URL
+npm run build && npm run test:e2e   # Playwright against the production build
+npm run db:generate / db:migrate / db:status / db:check
+CONFIRM_DB_RESET=reset npm run db:reset   # local only, name must end _dev/_test
+```
+
+Setup and troubleshooting: `docs/DEVELOPMENT.md`.
+
+## Structure
+
+```
+src/app/                 App Router pages and route handlers
+src/components/          UI components (functional shell only)
+src/lib/                 cross-cutting: logger, errors, api-response, request-id, csp, rate-limit, version
+src/modules/config/      env-spec.ts (declarative contract), env.ts, payments.ts
+src/modules/database/    client.ts, schema/, migrations.ts, errors.ts, transactions.ts
+src/modules/auth/        Auth.js boundary (no providers yet)
+src/modules/health/      readiness model
+src/proxy.ts             security headers, CSP nonce, request id (Next 16 proxy convention)
+drizzle/                 generated SQL migrations and journal
+scripts/                 db maintenance and destructive-operation guards
+tests/{unit,api,db,e2e}/ Vitest and Playwright suites
+```
+
+## Conventions and gotchas
+
+1. **Configuration is declared once** in `src/modules/config/env-spec.ts`. Do not read
+   `process.env` elsewhere; use `getEnv()` / `getEnvReport()`. Blank means missing. Never print
+   values — only key names and states.
+2. **Server-only modules** import `server-only`. Vitest aliases that marker to
+   `tests/stubs/server-only.ts`, so tests can import server code directly. Do not remove the
+   imports to make tests pass.
+3. **Drizzle wraps driver errors.** Use `postgresErrorCode()` (walks the `cause` chain) and
+   `toAppErrorFromDatabase()`, never `error.code` directly.
+4. **Migrations are forward-only.** `npm run db:generate`, then review and rename the SQL file and
+   update its tag in `drizzle/meta/_journal.json`. Production requires `ALLOW_PROD_MIGRATION=true`.
+5. **Auth is a boundary, not a login.** `/api/auth/*` returns 503 `NOT_CONFIGURED` while no
+   provider exists. Do not add a placeholder provider.
+6. **Vitest configs are `.mts`** because `package.json` has no `"type": "module"`. The `db` project
+   loads `.env.local` via `scripts/load-env.ts` and then strips optional integration variables so
+   the suite always tests the "foundation only" environment.
+7. **Database tests need `CREATEDB`** on the test role: the migration suite creates and drops a
+   temporary database.
+8. **Playwright** starts `npm start` on port 3100, so run `npm run build` first; set `E2E_BASE_URL`
+   to test an existing deployment.
+9. **Next 16 uses `proxy.ts`**, not `middleware.ts`. The proxy sets the CSP nonce and the request
+   id on both request and response so handlers and clients agree on the id.
 
 ## Working rules
 
-1. Status vocabulary is strict: IMPLEMENTED, TESTED, VERIFIED, PARTIALLY_IMPLEMENTED, SIMULATED, BLOCKED, NOT_IMPLEMENTED. Unit tests alone never justify VERIFIED; an exercised end-to-end run against a deployed environment does.
-2. Never fabricate opportunities, integrations, customers, revenue or metrics. Test fixtures must be labelled as fixtures.
-3. An AI-discovered opportunity can only reach `DISCOVERED`. Human review plus stored source evidence is required for `VERIFIED` and `PUBLISHED`.
-4. Payments: test/sandbox keys only. No real charges, transfers or refunds. Live mode requires `BILLING_LIVE_ENABLED` plus a recorded approval.
-5. Frontend: make functional UI changes only until P19, which is the designated consolidation, responsive and accessibility stage.
-6. Every capability change must add ledger entries and update the capability register.
-
-## Build and test commands
-
-None yet. They are introduced in P02 (Foundation and Governance). Do not invent commands that the repository cannot run.
+1. Status vocabulary is strict: IMPLEMENTED, TESTED, VERIFIED, PARTIALLY_IMPLEMENTED, SIMULATED,
+   BLOCKED, NOT_IMPLEMENTED. Unit tests never justify VERIFIED; that needs an exercised deployment.
+2. Never fabricate opportunities, integrations, customers, revenue or metrics. Fixtures are
+   synthetic and labelled.
+3. AI-discovered opportunities can only reach `DISCOVERED`. Human review plus stored source
+   evidence is required for `VERIFIED` and `PUBLISHED`.
+4. Payments: sandbox only. No real charges. Live keys are unsafe unless `BILLING_LIVE_ENABLED=true`
+   and a recorded approval exists.
+5. Frontend changes are functional only until P19 (consolidation, responsive, accessibility).
+6. Every capability change updates the ledger and the capability register.
 
 ## Next milestone
 
-P02 — Foundation and Governance, pending owner approval of ADR-001 (stack choice) in `CARAVAN_MASTER_AUDIT.md` §8.
+P03 — Public shell and content baseline (the shell exists; P03 adds content pages, metadata and
+route smoke tests). P04 — core product schema — follows. Open owner decisions: hosting, managed
+PostgreSQL provider, licence, and the location of the Freebuff programme specification.

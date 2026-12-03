@@ -1,1 +1,84 @@
-# Caravan
+# CARAVAN
+
+CARAVAN is a standalone funding and opportunities platform. It is not a module of E.V. or ULTRON.
+
+It is being built to organise legitimate grants, competitions, accelerators and support
+programmes for individuals, entrepreneurs, NGOs, hospitals, schools and larger organisations,
+starting with Nigeria.
+
+**Status: foundation build (v0.1.0).** There are no user accounts, no opportunity catalogue,
+no applications, no documents and no payments in this build. Nothing in this repository should
+be read as a working funding service.
+
+## What exists today
+
+| Area                                                                 | State                      |
+| -------------------------------------------------------------------- | -------------------------- |
+| Next.js 16 application shell (App Router, TypeScript strict)         | Implemented                |
+| Environment contract with classification and validation              | Implemented                |
+| PostgreSQL 17 connection, Drizzle migrations, baseline migration     | Implemented                |
+| Readiness model with honest per-subsystem states                     | Implemented                |
+| `GET /api/health` (liveness) and `GET /api/health/ready` (readiness) | Implemented                |
+| Security headers, nonce-based CSP, request IDs, structured logging   | Implemented                |
+| Auth.js boundary that fails closed when unconfigured                 | Implemented (no providers) |
+| Unit, database and browser test suites                               | Implemented                |
+| Accounts, opportunities, applications, documents, billing            | Not implemented            |
+
+The `/status` page renders the live readiness report, including subsystems that are
+deliberately not configured yet.
+
+## Requirements
+
+- Node.js 24 (see `.nvmrc`)
+- PostgreSQL 17 for anything beyond the static pages
+
+## Quick start
+
+```bash
+npm ci
+cp .env.example .env.local          # then edit DATABASE_URL, AUTH_SECRET
+npm run db:migrate                  # apply migrations
+npm run dev                         # http://localhost:3000
+```
+
+Full instructions, including database creation, test databases and troubleshooting, are in
+[`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
+
+## Commands
+
+| Command                          | Purpose                                                |
+| -------------------------------- | ------------------------------------------------------ |
+| `npm run dev`                    | Development server                                     |
+| `npm run build` / `npm start`    | Production build and server                            |
+| `npm run lint`                   | ESLint                                                 |
+| `npm run typecheck`              | `tsc --noEmit`                                         |
+| `npm run test:unit`              | Unit and API tests (no database)                       |
+| `npm run test:db`                | Database integration tests (needs `TEST_DATABASE_URL`) |
+| `npm run test:e2e`               | Playwright browser tests (needs a build)               |
+| `npm run db:generate`            | Generate a migration from schema changes               |
+| `npm run db:migrate`             | Apply pending migrations                               |
+| `npm run db:status` / `db:check` | Read-only migration and connectivity checks            |
+| `npm run verify`                 | Format check, lint, typecheck, unit tests, build       |
+
+## Documentation
+
+- [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — local setup, database, testing
+- [`docs/SECURITY.md`](docs/SECURITY.md) — security posture, controls, reporting
+- [`docs/ENGINEERING_GOVERNANCE.md`](docs/ENGINEERING_GOVERNANCE.md) — definition of done, evidence rules
+- [`docs/adr/0001-foundation-architecture.md`](docs/adr/0001-foundation-architecture.md) — stack decision
+- [`AGENTS.md`](AGENTS.md) — repository memory for agents and contributors
+
+The programme-level audit set is in `CARAVAN_MASTER_AUDIT.md`,
+`CARAVAN_CAPABILITY_REGISTER.md`, `CARAVAN_VERIFICATION_LEDGER.md`,
+`CARAVAN_RISK_REGISTER.md` and `CARAVAN_IMPLEMENTATION_ROADMAP.md`.
+
+## Principles
+
+1. Verification before publication. An opportunity only becomes `PUBLISHED` after a named human
+   reviewer confirms it against stored source evidence. Automated discovery can never verify.
+2. Honest status. A subsystem that is not configured reports `NOT_CONFIGURED`; it is never
+   presented as working.
+3. Private by default. Applicant documents and personal data are designed for private,
+   tenant-scoped storage — never a public bucket.
+4. No fabricated data. No invented opportunities, customers, revenue or metrics, in code,
+   fixtures or documentation.

@@ -56,10 +56,10 @@
 
 | ID | Risk | Impact | Likelihood | Severity | Mitigation | Owner | Milestone | Status |
 |---|---|---|---|---|---|---|---|---|
-| R-30 | Building on an unapproved architecture forces rework | High | Likely | **High** | ADR-001 sign-off before P02; record the decision | Owner | P02 | OPEN |
+| R-30 | Building on an unapproved architecture forces rework | High | Likely | **High** | ADR-001 sign-off before P02; record the decision. ADR-0001 recorded as accepted for the foundation build; hosting, database provider and licence still undecided | Owner | P02 | MITIGATING |
 | R-31 | The "Freebuff programme" cannot be located, so it may be dropped or contradicted | Medium | Likely | Medium | Request the specification; hold P02 scope open for it | Owner | P02 | BLOCKED |
 | R-32 | Premature frontend consolidation breaks earlier functional UI work | Medium | Possible | Medium | Frontend completion and responsive/a11y verification fixed at P19; earlier milestones make functional UI changes only | Eng | All | MONITORING |
-| R-33 | No staging environment means features are "verified" only on a laptop | High | Likely | **High** | Preview deployment per PR from P02; staging before P06 | Eng | P02 | OPEN |
+| R-33 | No staging environment means features are "verified" only on a laptop | High | Likely | **High** | Preview deployment per PR from P02; staging before P06. P02 added browser tests in CI but **no deployment**, so the risk is unchanged | Eng | P02 | OPEN |
 | R-34 | Data loss because there is no backup or restore drill | Critical | Possible | **Critical** | Automated backups from first real data; quarterly restore drill; documented RPO/RTO | Eng | P17 | OPEN |
 | R-35 | Background jobs fail silently, so reminders and expiry stop working | High | Likely | **High** | Job monitoring; dead-letter queue; alert on missed runs; idempotent jobs | Eng | P18 | OPEN |
 | R-36 | Provider lock-in (payment, auth, storage) raises switching cost | Medium | Possible | Medium | Thin adapter layer per provider; canonical internal models | Eng | P14 | MONITORING |
@@ -88,3 +88,23 @@
 ## Escalation rule
 
 Any risk that becomes **Critical** and **OPEN** blocks the next milestone gate until it is MITIGATING with an owner and a date. R-01, R-10, R-16, R-20 and R-34 currently qualify and must be designed for, not merely noted, in P04–P17.
+
+---
+
+## 7. Foundation build updates (P02, 2026-12-03)
+
+New risks introduced or sharpened by the foundation build. Evidence: `CARAVAN_VERIFICATION_LEDGER.md` §G.
+
+| ID | Risk | Impact | Likelihood | Severity | Mitigation | Owner | Milestone | Status |
+|---|---|---|---|---|---|---|---|---|
+| R-60 | PostgreSQL error codes are hidden by Drizzle's error wrapping, so constraint violations surface as generic 500s | Medium | Almost certain without handling | Medium | `postgresErrorCode()` walks the `cause` chain; mapping covered by unit and database tests | Eng | P02 | MITIGATED |
+| R-61 | CI workflows are committed but never executed, creating false confidence | High | Likely | **High** | Observe the first GitHub Actions run before raising F-03 above IMPLEMENTED; treat local-only runs as TESTED, not VERIFIED | Eng | P02 | OPEN |
+| R-62 | Next.js 16 renamed conventions (`middleware` → `proxy`) and moved TypeScript defaults, so upgrades can silently change behaviour | Medium | Possible | Medium | Pin versions; read release notes on upgrade; E2E asserts headers and routes; Dependabot groups minor updates for review | Eng | Continuous | MONITORING |
+| R-63 | `style-src 'unsafe-inline'` weakens CSP, allowing style-based attacks if an injection point appears | Medium | Possible | Medium | No user-generated HTML exists; remove inline styles and tighten CSP in P17 | Eng | P17 | OPEN |
+| R-64 | The rate limiter exists but is not wired to any route, so it provides no protection and may be mistaken for a control | Medium | Possible | Medium | Wire to auth, search and mutating endpoints in P17; add an E2E assertion that limits trigger | Eng | P17 | OPEN |
+| R-65 | The fail-closed auth boundary could be read as "authentication is implemented" | Medium | Possible | Medium | Capability register marks auth NOT_IMPLEMENTED; readiness says the identity stage is pending; SECURITY.md states no auth exists | Product + Eng | P05 | MONITORING |
+| R-66 | Local verification against a single-machine PostgreSQL hides provider-specific behaviour (pooling limits, TLS, extensions) | High | Possible | **High** | Staging on the chosen managed provider before P06; run migrations there first | Eng | P21 | OPEN |
+
+Escalation rule unchanged: a **Critical** and **OPEN** risk blocks the next milestone gate. R-61
+must close before P03 is treated as complete.
+
