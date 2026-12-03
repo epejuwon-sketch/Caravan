@@ -184,3 +184,49 @@ databases (`caravan_dev`, `caravan_test`).
 | Contact delivery | No email provider, queue or storage exists | NOT_IMPLEMENTED |
 | WCAG 2.2 AA conformance, screen-reader passes, contrast, zoom | Out of scope until P19 | NOT_IMPLEMENTED |
 | Opportunity catalogue, search, accounts, applications, payments | Later milestones | NOT_IMPLEMENTED |
+
+## I. P04 core data model evidence (branch `p04-core-data-model`, 2026-12-03)
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| I-01 | The schema contains exactly the intended tables and enums | `tests/db/schema.test.ts` — `information_schema` / `pg_type` queries | 30 public tables in the asserted order; `opportunity_status` (7 values), `evidence_status` (5), `membership_role` (4) match the specification | VERIFIED (local) |
+| I-02 | Money cannot be stored inconsistently | Database tests inserting negative, inverted (min > max) and >10^15 amounts, and amounts without a currency | Every case raised SQLSTATE `23514`; a valid amount with `NGN` stored exactly | VERIFIED (local) |
+| I-03 | Geography reference data is correct and minimal | `npm run db:seed` twice; `select count(*)` | 4 currencies, 2 countries (NG, GB), 41 regions, 0 cities after both runs; `NG-FC` present as `federal_capital_territory` | VERIFIED (local) |
+| I-04 | An automated actor cannot verify or publish an opportunity | Insert of `opportunity_status_history` with `to_status = 'verified'`, `actor_type = 'automation'` | SQLSTATE `23514` | VERIFIED (local) |
+| I-05 | Publication requires human-accepted source evidence | `update opportunities set status = 'published'` on a draft with no accepted source; then repeat after inserting an accepted source | First attempt `23514` ("cannot be published without accepted source evidence"); second succeeded and the row reads `published` | VERIFIED (local) |
+| I-06 | Audit and workflow history are append-only | `update`/`delete` on `audit_events`; repository call with `metadata.password` | SQLSTATE `55000` for both mutations; metadata screening returned `BAD_REQUEST` | VERIFIED (local) |
+| I-07 | Eligibility criteria cannot carry a mismatched payload | Insert `criterion_type = 'country'` with `country_code` and `applicant_type_slug` set | SQLSTATE `23514`; repository replacement with three valid criteria returned them in `sort_order` | VERIFIED (local) |
+| I-08 | Document metadata never leaks storage paths | Repository projection for a document with `storage_key = 'private/plan.pdf'` | Returned keys exclude `storageKey`; after soft delete the list is empty; two-owner insert rejected with `23514` | VERIFIED (local) |
+| I-09 | Applications are unique per owner and opportunity, and record history | Repository create + transition; duplicate create; create without owner | Duplicate `23505`, missing owner `23514`, history has 2 rows (draft, submitted) and `submitted_at` set | VERIFIED (local) |
+| I-10 | Repository behaviour is exercised against a real database | `npm run test:db` | 6 files, 73 tests passed: constraints 8, migrations 7, readiness 8, repositories 26, schema 21, transactions 3 | VERIFIED (local) |
+| I-11 | The migration applies to an existing database, not only an empty one | `npm run db:migrate` on the local `caravan_dev` database that already had `0000_foundation` applied | Before: `PENDING`, 1/2 applied. After: `UP_TO_DATE`, 2/2 applied | VERIFIED (local) |
+| I-12 | Seeding is idempotent and never creates domain records | Two consecutive `npm run db:seed` runs; counts of countries, regions, categories, users | Counts unchanged (2/41/11); `users` count `0` | VERIFIED (local) |
+| I-13 | The public platform still builds, serves and passes its suites | `npm run verify`; `npm run test:e2e` | Prettier, ESLint, `tsc` clean; 138 unit/API tests; production build succeeded; 41 Playwright tests passed | VERIFIED (local) |
+
+### Defects found and fixed during this stage
+
+| ID | Defect | Evidence | Fix |
+|---|---|---|---|
+| I-D1 | `administrative_regions.kind` was `varchar(24)`, too short for `federal_capital_territory` (25 characters), so seeding the FCT failed | `npm run db:seed` → `PostgresError 22001: value too long for type character varying(24)` | Widened to `varchar(32)` in the schema and in the generated migration before any commit; the local database was altered in place |
+| I-D2 | Trigger-raised messages were hidden behind Drizzle's `Failed query` wrapper, so a test asserted the wrong string | Vitest failure showing the wrapper message only | Assertions now read `error.cause.message`; the SQLSTATE check is unchanged |
+| I-D3 | `cities` was missing from the test truncate list, so a city created by the repository suite leaked into the schema suite | `expected 1 to be +0` on `select count(*) from cities` | Added `cities` to the truncate list in both files |
+
+### Deviations from the P04 roadmap text
+
+| Item | Roadmap said | What was built | Reason |
+|---|---|---|---|
+| Down migration | "Migrations apply cleanly … and roll back" | Forward-only migration; rollback is restore-from-backup | `drizzle-kit` generates forward-only SQL. A hand-written down script would be untested against real data; the project rule is forward-only (AGENTS.md). Recorded as a deliberate deviation |
+| Commerce tables | `plans`, `plan_prices`, `subscriptions`, `entitlements`, `payments`, `payment_events` | Not created | No approved prices or provider contract; P13/P14 own them. Creating them now would encode unapproved pricing |
+| Notification and consent tables | `notifications`, `notification_preferences`, `consent_records`, `retention_policies` | Not created | P12/P17 own them; no delivery channel or retention policy is approved |
+| Session tables | `sessions` | Not created | Auth.js owns session storage in P05; its adapter shape depends on the provider decision |
+
+### Not verified by this stage
+
+| Item | Why | Status |
+|---|---|---|
+| Pushing the branch to `origin` | `git push` still returns `403` for `epejuwon-sketch/Caravan`; the credential lacks Contents: write and OAuth scopes | BLOCKED |
+| Any deployed database | No managed PostgreSQL exists; only local PostgreSQL 17.12 | BLOCKED |
+| Tenant isolation end to end | No authentication, so no request can be attributed to a user | NOT_IMPLEMENTED (P05) |
+| Admin opportunity management, verification UI | No admin surface exists; transitions are repository calls only | NOT_IMPLEMENTED (P06) |
+| File upload, storage, malware scanning | `documents` stores metadata only | NOT_IMPLEMENTED (P11) |
+| Row-level security | Not enabled; authorisation is application-layer and unbuilt | NOT_IMPLEMENTED (P17) |

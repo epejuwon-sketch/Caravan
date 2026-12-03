@@ -7,27 +7,31 @@ Work only inside this repository.
 
 ## Current state
 
-Foundation build (v0.1.0) plus the public platform, branch `p03-public-platform`, 2026-12-03.
-Next.js 16 + React 19 + TypeScript strict + PostgreSQL 17 + Drizzle + Auth.js boundary, with unit,
-database and browser suites (132 unit/API, 26 database, 41 browser tests passing locally).
+Foundation build (v0.1.0), the public platform and the core data model. Branch
+`p04-core-data-model`, 2026-12-03. Next.js 16 + React 19 + TypeScript strict + PostgreSQL 17 +
+Drizzle + Auth.js boundary, with unit, database and browser suites (138 unit/API, 73 database,
+41 browser tests passing locally).
 
 Exists: the public website (home, about, how it works, who we serve, seven `/for-*` pathways,
 opportunities empty state, contact, legal drafts, status), content model in `src/content/`, SEO
 (metadata, sitemap, robots, Open Graph image), contact form with shared validation, environment
-contract, database client and baseline migration, liveness and readiness endpoints, security
-headers/CSP, structured logging with redaction, request IDs, payment mode detection with a live-key
-safety gate, tooling and CI workflows.
+contract, database client, the core domain schema (30 tables, 21 enums, check constraints,
+append-only triggers, publication guard), idempotent reference seed, typed repositories,
+liveness and readiness endpoints, security headers/CSP, structured logging with redaction, request
+IDs, payment mode detection with a live-key safety gate, tooling and CI workflows.
 
-Does not exist: accounts, sessions, organisations, opportunity records, search, applications,
-documents, notifications, billing, admin, background jobs, contact delivery, any deployment.
-Never describe these as working.
+Does not exist: accounts, sessions, login, organisation or opportunity records in any environment,
+search, application submission, file storage, notifications, billing, admin UI, API routes for
+domain data, background jobs, contact delivery, any deployment. The schema can store these
+entities; nothing creates or serves them yet. Never describe them as working.
 
 Sources of truth:
 
-- `CARAVAN_MASTER_AUDIT.md` — audit, plus §13 for the P02 update
+- `CARAVAN_MASTER_AUDIT.md` — audit, plus §13 (P02), §14 (P03), §15 (P04)
+- `docs/DATA_MODEL.md` — tables, invariants, lifecycle, seed provenance, migration workflow
 - `docs/PUBLIC_PLATFORM.md` — public routes, content model and contact API
 - `CARAVAN_CAPABILITY_REGISTER.md` — per-capability status
-- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G for P02, §H for P03)
+- `CARAVAN_VERIFICATION_LEDGER.md` — claim → method → observed result (§G P02, §H P03, §I P04)
 - `CARAVAN_RISK_REGISTER.md` — risks and mitigations
 - `CARAVAN_IMPLEMENTATION_ROADMAP.md` — sequenced prompts P02–P21
 - `docs/ENGINEERING_GOVERNANCE.md` — definition of done and honesty rules
@@ -42,6 +46,7 @@ npm run test:unit      # unit + API tests, no database
 npm run test:db        # database integration tests, needs TEST_DATABASE_URL
 npm run build && npm run test:e2e   # Playwright against the production build
 npm run db:generate / db:migrate / db:status / db:check
+npm run db:seed        # reference data only, idempotent
 CONFIRM_DB_RESET=reset npm run db:reset   # local only, name must end _dev/_test
 ```
 
@@ -55,7 +60,7 @@ src/content/             All public copy and page registry (never inline copy in
 src/components/          UI primitives, navigation, home sections, forms
 src/lib/                 cross-cutting: logger, errors, api-response, request-id, csp, rate-limit, version
 src/modules/config/      env-spec.ts (declarative contract), env.ts, payments.ts
-src/modules/database/    client.ts, schema/, migrations.ts, errors.ts, transactions.ts
+src/modules/database/    client.ts, schema/, seed/, repositories/, migrations.ts, errors.ts
 src/modules/auth/        Auth.js boundary (no providers yet)
 src/modules/health/      readiness model
 src/modules/contact/     shared contact validation schema
@@ -75,8 +80,10 @@ tests/{unit,api,db,e2e}/ Vitest and Playwright suites
    imports to make tests pass.
 3. **Drizzle wraps driver errors.** Use `postgresErrorCode()` (walks the `cause` chain) and
    `toAppErrorFromDatabase()`, never `error.code` directly.
-4. **Migrations are forward-only.** `npm run db:generate`, then review and rename the SQL file and
-   update its tag in `drizzle/meta/_journal.json`. Production requires `ALLOW_PROD_MIGRATION=true`.
+4. **Migrations are forward-only.** `npm run db:generate`, then review the SQL and append any
+   hand-written triggers before applying. Production requires `ALLOW_PROD_MIGRATION=true`.
+   `drizzle-kit` does not model triggers; the `caravan_*` functions and their triggers in
+   `0001_core_domain.sql` are maintained by hand.
 5. **Auth is a boundary, not a login.** `/api/auth/*` returns 503 `NOT_CONFIGURED` while no
    provider exists. Do not add a placeholder provider.
 6. **Vitest configs are `.mts`** because `package.json` has no `"type": "module"`. The `db` project
@@ -96,6 +103,14 @@ tests/{unit,api,db,e2e}/ Vitest and Playwright suites
     `503 NOT_CONFIGURED`; never make it report success until a real transport exists.
 12. **Next 16 uses `proxy.ts`**, not `middleware.ts`. The proxy sets the CSP nonce and the request
     id on both request and response so handlers and clients agree on the id.
+13. **Schema rules are enforced in PostgreSQL**, not only in TypeScript: publication needs a
+    human-accepted source (trigger), history and audit tables are append-only (trigger), money is
+    bigint minor units with a safe-integer ceiling (check). Do not weaken a constraint to make a
+    repository call pass; fix the call.
+14. **Repositories take the database as their first argument.** They are plain functions, not
+    singletons, so tests can point them at a temporary database. See `docs/DATA_MODEL.md`.
+15. **Seed data is reference data only.** Never add users, organisations, providers, opportunities
+    or applications to the seed; fixtures for tests live in `tests/db/*.test.ts`.
 
 ## Working rules
 
@@ -112,6 +127,6 @@ tests/{unit,api,db,e2e}/ Vitest and Playwright suites
 
 ## Next milestone
 
-P03 — Public shell and content baseline (the shell exists; P03 adds content pages, metadata and
-route smoke tests). P04 — core product schema — follows. Open owner decisions: hosting, managed
-PostgreSQL provider, licence, and the location of the Freebuff programme specification.
+P05 — authentication, sessions, organisations and RBAC on top of the P04 schema. Open owner
+decisions: hosting, managed PostgreSQL provider, licence, and the location of the Freebuff
+programme specification.

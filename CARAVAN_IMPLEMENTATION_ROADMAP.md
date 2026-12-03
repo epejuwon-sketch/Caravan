@@ -6,6 +6,7 @@
 | Baseline commit | `041943ae7f4ee060ec1ca39ee1985b4d95f97a96` |
 | Baseline state | Empty repository (one 9-byte README) |
 | Prepared | 2026-12-03 |
+| Progress | P02, P03 and P04 complete locally (no deployment, no push) |
 | Stage | Planning only — no milestone below has been started |
 
 ## How to use this roadmap
@@ -125,6 +126,30 @@ Critical path: **P02 → P04 → P05 → P06 → P08 → P09 → P11 → P14 →
 10. **Browser tests.** None (no user-facing change); record the exemption.
 11. **Acceptance criteria.** Migrations apply cleanly to an empty database and roll back; the state-machine constraint rejects an AI-only verification; the data-model document matches the schema; reference data seeds idempotently.
 12. **External dependencies and blockers.** Approved stack from P02.
+
+### P04 status (2026-12-03)
+
+**Complete locally.** Branch `p04-core-data-model`; evidence in `CARAVAN_VERIFICATION_LEDGER.md` §I;
+schema reference in `docs/DATA_MODEL.md`.
+
+Delivered: `0001_core_domain` (30 tables, 21 enums, check constraints, partial unique indexes,
+`set_updated_at` / publication-guard / append-only triggers), typed repositories, idempotent
+reference seed, `npm run db:seed`, 47 new database tests, 6 new unit tests. The migration was applied
+to an existing database as well as to empty databases.
+
+Deliberate scope decisions, recorded as deviations rather than omissions:
+
+- No down migration. Rollback is restore-from-backup; the project rule is forward-only.
+- Commerce tables (plans, prices, subscriptions, entitlements, payments) were **not** created. No
+  price or provider contract is approved, so encoding the previously discussed tiers would create a
+  false impression of a billing model.
+- Notification, consent, retention and session tables were left to P12/P17/P05, which own their
+  shapes.
+- No row-level security and no authorisation checks: the schema records actors, it does not decide
+  whether they may act. P05/P06 must close this.
+
+Acceptance criteria not met: "migrations … roll back" (deviation above) and any claim of
+production readiness (nothing is deployed).
 
 ## P05 — Authentication, organisations and RBAC
 

@@ -1,0 +1,182 @@
+# CARAVAN data model (P04)
+
+Scope: the relational foundation only. This document describes what exists in the database
+today, which invariants the database itself enforces, and what is deliberately still absent.
+
+## 1. Design rules
+
+1. **Integrity lives in the database.** Every rule that can be a check constraint, unique index,
+   foreign key or trigger is one. Application code cannot be the only guard on publication,
+   ownership or money.
+2. **Provenance is structural.** An opportunity cannot reach `published` without a human-accepted
+   source row. That is enforced by a trigger, not by convention.
+3. **Append-only history.** `audit_events`, `opportunity_status_history`,
+   `application_status_history` and `opportunity_source_checks` reject `UPDATE` and `DELETE`.
+   Corrections are new rows.
+4. **Money is exact.** Amounts are `bigint` minor units plus an ISO 4217 code. Floats are never
+   used. A ceiling of 10^15 minor units keeps every value inside the JavaScript safe-integer range.
+5. **Reference data is explicit.** Only reviewed vocabularies are seeded. No cities, no countries
+   beyond Nigeria and the United Kingdom, no organisations, no opportunities.
+6. **Forward-only migrations.** There is no down migration; recovery is restore from backup. A new
+   database and an upgraded database are both verified by the test suite.
+
+## 2. Module layout
+
+```
+src/modules/database/
+  client.ts                 pooled client, singleton
+  migrations.ts             drizzle migrate + status
+  errors.ts                 postgresErrorCode(), toAppErrorFromDatabase()
+  transactions.ts           withTransaction()
+  schema/
+    index.ts                re-exports every table module
+    infrastructure.ts       schema_metadata, schema_metadata_history (0000)
+    enums.ts                every pg enum + TypeScript unions
+    geography.ts            currencies, countries, administrative_regions, cities
+    reference.ts            applicant_types, organisation_types, provider_types,
+                            business_stages, sectors, document_categories, funding_categories
+    users.ts                users, applicant_profiles, applicant_profile_categories
+    organisations.ts        organisations, organisation_memberships
+    funding-providers.ts    funding_providers
+    opportunities.ts        opportunities, opportunity_categories, opportunity_countries,
+                            opportunity_status_history
+    opportunity-evidence.ts opportunity_sources, opportunity_source_checks
+    eligibility.ts          eligibility_criteria
+    documents.ts            documents (metadata only)
+    applications.ts         applications, application_status_history
+    audit.ts                audit_events
+  seed/reference-data.ts    idempotent reference seed
+  repositories/             typed data access, one module per aggregate
+```
+
+`drizzle.config.ts` points at `./src/modules/database/schema`, so a new table file only needs to be
+re-exported from `schema/index.ts` before `npm run db:generate`.
+
+## 3. Tables
+
+### Geography and vocabulary
+
+| Table                    | Key columns                                       | Notable constraints                                                        |
+| ------------------------ | ------------------------------------------------- | -------------------------------------------------------------------------- |
+| `currencies`             | `code` char(3) PK, `minor_unit`                   | code `^[A-Z]{3}$`, minor unit 0–4                                          |
+| `countries`              | `code` char(2) PK, `default_currency_code`        | code `^[A-Z]{2}$`, FK to currencies                                        |
+| `administrative_regions` | `id`, `country_code`, `code`, `kind`, `parent_id` | unique `(country_code, code)`, self-parent rejected, kind vocabulary check |
+| `cities`                 | `id`, `country_code`, `region_id`, `name`         | case-insensitive unique name per region and per country-without-region     |
+| `applicant_types`        | `slug` PK                                         | slug format, active flag                                                   |
+| `organisation_types`     | `slug` PK                                         | slug format                                                                |
+| `provider_types`         | `slug` PK                                         | slug format                                                                |
+| `business_stages`        | `slug` PK                                         | slug format                                                                |
+| `sectors`                | `slug` PK                                         | slug format                                                                |
+| `document_categories`    | `slug` PK                                         | slug format                                                                |
+| `funding_categories`     | `slug` PK, `parent_slug`                          | self-reference for sub-categories                                          |
+
+### Identity
+
+| Table                          | Key columns                                                                       | Notable constraints                                                                                 |
+| ------------------------------ | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `users`                        | `id`, `email`, `email_normalized` unique, `status`, `deleted_at`                  | normalised email must equal `lower(btrim(email))`, shape check, `deleted` status ⟺ `deleted_at` set |
+| `applicant_profiles`           | `user_id` unique, `applicant_type_slug`, country/region/city, `completion_status` | one profile per user, FK `RESTRICT` on the applicant type                                           |
+| `applicant_profile_categories` | `(profile_id, category_slug)` PK                                                  | interest set                                                                                        |
+
+`users` holds identity only. There are no credential, session or token columns; those arrive in P05
+and must not be bolted onto this table without a migration and a security review.
+
+### Organisations
+
+| Table                      | Key columns                                                                                                 | Notable constraints                                                                                                                                     |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `organisations`            | `legal_name`, `display_name`, `organisation_type_slug`, `country_code`, `registration_identifier`, `status` | legal name unique per country (case-insensitive), archived ⟺ `archived_at`, website must be `http(s)`                                                   |
+| `organisation_memberships` | `organisation_id`, `user_id` or `invited_email`, `role`, `status`                                           | exactly one active owner per organisation (partial unique index), one row per user or invite per organisation, `active` requires a user and `joined_at` |
+
+`registration_identifier` is private. It is not part of any public projection and must not be
+selected by public queries.
+
+### Providers and opportunities
+
+| Table                        | Key columns                                                                                                                 | Notable constraints                                                                                                                                           |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `funding_providers`          | `slug`, `official_name`, `provider_type_slug`, `official_website_url`, `verification_status`                                | slug unique and URL-safe, official name unique (case-insensitive)                                                                                             |
+| `opportunities`              | `slug`, `title`, `summary`, `description`, `provider_id`, `status`, dates, money, URLs                                      | slug unique, `closes_at > opens_at`, funding min ≤ max, currency required when an amount exists, published ⟺ `published_at` set, archived ⟺ `archived_at` set |
+| `opportunity_categories`     | `(opportunity_id, category_slug)` PK                                                                                        | category coverage                                                                                                                                             |
+| `opportunity_countries`      | `(opportunity_id, country_code)` PK                                                                                         | country coverage                                                                                                                                              |
+| `opportunity_status_history` | `from_status`, `to_status`, `actor_type`, `actor_user_id`, `evidence_id`, `reason`                                          | append-only; `verified`/`published` require `actor_type = 'user'` with a user id; no-op transitions rejected                                                  |
+| `opportunity_sources`        | `source_url`, `source_title`, `source_type`, `retrieved_at`, `last_checked_at`, `status`, `reviewer_user_id`, `reviewed_at` | URL unique per opportunity, `http(s)` only, checked ≥ retrieved, `accepted` requires a reviewer and review timestamp                                          |
+| `opportunity_source_checks`  | `source_id`, `outcome`, `http_status`, `content_sha256`                                                                     | append-only, HTTP status 100–599                                                                                                                              |
+| `eligibility_criteria`       | `criterion_type`, `requirement`, one payload column                                                                         | exactly the payload column matching the type is present, all others null; age range ordered                                                                   |
+
+### Applications, documents, audit
+
+| Table                        | Key columns                                                                                  | Notable constraints                                                                                            |
+| ---------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `documents`                  | `owner_user_id` xor `owner_organisation_id`, `category_slug`, `storage_key`, `upload_status` | exactly one owner, `uploaded` requires storage provider, key and size, checksum is SHA-256 hex                 |
+| `applications`               | `opportunity_id`, `owner_user_id` xor `owner_organisation_id`, `status`, `submitted_at`      | one application per owner per opportunity, exactly one owner, submitted-family statuses require `submitted_at` |
+| `application_status_history` | `from_status`, `to_status`, `actor_type`, `actor_user_id`                                    | append-only, no-op transitions rejected                                                                        |
+| `audit_events`               | `event_type`, `entity_type`, `entity_id` or `entity_ref`, `actor_*`, `metadata` jsonb        | append-only, metadata must be a JSON object ≤ 4 KB, entity reference required                                  |
+
+## 4. Opportunity lifecycle
+
+```
+draft → pending_review → verified → published → expired
+             ↓              ↓          ↓
+          rejected        rejected   archived
+             ↓
+           draft
+```
+
+Enforced at three layers:
+
+1. **Repository** (`transitionOpportunityStatus`) rejects edges outside the map and appends the
+   history row in the same transaction.
+2. **Check constraint** rejects a history row that records `verified` or `published` by a
+   non-human actor.
+3. **Trigger** rejects a transition into `published` unless `published_at` is set and at least one
+   `opportunity_sources` row is `accepted`.
+
+An AI or ingestion pipeline can therefore create `draft` records and `pending` evidence. It cannot
+produce a published opportunity. Who is allowed to review is an authorisation question for P05/P06;
+the database currently records the reviewer, it does not verify their role.
+
+## 5. Money
+
+`funding_min_minor` and `funding_max_minor` are `bigint` columns read into JavaScript numbers. The
+check `funding_* <= 10^15` guarantees no precision loss. Formatting and display are a P09 concern;
+no currency conversion exists and none should be implied.
+
+## 6. Seed data
+
+`npm run db:seed` writes:
+
+- 4 currencies (NGN, GBP, USD, EUR)
+- 2 countries (NG, GB)
+- 41 administrative regions (36 Nigerian states + FCT, 4 UK nations)
+- 7 applicant types, 12 organisation types, 10 provider types, 5 business stages, 11 sectors,
+  11 document categories, 11 funding categories
+
+It is idempotent (`ON CONFLICT DO UPDATE`), creates no domain records, and refuses to run in
+production without `ALLOW_PROD_SEED=true`.
+
+## 7. What is deliberately absent
+
+- Authentication tables (users, sessions, verification tokens) — P05.
+- Object storage wiring, upload endpoints, malware scanning — P11. `documents` stores metadata
+  only; `storage_key` is nullable and never exposed by the metadata projection.
+- Plans, prices, subscriptions, entitlements, payments — P13/P14. The audit found no approved
+  pricing, so no commercial schema was invented.
+- Notifications, saved searches, search indexes — P09/P12.
+- Admin UI, API routes, background jobs. P04 adds no HTTP surface; the public site is unchanged.
+- Row-level security. Authorisation is enforced in the application layer in P05/P06 and must be
+  backed by tests before any multi-tenant read path ships.
+
+## 8. Adding a migration
+
+```bash
+# 1. edit or add a file under src/modules/database/schema/ and export it from index.ts
+npm run db:generate            # writes drizzle/000N_*.sql and a snapshot
+# 2. review the SQL; append hand-written triggers/functions if needed
+npm run db:migrate             # local database
+npm run db:status
+npm run test:db                # fresh-database + upgrade coverage
+```
+
+`drizzle-kit` does not model triggers. The three trigger groups in `0001_core_domain.sql` are
+maintained by hand and must be copied into any migration that recreates those tables.

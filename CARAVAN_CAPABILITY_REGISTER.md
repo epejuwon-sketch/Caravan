@@ -38,7 +38,7 @@ Last updated: P03 public platform (branch `p03-public-platform`, 2026-12-03). Ev
 | F-01 | Application scaffold / build system | TESTED | Next.js 16.5.0 + React 19.3.1 + TypeScript 5.9 strict; `npm run build` succeeds; 18 Playwright tests pass against the production build (ledger G-01, G-08) | P02 |
 | F-02 | Environment configuration contract | TESTED | `src/modules/config/env-spec.ts` + `env.ts`; 14 unit tests cover missing, blank, invalid, enum, boolean, production-only and secret-leak cases (G-04) | P02 |
 | F-03 | CI pipeline (lint, typecheck, test, build) | IMPLEMENTED | `.github/workflows/ci.yml` (verify + browser jobs, Postgres 17 service) and `security.yml` (dependency review, audit, CodeQL) committed; **never executed on GitHub yet** | P02 |
-| F-04 | Database schema & migrations | PARTIALLY_IMPLEMENTED | Drizzle 0.45 + postgres.js client, migration harness, one baseline migration (`drizzle/0000_foundation.sql`) creating `schema_metadata` and `schema_metadata_history`; product schema is still P04 (G-05, G-06) | P04 |
+| F-04 | Database schema & migrations | TESTED | Drizzle 0.45 + postgres.js client, migration harness, `0000_foundation` plus `0001_core_domain` (30 tables, 21 enums, triggers). Fresh-database and upgrade paths both exercised; 73 database tests pass (I-01…I-12) | P04 |
 | F-05 | Background job runner / scheduler | NOT_IMPLEMENTED | No worker, cron or queue | P18 |
 | F-06 | Object storage for user files | NOT_IMPLEMENTED | No storage adapter; `STORAGE_DRIVER=none` is reported as NOT_CONFIGURED | P11 |
 | F-07 | Observability (logs, errors, uptime) | PARTIALLY_IMPLEMENTED | Structured JSON logs with redaction, request IDs and health/readiness endpoints are tested; no error tracker, metrics or uptime monitor | P18 |
@@ -64,10 +64,10 @@ Last updated: P03 public platform (branch `p03-public-platform`, 2026-12-03). Ev
 | I-03 | Session management and cookie security | NOT_IMPLEMENTED | No session mechanism | P05 |
 | I-04 | Multi-factor authentication | NOT_IMPLEMENTED | No MFA code | P05 |
 | I-05 | Role-based access control | NOT_IMPLEMENTED | No roles, policies or guards | P05 |
-| I-06 | Organisation / tenant model | NOT_IMPLEMENTED | No organisation entity | P05 |
-| I-07 | Organisation membership and invitations | NOT_IMPLEMENTED | No membership entity | P05 |
-| I-08 | Individual applicant profile | NOT_IMPLEMENTED | No profile entity | P05 |
-| I-09 | Organisation profile (entity type, sector, size, turnover, geography) | NOT_IMPLEMENTED | No profile entity | P05 |
+| I-06 | Organisation / tenant model | PARTIALLY_IMPLEMENTED | `organisations` table with registration fields, geography, sector and size; repository functions exist. No UI, API route or authorisation guard, and no row-level security | P05 |
+| I-07 | Organisation membership and invitations | PARTIALLY_IMPLEMENTED | `organisation_memberships` enforces one active owner per organisation and one row per user or invite. Invitation delivery, acceptance and role checks do not exist | P05 |
+| I-08 | Individual applicant profile | PARTIALLY_IMPLEMENTED | `applicant_profiles` (one per user, applicant type, geography, interests) and repository upsert. No form, route or authentication | P05 |
+| I-09 | Organisation profile (entity type, sector, size, turnover, geography) | PARTIALLY_IMPLEMENTED | Organisation type, sector, size and geography are modelled. Turnover and employee counts are deliberately absent: no approved definition or collection basis | P05 |
 | I-10 | Account deletion / data export | NOT_IMPLEMENTED | No data subject tooling | P17 |
 
 ## Opportunity intelligence
@@ -186,3 +186,20 @@ Last updated: P03 public platform (branch `p03-public-platform`, 2026-12-03). Ev
 - **Frontend:** P02 added a functional shell (home, status, header/footer, error and not-found pages) with no design consolidation. Comprehensive responsive, accessibility and visual work remains at P19; P02's browser tests only assert no horizontal overflow at three widths and basic semantics.
 - **E.V. / ULTRON:** untouched. Verified by repository scope; only the CARAVAN working tree was written to.
 - **Data:** none existed, so none was deleted, migrated or altered.
+
+## Core data model (P04)
+
+| ID | Capability | Status | Evidence | Milestone |
+|---|---|---|---|---|
+| M-01 | Canonical relational schema | TESTED | 30 tables across geography, reference vocabularies, identity, organisations, providers, opportunities, evidence, eligibility, documents, applications and audit; `tests/db/schema.test.ts` asserts the exact inventory (I-01) | P04 |
+| M-02 | Enumerated domain vocabularies | TESTED | 21 PostgreSQL enums with TypeScript unions; enum value sets asserted for opportunity, evidence and membership status (I-01) | P04 |
+| M-03 | Money representation | TESTED | `bigint` minor units + ISO 4217 code; check constraints reject negative, inverted and >10^15 amounts and amounts without a currency (I-02) | P04 |
+| M-04 | Geography reference data | TESTED | 2 countries, 41 regions (36 Nigerian states + FCT, 4 UK nations), 4 currencies; no cities seeded; idempotent seed (I-03) | P04 |
+| M-05 | Opportunity lifecycle state machine | TESTED | Repository transition map plus history table; check constraint rejects automated `verified`/`published` rows (I-04) | P04 |
+| M-06 | Publication evidence gate | TESTED | Trigger refuses `published` without `published_at` and an accepted `opportunity_sources` row; exercised at database and repository level (I-05) | P04 |
+| M-07 | Append-only audit trail | TESTED | `audit_events` with triggers rejecting `UPDATE`/`DELETE`; metadata key screening rejects credentials (I-06) | P04 |
+| M-08 | Structured eligibility criteria | TESTED | `eligibility_criteria` with payload-matches-type check, requirement vocabulary (required/preferred/excluded/unknown) and ordered replacement (I-07) | P04 |
+| M-09 | Document metadata with private storage keys | TESTED | `documents` with single-owner check; metadata projection never selects `storage_key`; soft delete hides records. No file bytes, no upload, no scanning (I-08) | P04 / P11 |
+| M-10 | Application records and status history | TESTED | `applications` one per owner per opportunity; history appended on create and transition; submission timestamp rules (I-09) | P04 |
+| M-11 | Typed repositories | TESTED | `src/modules/database/repositories/*` — plain functions taking the database as first argument; covered by 33 repository tests (I-10) | P04 |
+| M-12 | Multi-tenant read isolation | PARTIALLY_IMPLEMENTED | Owner-scoped queries and unique indexes exist; there is no authentication, so no tenant boundary is exercised end to end. Row-level security not enabled | P05 |

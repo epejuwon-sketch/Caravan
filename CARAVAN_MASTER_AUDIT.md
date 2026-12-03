@@ -597,3 +597,75 @@ Full rows: `CARAVAN_VERIFICATION_LEDGER.md` §H.
 4. All pages are dynamic, which removes edge caching until P19 revisits the CSP strategy.
 5. The rate limiter is in-memory and per-process (P18).
 6. Legal drafts require review before launch (P17/P21).
+
+## 15. P04 update — core data model (2026-12-03, branch `p04-core-data-model`)
+
+### 15.1 What changed
+
+The database now models the product's domain instead of a single metadata table.
+
+- **30 tables, 21 enums.** Geography (`currencies`, `countries`, `administrative_regions`,
+  `cities`), reviewed vocabularies (applicant types, organisation types, provider types, business
+  stages, sectors, document categories, funding categories), identity (`users`,
+  `applicant_profiles`, `applicant_profile_categories`), organisations
+  (`organisations`, `organisation_memberships`), providers, opportunities
+  (`opportunities`, `opportunity_categories`, `opportunity_countries`,
+  `opportunity_status_history`), evidence (`opportunity_sources`,
+  `opportunity_source_checks`), eligibility (`eligibility_criteria`), document metadata,
+  applications (`applications`, `application_status_history`) and `audit_events`.
+- **Integrity enforced in PostgreSQL.** Check constraints cover email normalisation, money
+  ordering and currency presence, date ordering, published/archived timestamps, single document and
+  application ownership, and eligibility payload/type agreement. Partial unique indexes enforce one
+  active owner per organisation and one application per owner per opportunity.
+- **Publication guard.** A trigger refuses `published` unless `published_at` is set and an accepted
+  source row exists. A check constraint refuses `verified`/`published` history rows written by a
+  non-human actor. An automated pipeline can therefore produce drafts and pending evidence, never a
+  published opportunity.
+- **Append-only history.** `audit_events`, `opportunity_status_history`,
+  `application_status_history` and `opportunity_source_checks` reject `UPDATE`/`DELETE`.
+- **Typed repositories.** `src/modules/database/repositories/*` — plain functions that take the
+  database as their first argument, so they can be pointed at a temporary database.
+- **Idempotent reference seed.** `npm run db:seed` writes 4 currencies, 2 countries, 41 regions and
+  67 vocabulary rows. It writes no users, organisations, providers, opportunities or applications.
+
+Deliberately not built: authentication and session tables (P05), commerce tables (P13/P14 — no
+approved prices), notification and consent tables (P12/P17), file storage and scanning (P11), and
+any admin UI or API route.
+
+### 15.2 Defects found and fixed
+
+1. **`administrative_regions.kind` was too narrow.** `varchar(24)` could not hold
+   `federal_capital_territory` (25 characters), so seeding the FCT failed with SQLSTATE `22001`.
+   Widened to `varchar(32)` in the schema and the generated migration before any commit.
+2. **Trigger messages were hidden by the Drizzle wrapper.** Tests asserted the wrapper text rather
+   than the raised message; assertions now read `error.cause.message`.
+3. **Test data leaked between suites.** `cities` was missing from the truncate list, so a city
+   created by the repository suite failed the schema suite. Fixed in both files.
+
+### 15.3 Evidence summary
+
+| Suite | Result |
+|---|---|
+| `npm run test:db` | 6 files, 73 tests passed (47 new: schema 21, repositories 26) |
+| `npm run test:unit` | 17 files, 138 tests passed |
+| `npx playwright test` | 41 tests passed against a production build |
+| `npm run db:migrate` | `0000` + `0001` applied to the existing local database: 2/2, `UP_TO_DATE` |
+| `npm run db:seed` (twice) | Stable counts: 2 countries, 41 regions, 11 funding categories, 0 users |
+| `npm run verify` | format, lint, typecheck, unit tests and build clean |
+
+Full rows: `CARAVAN_VERIFICATION_LEDGER.md` §I. Schema reference: `docs/DATA_MODEL.md`.
+
+### 15.4 Outstanding gaps and deliberate deviations
+
+1. Nothing is deployed; every "verified" claim is local-only, and the push to `origin` is still
+   rejected with `403`.
+2. No down migration exists. The roadmap's "roll back" criterion is met by restore-from-backup, not
+   by a tested down script. Recorded as a deviation, not a success.
+3. No authentication, so no tenant boundary is exercised end to end. Repository ownership filters
+   are tested, but nothing derives an actor from a session (P05).
+4. No row-level security. Authorisation will be application-layer until P17 decides otherwise.
+5. The lifecycle is enforced but not authorised: the database records who acted, it does not check
+   whether they were allowed to (P05/P06).
+6. Document bytes, upload endpoints, MIME allow-listing and malware scanning do not exist (P11).
+7. Commerce tables are absent because no pricing was approved. The previously discussed
+   $19/$49/$99/$249 tiers remain unapproved and are not encoded anywhere.

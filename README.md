@@ -18,6 +18,8 @@ payments. Nothing in this repository should be read as a working funding service
 | Next.js 16 application shell (App Router, TypeScript strict)         | Implemented                |
 | Environment contract with classification and validation              | Implemented                |
 | PostgreSQL 17 connection, Drizzle migrations, baseline migration     | Implemented                |
+| Core domain schema: 30 tables, constraints, publication guard        | Implemented (no data)      |
+| Reference seed (currencies, countries, regions, vocabularies)        | Implemented                |
 | Readiness model with honest per-subsystem states                     | Implemented                |
 | `GET /api/health` (liveness) and `GET /api/health/ready` (readiness) | Implemented                |
 | Security headers, nonce-based CSP, request IDs, structured logging   | Implemented                |
@@ -60,6 +62,7 @@ Full instructions, including database creation, test databases and troubleshooti
 | `npm run test:db`                | Database integration tests (needs `TEST_DATABASE_URL`) |
 | `npm run test:e2e`               | Playwright browser tests (needs a build)               |
 | `npm run db:generate`            | Generate a migration from schema changes               |
+| `npm run db:seed`                | Seed reference data only (idempotent)                  |
 | `npm run db:migrate`             | Apply pending migrations                               |
 | `npm run db:status` / `db:check` | Read-only migration and connectivity checks            |
 | `npm run verify`                 | Format check, lint, typecheck, unit tests, build       |
@@ -68,6 +71,7 @@ Full instructions, including database creation, test databases and troubleshooti
 
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — local setup, database, testing
 - [`docs/PUBLIC_PLATFORM.md`](docs/PUBLIC_PLATFORM.md) — public routes, content model, contact API
+- [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) — tables, constraints, lifecycle, seed, migrations
 - [`docs/SECURITY.md`](docs/SECURITY.md) — security posture, controls, reporting
 - [`docs/ENGINEERING_GOVERNANCE.md`](docs/ENGINEERING_GOVERNANCE.md) — definition of done, evidence rules
 - [`docs/adr/0001-foundation-architecture.md`](docs/adr/0001-foundation-architecture.md) — stack decision

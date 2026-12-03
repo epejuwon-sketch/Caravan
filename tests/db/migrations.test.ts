@@ -41,8 +41,36 @@ describe("migrations on an empty database", () => {
     `;
 
     expect(rows.map((row) => row.table_name)).toEqual([
+      "administrative_regions",
+      "applicant_profile_categories",
+      "applicant_profiles",
+      "applicant_types",
+      "application_status_history",
+      "applications",
+      "audit_events",
+      "business_stages",
+      "cities",
+      "countries",
+      "currencies",
+      "document_categories",
+      "documents",
+      "eligibility_criteria",
+      "funding_categories",
+      "funding_providers",
+      "opportunities",
+      "opportunity_categories",
+      "opportunity_countries",
+      "opportunity_source_checks",
+      "opportunity_sources",
+      "opportunity_status_history",
+      "organisation_memberships",
+      "organisation_types",
+      "organisations",
+      "provider_types",
       "schema_metadata",
       "schema_metadata_history",
+      "sectors",
+      "users",
     ]);
   });
 
