@@ -33,7 +33,9 @@
     "reviewer:provision": "tsx scripts/reviewer-provision.ts",
     "review:sweep": "tsx scripts/review-sweep.ts",
     "e2e:fixtures": "tsx --conditions=react-server scripts/e2e-fixtures.ts",
-    "source:govern": "tsx --conditions=react-server scripts/source-govern.ts"
+    "source:govern": "tsx --conditions=react-server scripts/source-govern.ts",
+    "retention:run": "tsx scripts/retention-run.ts",
+    "mfa:reset": "tsx scripts/mfa-reset.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

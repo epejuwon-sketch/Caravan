@@ -14,6 +14,7 @@ export * from "./applications";
 export * from "./application-work";
 export * from "./audit";
 export * from "./auth";
+export * from "./security";
 export * from "./discovery";
 export * from "./review";
 export * from "./profiles";

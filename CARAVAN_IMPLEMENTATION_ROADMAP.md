@@ -750,3 +750,46 @@ suite; the local development database still reports them as pending until
 3. Rate limiting shared across instances (P18).
 4. Scheduled provider health checks and credential-expiry warnings (P18).
 5. Retention job that acts on the documented policy (P17).
+
+## Delivery record — Prompt 10 final hardening, security and launch readiness (2026-12-04, branch `feat/caravan-foundation`)
+
+**Objective.** Close the security gaps P17 named for this stage — a second factor, a rate-limit
+store that survives more than one instance, retention that acts on the policy — and verify the
+whole product in a browser before launch readiness is claimed.
+
+**Delivered.**
+
+- Second factor: `src/modules/security/totp.ts` (RFC 6238, ±1 step drift, replay refusal) and
+  `src/modules/security/mfa.ts` (AES-256-GCM secret storage, Argon2 recovery codes shown once,
+  per-account attempt limit). `MFA_ENCRYPTION_KEY` gates enrolment; `MFA_ENFORCEMENT=required`
+  refuses privileged access without a verified factor.
+- `/account/security` with `src/components/auth/mfa-panel.tsx`, and
+  `/api/v1/account/mfa{,/confirm,/verify,/disable,/recovery}`.
+- Shared rate limiting: `src/modules/security/rate-limit-postgres.ts` stores SHA-256 bucket
+  digests in `rate_limit_counters`; `RATE_LIMIT_BACKEND` and `RATE_LIMIT_FAIL_MODE` are validated
+  configuration, and sensitive buckets fail closed.
+- Retention: `src/modules/retention/service.ts` and `scripts/retention-run.ts` record one
+  `retention_runs` row per invocation with per-category counts; execution is explicit.
+- Readiness and `/status` now report `rateLimit`, `mfa` and `scheduler`, including the backend,
+  whether counters are shared, the fail mode and the enforcement mode. `memory` is reported as
+  `NOT_CONFIGURED`, never as ready for scale.
+- `docs/operations/SECURITY_OPERATIONS.md` records enablement and recovery steps; `docs/SECURITY.md`
+  gains the new controls and an honest gap list; `.env.example` documents the new variables.
+
+**Migration.** `drizzle/0025` (user MFA, recovery codes, rate-limit counters, retention runs) —
+26 migrations, applied to the local development and test databases; `npm run db:status` reports
+`UP_TO_DATE`.
+
+**Tests.** `tests/unit/{totp,rate-limit-policies,health}.test.ts`,
+`tests/api/mfa.test.ts`, `tests/db/{mfa,rate-limit-postgres,retention}.test.ts`,
+`tests/e2e/security.spec.ts`. Suite totals: unit + API 486/486 (49 files); database 427/427
+(37 files); browser 61 passed; authenticated browser 12 passed; type, lint, format and build clean.
+
+**Carried forward.**
+
+1. Enrol operators and set `MFA_ENFORCEMENT=required` once `MFA_ENCRYPTION_KEY` exists outside
+   development (P17/P21).
+2. Deploy a scheduler for retention and discovery (P18).
+3. Browser journeys for `/admin/**` and `/organisation/**` (P19).
+4. Frontend completion, responsive sweep and accessibility audit (P19).
+5. Hosting, managed PostgreSQL, object storage and email delivery (P21).

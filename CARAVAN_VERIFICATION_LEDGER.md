@@ -842,3 +842,19 @@ and export with two independent gates.
   path calls the provider only when an operator triggers it with keys present.
 - The commercial catalogue is seeded with proposals; nothing is on sale and no charge is
   possible.
+| U-21 | A TOTP code is accepted once per step and refused outside the drift window | `tests/unit/totp.test.ts` (6 tests) | current step accepted; same step again refused; ±1 step accepted; ±2 steps refused; malformed secret rejected | TESTED |
+| U-22 | MFA enrolment, confirmation, verification and disable follow the documented rules | `tests/db/mfa.test.ts` (8 tests) | unconfirmed enrolment cannot verify; recovery code works once; disable requires a valid code; events audited | TESTED |
+| U-23 | A shared rate-limit store counts across instances and prunes expired buckets | `tests/db/rate-limit-postgres.test.ts` (4 tests) | counters increment per digest; separate buckets independent; expired buckets pruned; reachability reported | TESTED |
+| U-24 | Sensitive buckets fail closed when the store is unreachable, and configuration defaults are safe | `tests/unit/rate-limit-policies.test.ts` | sensitive bucket returns `degraded` with `allowed: false`; default backend `memory`, default fail mode `closed` | TESTED |
+| U-25 | A retention run in dry-run mode records one run and deletes nothing | `tests/db/retention.test.ts` (6 tests) | dry run records `mode = dry_run`; counts per category; executing deletes only eligible rows | TESTED |
+| U-26 | Readiness reports the security subsystems with explicit states and never blocks on optional ones | `tests/unit/health.test.ts`, `tests/e2e/security.spec.ts` | `rateLimit.backend = memory`, `shared = false`, `failMode = closed`; `mfa.configured = false`; `scheduler.state = NOT_CONFIGURED`; `blocking` excludes all three | VERIFIED (unit + browser) |
+| U-27 | The security page and MFA API refuse a signed-out or cross-site caller | `tests/e2e/security.spec.ts` (6 tests) | `/account/security` → `/login?next=/account/security`; `GET /api/v1/account/mfa` → 401 `UNAUTHORIZED`; cross-site POST → 401/403 | VERIFIED (local production build) |
+| U-28 | Schema, migrations and the local database agree | `tests/db/schema.test.ts`, `tests/db/migrations.test.ts`, `npm run db:status` | 93 public tables; 26 migrations applied; `UP_TO_DATE`; `npm run db:check` clean | VERIFIED |
+| U-29 | The full suites, typecheck, lint, formatting and production build pass together | `--project unit`; `--project db`; `npx playwright test`; `npm run test:e2e:auth`; `npx tsc --noEmit`; `npm run lint`; `npm run format:check`; `npm run build` | unit + API 486/486 (49 files); db 427/427 (37 files); browser 61 passed; authenticated browser 12 passed; all gates exit 0; build lists `/account/security` and `/api/v1/account/mfa*` | VERIFIED (local production build) |
+
+| ID | Defect | Evidence | Fix |
+|----|--------|----------|-----|
+| U-D5 | The retention test asserted one run row against a table that was not truncated, so the second run in a session failed | `expected [ … ] to have a length of 1 but got 6` | `beforeEach` clears `retention_runs` as well as the truncate registry |
+| U-D6 | The rate-limit store test used a raw `execute()` whose result type has no `rows`, breaking `tsc` | `Property 'rows' does not exist on type 'never'` | the assertion uses the typed `getSqlClient()` template |
+| U-D7 | The authenticated browser suite exhausted the 5-per-hour register limit because every scenario shared one caller bucket | page showed "Too many attempts. Try again later." on the ninth scenario | `tests/e2e-auth/helpers.ts` sets a per-account `x-forwarded-for`, so each scenario gets its own bucket; no production limit was changed |
+| U-D8 | `totp.ts` failed typecheck on possibly-undefined array reads | `TS2532: Object is possibly 'undefined'` at lines 65–70 | explicit guards on the step slice |

@@ -69,6 +69,8 @@ export const authSessions = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     revokedReason: varchar("revoked_reason", { length: 64 }),
+    /** Set when the second factor was satisfied for this session. */
+    mfaVerifiedAt: timestamp("mfa_verified_at", { withTimezone: true }),
   },
   (table) => [
     index("auth_sessions_user_idx").on(table.userId, table.revokedAt),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import packageJson from "../../package.json";
-import { getLiveness, readinessHttpStatus } from "@/modules/health/service";
+import { getReadiness, getLiveness, readinessHttpStatus } from "@/modules/health/service";
 
 describe("getLiveness", () => {
   it("reports UP with service metadata", () => {
@@ -16,6 +16,25 @@ describe("getLiveness", () => {
 
   it("returns an ISO timestamp", () => {
     expect(Number.isNaN(Date.parse(getLiveness().checkedAt))).toBe(false);
+  });
+});
+
+describe("getReadiness", () => {
+  it("reports the security checks instead of hiding them", async () => {
+    const report = await getReadiness();
+    expect(report.checks.rateLimit.backend).toBe("memory");
+    expect(report.checks.rateLimit.shared).toBe(false);
+    expect(report.checks.rateLimit.failMode).toBe("closed");
+    expect(report.checks.mfa.configured).toBe(false);
+    expect(report.checks.mfa.enforcement).toBe("optional");
+    expect(report.checks.scheduler.state).toBe("NOT_CONFIGURED");
+  });
+
+  it("does not block readiness on optional security subsystems", async () => {
+    const report = await getReadiness();
+    expect(report.blocking).not.toContain("rateLimit");
+    expect(report.blocking).not.toContain("mfa");
+    expect(report.blocking).not.toContain("scheduler");
   });
 });
 

@@ -11,8 +11,8 @@ Foundation build (v0.1.0), the public platform, the core data model, the identit
 opportunity registry, discovery/ingestion, the human review workflow, and applicant readiness
 with next actions. Branch `feat/caravan-foundation`, 2026-12-03. Next.js 16 + React 19 +
 TypeScript strict + PostgreSQL 17 + Drizzle + Auth.js (NextAuth v5), with unit, database and
-browser suites (399 unit, 309 database, 2 readiness browser tests passing locally; the wider
-browser suite is unchanged).
+browser suites (486 unit, 427 database, 61 public browser tests and 12 authenticated browser
+tests passing locally).
 
 Exists: the public website (home, about, how it works, who we serve, seven `/for-*` pathways,
 opportunities catalogue and detail, contact, legal drafts, status), content model in `src/content/`,
@@ -115,11 +115,15 @@ Sources of truth:
 ```bash
 npm ci
 npm run dev            # http://localhost:3000
+# Run the unit suite with NODE_ENV=test and without AUTH_SECRET/DATABASE_URL inherited,
+# otherwise health and auth-boundary tests see a real secret and a non-test environment.
 npm run verify         # format:check + lint + typecheck + test:unit + build
 npm run test:unit      # unit + API tests, no database
 npm run test:db        # database integration tests, needs TEST_DATABASE_URL
 npm run build && npm run test:e2e   # Playwright against the production build
 npm run test:e2e:auth  # auth flows; builds, uses the test database and the mail outbox
+npm run retention:run -- --dry-run     # report only; omit --dry-run to execute
+npm run mfa:reset -- --email <address> --reason "<why>"   # clears TOTP and recovery codes
 npm run db:generate / db:migrate / db:status / db:check
 npm run db:seed        # reference data only, idempotent
 npm run discovery:run -- --source <slug> [--dry-run]   # needs DISCOVERY_ENABLED + DISCOVERY_ALLOW_NETWORK

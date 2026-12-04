@@ -4,6 +4,12 @@ import { isAuthUsable } from "@/modules/auth/readiness";
 import { getConfigReadiness, getEnv } from "@/modules/config/env";
 import { getPaymentStatus } from "@/modules/config/payments";
 import {
+  configuredRateLimitBackend,
+  rateLimitFailMode,
+  type RateLimitBackend,
+} from "@/lib/rate-limit";
+import { isMfaConfigured } from "@/modules/security/secrets";
+import {
   getDatabase,
   isDatabaseConfigured,
   pingDatabase,
@@ -62,6 +68,20 @@ export interface ReadinessReport {
     };
     readonly storage: { readonly state: CheckState; readonly detail: string };
     readonly email: { readonly state: CheckState; readonly detail: string };
+    readonly rateLimit: {
+      readonly state: CheckState;
+      readonly backend: RateLimitBackend;
+      readonly shared: boolean;
+      readonly failMode: "closed" | "open";
+      readonly detail: string;
+    };
+    readonly mfa: {
+      readonly state: CheckState;
+      readonly configured: boolean;
+      readonly enforcement: "optional" | "required";
+      readonly detail: string;
+    };
+    readonly scheduler: { readonly state: CheckState; readonly detail: string };
   };
   /** Checks that make the build unable to serve its current capabilities. */
   readonly blocking: readonly string[];
@@ -110,6 +130,77 @@ function checkEmail(): { state: CheckState; detail: string } {
   return { state: "READY", detail: `Email provider: ${provider}.` };
 }
 
+async function checkRateLimitBackend(): Promise<ReadinessReport["checks"]["rateLimit"]> {
+  const backend = configuredRateLimitBackend();
+  const failMode = rateLimitFailMode();
+  if (backend === "memory") {
+    return {
+      state: "NOT_CONFIGURED",
+      backend,
+      shared: false,
+      failMode,
+      detail:
+        "In-memory counters are per process. Set RATE_LIMIT_BACKEND=postgres before running more than one instance.",
+    };
+  }
+  try {
+    const { createPostgresRateLimitStore } =
+      await import("@/modules/security/rate-limit-postgres");
+    const reachable = await createPostgresRateLimitStore().ping();
+    return {
+      state: reachable ? "READY" : "UNAVAILABLE",
+      backend,
+      shared: true,
+      failMode,
+      detail: reachable
+        ? "Counters are shared through PostgreSQL and increment atomically."
+        : "The PostgreSQL rate-limit table could not be read.",
+    };
+  } catch {
+    return {
+      state: "UNAVAILABLE",
+      backend,
+      shared: true,
+      failMode,
+      detail: "The PostgreSQL rate-limit store could not be reached.",
+    };
+  }
+}
+
+function checkMfa(): ReadinessReport["checks"]["mfa"] {
+  const configured = isMfaConfigured();
+  const enforcement =
+    getEnv("MFA_ENFORCEMENT") === "required"
+      ? ("required" as const)
+      : ("optional" as const);
+  if (!configured) {
+    return {
+      state: "NOT_CONFIGURED",
+      configured,
+      enforcement,
+      detail:
+        "MFA_ENCRYPTION_KEY is not set, so second-factor enrolment is refused. Administrative accounts rely on a password only.",
+    };
+  }
+  return {
+    state: "READY",
+    configured,
+    enforcement,
+    detail:
+      enforcement === "required"
+        ? "Second factor is configured and required for privileged access."
+        : "Second factor is configured but optional. Set MFA_ENFORCEMENT=required after operators enrol.",
+  };
+}
+
+function checkScheduler(): ReadinessReport["checks"]["scheduler"] {
+  return {
+    state: "NOT_CONFIGURED",
+    detail:
+      "No scheduler is deployed. Retention and discovery jobs run only when invoked manually.",
+  };
+}
+
 export async function getReadiness(): Promise<ReadinessReport> {
   const config = getConfigReadiness();
   const blocking: string[] = [];
@@ -142,6 +233,16 @@ export async function getReadiness(): Promise<ReadinessReport> {
 
   const payments = getPaymentStatus();
   const authUsable = isAuthUsable();
+  const rateLimit = await checkRateLimitBackend();
+  const mfa = checkMfa();
+  const scheduler = checkScheduler();
+
+  if (rateLimit.backend === "postgres" && rateLimit.state !== "READY") {
+    blocking.push("rateLimit");
+  }
+  if (mfa.enforcement === "required" && !mfa.configured) {
+    blocking.push("mfa");
+  }
 
   const report: ReadinessReport = {
     status: "READY",
@@ -178,6 +279,9 @@ export async function getReadiness(): Promise<ReadinessReport> {
       },
       storage: checkStorage(),
       email: checkEmail(),
+      rateLimit,
+      mfa,
+      scheduler,
     },
     blocking,
   };

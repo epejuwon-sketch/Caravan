@@ -56,9 +56,15 @@ export function jsonError(
     error: appError,
   });
 
+  const retryAfter = appError.details?.retryAfterSeconds;
+  const retryHeaders =
+    appError.code === "RATE_LIMITED" && typeof retryAfter === "number"
+      ? { "retry-after": String(retryAfter) }
+      : {};
+
   return NextResponse.json<ApiFailureBody>(body, {
     status: appError.status,
     ...init,
-    headers: { "cache-control": "no-store", ...init.headers },
+    headers: { "cache-control": "no-store", ...retryHeaders, ...init.headers },
   });
 }

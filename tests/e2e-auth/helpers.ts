@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -30,7 +31,17 @@ export async function waitForHydration(page: Page, selector = "form"): Promise<v
   }, selector);
 }
 
+/**
+ * Each account gets its own caller address so per-caller rate limits do not
+ * collide between scenarios in a single run.
+ */
+function callerFor(email: string): string {
+  const digest = createHash("sha256").update(email).digest();
+  return `198.51.100.${(digest[0]! % 250) + 1}`;
+}
+
 export async function register(page: Page, email: string): Promise<void> {
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": callerFor(email) });
   await page.goto("/register");
   await waitForHydration(page);
   await page.getByLabel("Email address").fill(email);
@@ -44,6 +55,7 @@ export async function signIn(
   email: string,
   password = PASSWORD,
 ): Promise<void> {
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": callerFor(email) });
   await page.goto("/login");
   await waitForHydration(page);
   await page.getByLabel("Email address").fill(email);

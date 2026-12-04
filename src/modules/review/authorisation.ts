@@ -8,6 +8,7 @@ import type { Actor } from "@/modules/auth/actor";
 import type { Database } from "@/modules/database/client";
 import { recordAuditEvent } from "@/modules/database/repositories/audit";
 import * as repo from "@/modules/database/repositories/review";
+import { assertMfaSatisfied } from "@/modules/security/mfa";
 import {
   reviewAssignments,
   users,
@@ -76,6 +77,7 @@ export async function requireReviewer(
       details: { permission },
     });
   }
+  await assertMfaSatisfied(db, actor);
   return { userId: actor.userId, email: actor.email, permissions: access.permissions };
 }
 

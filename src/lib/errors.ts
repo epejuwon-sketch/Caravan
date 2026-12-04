@@ -71,6 +71,12 @@ export function isAppError(value: unknown): value is AppError {
 
 export function toAppError(value: unknown): AppError {
   if (isAppError(value)) return value;
+  if (value instanceof Error && value.name === "RateLimitStoreUnavailableError") {
+    return new AppError(
+      "Request protection is unavailable, so the request was refused.",
+      { code: "DATABASE_UNAVAILABLE", details: { retryAfterSeconds: 30 }, cause: value },
+    );
+  }
   return new AppError("An unexpected error occurred.", {
     code: "INTERNAL",
     expose: false,

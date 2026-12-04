@@ -201,6 +201,41 @@ export const ENV_SPECS: readonly EnvSpec[] = [
     description: "Flutterwave webhook verification hash.",
   },
   {
+    key: "RATE_LIMIT_BACKEND",
+    classification: "OPTIONAL",
+    kind: "enum",
+    allowedValues: ["memory", "postgres"],
+    defaultValue: "memory",
+    description:
+      "Rate-limit store. `postgres` shares counters across instances; `memory` is single-instance only.",
+  },
+  {
+    key: "RATE_LIMIT_FAIL_MODE",
+    classification: "OPTIONAL",
+    kind: "enum",
+    allowedValues: ["closed", "open"],
+    defaultValue: "closed",
+    description:
+      "Behaviour when the rate-limit store is unreachable. Sensitive buckets always fail closed.",
+  },
+  {
+    key: "MFA_ENCRYPTION_KEY",
+    classification: "OPTIONAL",
+    kind: "secret",
+    pattern: /^[A-Za-z0-9+/=]{43,44}$/,
+    description:
+      "Base64 32-byte key used to encrypt TOTP secrets at rest. Required to enrol MFA.",
+  },
+  {
+    key: "MFA_ENFORCEMENT",
+    classification: "OPTIONAL",
+    kind: "enum",
+    allowedValues: ["optional", "required"],
+    defaultValue: "optional",
+    description:
+      "`required` refuses privileged access to accounts without a verified second factor. Enable only after operators have enrolled.",
+  },
+  {
     key: "BILLING_LIVE_ENABLED",
     classification: "PRODUCTION_REQUIRED",
     kind: "boolean",

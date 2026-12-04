@@ -19,6 +19,9 @@ const CHECK_LABELS: readonly (readonly [string, string])[] = [
   ["payments", "Payments"],
   ["storage", "Document storage"],
   ["email", "Email"],
+  ["rateLimit", "Rate limits"],
+  ["mfa", "Second factor"],
+  ["scheduler", "Scheduled jobs"],
 ];
 
 type Checks = Awaited<ReturnType<typeof getReadiness>>["checks"];
@@ -55,6 +58,12 @@ function detailFor(key: string, checks: Checks): string {
       return checks.storage.detail;
     case "email":
       return checks.email.detail;
+    case "rateLimit":
+      return `${checks.rateLimit.detail} Backend: ${checks.rateLimit.backend}.`;
+    case "mfa":
+      return checks.mfa.detail;
+    case "scheduler":
+      return checks.scheduler.detail;
     default:
       return "";
   }
@@ -76,6 +85,12 @@ function stateFor(key: string, checks: Checks): string {
       return checks.storage.state;
     case "email":
       return checks.email.state;
+    case "rateLimit":
+      return checks.rateLimit.state;
+    case "mfa":
+      return checks.mfa.state;
+    case "scheduler":
+      return checks.scheduler.state;
     default:
       return "UNKNOWN";
   }

@@ -1003,3 +1003,40 @@ isolation per instrument, URL-driven filtering, keyword combination, empty
 state, clear-filters, keyboard-only operation and a 375 px viewport. The
 fixtures are created by `scripts/e2e-fixtures.ts`, are prefixed `E2E Fixture`,
 and the script refuses to run with `NODE_ENV=production` or without an explicit `E2E_FIXTURES_ALLOWED=1` confirmation. CI seeds them with `npm run e2e:fixtures` before the browser job.
+
+## 21. Prompt 10 update — final hardening, security and launch readiness (2026-12-04, branch `feat/caravan-foundation`)
+
+**Scope.** Close the security items P17 assigned to this stage and verify the product in a browser.
+No redesign, no architecture change, no data deletion.
+
+**What changed.**
+
+| Area | Change | Evidence |
+|------|--------|----------|
+| Second factor | TOTP service with ±1 step drift and replay refusal; AES-256-GCM secrets at rest; Argon2 recovery codes shown once; `/account/security` and `/api/v1/account/mfa*` | `tests/unit/totp.test.ts`, `tests/db/mfa.test.ts`, `tests/api/mfa.test.ts` |
+| Rate limiting | PostgreSQL store with SHA-256 bucket digests; `RATE_LIMIT_BACKEND`, `RATE_LIMIT_FAIL_MODE`; sensitive buckets fail closed | `tests/db/rate-limit-postgres.test.ts`, `tests/unit/rate-limit-policies.test.ts` |
+| Retention | Dry-run by default, explicit execution, one `retention_runs` row per invocation | `tests/db/retention.test.ts`, `scripts/retention-run.ts` |
+| Readiness | `rateLimit`, `mfa` and `scheduler` checks with explicit states, surfaced on `/status` | `tests/unit/health.test.ts`, `tests/e2e/security.spec.ts` |
+| Documentation | `docs/operations/SECURITY_OPERATIONS.md`; `docs/SECURITY.md` controls and gaps; `.env.example` | files in the tree |
+| Tests | The authenticated browser suite now uses a per-account caller bucket so the register limit does not collide between scenarios | `tests/e2e-auth/helpers.ts`; 12/12 passed |
+
+**Database.** 93 public tables, 26 migrations, `npm run db:status` → `UP_TO_DATE`.
+
+**Verification run (local production build).**
+
+| Gate | Result |
+|------|--------|
+| `vitest --project unit` | 486/486, 49 files |
+| `vitest --project db` | 427/427, 37 files |
+| `playwright test` | 61 passed |
+| `playwright test --config playwright.auth.config.ts` | 12 passed |
+| `tsc --noEmit`, `eslint .`, `prettier --check .`, `next build` | exit 0 |
+
+**Environment note.** A shell with `NODE_ENV=development` and a populated `.env.local` makes the
+unit project see a real `AUTH_SECRET` and a non-test environment; the unit suite must be run with
+`NODE_ENV=test` and without `AUTH_SECRET`/`DATABASE_URL` inherited. This is an operator error, not
+a code defect, and is recorded here so the numbers above are reproducible.
+
+**Still not ready for launch.** No hosting, no managed database, no object storage, no email
+provider, no scheduler, no enrolled operator MFA, and no real opportunity data. Readiness reports
+these as `NOT_CONFIGURED` rather than hiding them.

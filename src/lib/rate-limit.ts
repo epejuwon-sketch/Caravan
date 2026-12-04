@@ -1,10 +1,10 @@
 /**
- * Rate limiting integration point.
+ * Rate limiting core.
  *
- * The in-memory store is process-local and intended for development and single
- * instance deployments. A shared store (Redis) must replace it before running
- * more than one instance; the interface is deliberately small so that swap
- * does not touch call sites.
+ * The store is pluggable: `memory` is process-local and only safe for a single
+ * instance; `postgres` shares counters atomically across instances. When the
+ * configured store cannot be reached, sensitive callers fail closed rather than
+ * silently becoming unlimited.
  */
 
 export interface RateLimitEntry {
@@ -47,12 +47,54 @@ export class MemoryRateLimitStore implements RateLimitStore {
   }
 }
 
+export class RateLimitStoreUnavailableError extends Error {
+  constructor(cause?: unknown) {
+    super("The rate-limit store is unavailable.", { cause });
+    this.name = "RateLimitStoreUnavailableError";
+  }
+}
+
+export type RateLimitBackend = "memory" | "postgres";
+
+export function configuredRateLimitBackend(): RateLimitBackend {
+  return process.env.RATE_LIMIT_BACKEND === "postgres" ? "postgres" : "memory";
+}
+
+export function rateLimitFailMode(): "closed" | "open" {
+  return process.env.RATE_LIMIT_FAIL_MODE === "open" ? "open" : "closed";
+}
+
+const memoryStore = new MemoryRateLimitStore();
+let override: RateLimitStore | null = null;
+let sharedStore: RateLimitStore | null = null;
+
+/** Test seam: replaces the store for the current process. */
+export function setRateLimitStore(store: RateLimitStore | null): void {
+  override = store;
+}
+
+export function defaultRateLimitStore(): RateLimitStore {
+  return override ?? memoryStore;
+}
+
+async function resolveStore(): Promise<RateLimitStore> {
+  if (override) return override;
+  if (configuredRateLimitBackend() === "memory") return memoryStore;
+  if (sharedStore) return sharedStore;
+  const { createPostgresRateLimitStore } =
+    await import("@/modules/security/rate-limit-postgres");
+  sharedStore = createPostgresRateLimitStore();
+  return sharedStore;
+}
+
 export interface RateLimitOptions {
   readonly key: string;
   readonly limit: number;
   readonly windowMs: number;
   readonly store?: RateLimitStore;
   readonly now?: number;
+  /** Sensitive buckets must not degrade to unlimited when the store fails. */
+  readonly failClosed?: boolean;
 }
 
 export interface RateLimitResult {
@@ -61,24 +103,36 @@ export interface RateLimitResult {
   readonly remaining: number;
   readonly resetAt: number;
   readonly retryAfterSeconds: number;
+  readonly degraded?: boolean;
 }
-
-export const defaultRateLimitStore = new MemoryRateLimitStore();
 
 export async function checkRateLimit(
   options: RateLimitOptions,
 ): Promise<RateLimitResult> {
-  const store = options.store ?? defaultRateLimitStore;
+  const store = options.store ?? (await resolveStore());
   const now = options.now ?? Date.now();
-  const entry = await store.increment(options.key, options.windowMs, now);
-  const remaining = Math.max(0, options.limit - entry.count);
+  const failClosed = options.failClosed ?? true;
 
+  let entry: RateLimitEntry;
+  let degraded = false;
+  try {
+    entry = await store.increment(options.key, options.windowMs, now);
+  } catch (error) {
+    if (failClosed || rateLimitFailMode() === "closed") {
+      throw new RateLimitStoreUnavailableError(error);
+    }
+    entry = await memoryStore.increment(options.key, options.windowMs, now);
+    degraded = true;
+  }
+
+  const remaining = Math.max(0, options.limit - entry.count);
   return {
     allowed: entry.count <= options.limit,
     limit: options.limit,
     remaining,
     resetAt: entry.resetAt,
     retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
+    degraded,
   };
 }
 

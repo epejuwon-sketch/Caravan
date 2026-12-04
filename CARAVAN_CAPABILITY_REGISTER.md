@@ -317,3 +317,18 @@ been exercised against a live funder page.
 | F-15 | `robots.txt` crawl-delay honoured | TESTED | `parseRobots` returns `{ rules, crawlDelayMs }`; P12-05 | P12 |
 | F-16 | Reviewer sees provenance, field coverage and evidence age on one screen | VERIFIED | review detail page renders the three sections ahead of the evidence list (P12-10, P12-11); permanent browser test still owed | P12 |
 | F-17 | SSRF-safe client reaches real publishers | VERIFIED | pinned-address `lookup` fixed for Node's dual-stack address request; live HTTPS retrieval returned HTTP 200 with a 34,852-byte body (P12-06, P12-D1) | P12 |
+
+## Final hardening, security and launch readiness (Prompt 10)
+
+| ID | Capability | Status | Evidence | Stage |
+|----|------------|--------|----------|-------|
+| F-18 | Second factor (TOTP) with encrypted secrets at rest | TESTED | `src/modules/security/totp.ts`, `src/modules/security/mfa.ts`; `tests/unit/totp.test.ts`, `tests/db/mfa.test.ts` (8 tests); secrets stored as AES-256-GCM ciphertext, recovery codes as Argon2 hashes shown once | Prompt 10 |
+| F-19 | Recovery codes and operator-assisted reset | TESTED | `tests/db/mfa.test.ts` › recovery code is single-use; `scripts/mfa-reset.ts` clears secret and codes and writes an audit event | Prompt 10 |
+| F-20 | `/account/security` self-service page | VERIFIED | Build lists `/account/security`; `tests/e2e/security.spec.ts` › signed-out redirect to `/login?next=/account/security` | Prompt 10 |
+| F-21 | MFA API refuses unauthenticated and cross-site callers | VERIFIED | `tests/e2e/security.spec.ts` › 401 `UNAUTHORIZED`; cross-site enrolment 401/403; `tests/api/mfa.test.ts` | Prompt 10 |
+| F-22 | Shared rate-limit store with hashed bucket keys | TESTED | `src/modules/security/rate-limit-postgres.ts`; `tests/db/rate-limit-postgres.test.ts` (4 tests); only SHA-256 digests are stored | Prompt 10 |
+| F-23 | Fail-closed behaviour for sensitive buckets | TESTED | `tests/unit/rate-limit-policies.test.ts`; `RATE_LIMIT_FAIL_MODE` documented in `.env.example` and `docs/SECURITY.md` | Prompt 10 |
+| F-24 | Retention runs with dry-run, per-category counts and a record per run | TESTED | `src/modules/retention/service.ts`, `scripts/retention-run.ts`; `tests/db/retention.test.ts` (6 tests) | Prompt 10 |
+| F-25 | Readiness reports security subsystems honestly | VERIFIED | `checks.rateLimit`, `checks.mfa`, `checks.scheduler` in `GET /api/health/ready`; `/status` rows; `tests/unit/health.test.ts`, `tests/e2e/security.spec.ts` (6 tests) | Prompt 10 |
+| F-26 | Scheduled execution of retention and discovery jobs | NOT_IMPLEMENTED | `checks.scheduler` reports `NOT_CONFIGURED`; both jobs are manual (`retention:run`, `discovery:run`) | P18 |
+| F-27 | Second factor enforced for privileged accounts | PARTIALLY_IMPLEMENTED | `MFA_ENFORCEMENT=required` exists and is reported by readiness; no operator has enrolled because no production key is set | P17 |
