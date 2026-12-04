@@ -8,8 +8,8 @@ import "./load-env";
  * prefixed "E2E Fixture" and every provider is named as a fixture, so a human
  * reading the catalogue cannot mistake them for live data.
  *
- * Refuses to run against the database named in DATABASE_URL unless
- * ALLOW_FIXTURES_ON_DATABASE=true, and refuses to run when NODE_ENV=production.
+ * Refuses to run unless E2E_FIXTURES_ALLOWED=1, and refuses outright when
+ * NODE_ENV=production, so a stray invocation cannot seed a live database.
  */
 import { sql } from "drizzle-orm";
 
@@ -84,6 +84,9 @@ async function ensureReviewer(): Promise<string> {
 async function main(): Promise<void> {
   if (process.env.NODE_ENV === "production") {
     throw new Error("Refusing to create fixtures with NODE_ENV=production.");
+  }
+  if (process.env.E2E_FIXTURES_ALLOWED !== "1") {
+    throw new Error("Set E2E_FIXTURES_ALLOWED=1 to confirm this database is scratch.");
   }
   if (!isDatabaseConfigured()) throw new Error("DATABASE_URL is not configured.");
 

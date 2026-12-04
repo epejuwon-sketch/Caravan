@@ -31,7 +31,8 @@
     "test:e2e:auth": "playwright test --config playwright.auth.config.ts",
     "discovery:run": "tsx scripts/discovery-run.ts",
     "reviewer:provision": "tsx scripts/reviewer-provision.ts",
-    "review:sweep": "tsx scripts/review-sweep.ts"
+    "review:sweep": "tsx scripts/review-sweep.ts",
+    "e2e:fixtures": "tsx --conditions=react-server scripts/e2e-fixtures.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

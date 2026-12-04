@@ -297,5 +297,6 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
   terms/robots and walks the real lifecycle.
 - A new table must be added to the inventories in `tests/db/migrations.test.ts`
   and `tests/db/schema.test.ts`, or those suites fail by design.
-- Browser tests for the catalogue need `scripts/e2e-fixtures.ts` run against a
-  scratch database first, then the server started on that database.
+- Browser tests for the catalogue need `npm run e2e:fixtures` (with
+  `E2E_FIXTURES_ALLOWED=1` and a scratch `DATABASE_URL`) before the server is
+  started on that database. CI does this in the browser job.

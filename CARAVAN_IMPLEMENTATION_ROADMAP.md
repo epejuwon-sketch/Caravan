@@ -603,7 +603,8 @@ a scratch database: 61 tables, 14 migrations, 48 enum types, no invalid foreign
 keys, second apply is a no-op.
 
 **Tests.** Unit 351/351 (32 files), database 300/300 (22 files), browser 8/8 for
-the instrument filter. Type, lint and Prettier clean.
+the instrument filter. Type, lint and Prettier clean. CI seeds the labelled
+fixtures with `npm run e2e:fixtures` before running Playwright.
 
 **Not delivered, deliberately.** No live crawl, no partner connector, no
 scheduler, no admin UI for sources. Those are P12 and P15 work.

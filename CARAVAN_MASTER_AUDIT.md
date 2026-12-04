@@ -1002,4 +1002,4 @@ tests now drive the real page against a real database with labelled fixtures:
 isolation per instrument, URL-driven filtering, keyword combination, empty
 state, clear-filters, keyboard-only operation and a 375 px viewport. The
 fixtures are created by `scripts/e2e-fixtures.ts`, are prefixed `E2E Fixture`,
-and the script refuses to run with `NODE_ENV=production`.
+and the script refuses to run with `NODE_ENV=production` or without an explicit `E2E_FIXTURES_ALLOWED=1` confirmation. CI seeds them with `npm run e2e:fixtures` before the browser job.
