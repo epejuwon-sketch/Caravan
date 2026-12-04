@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createAssessmentRoute } from "@/app/api/v1/assessments/route";
 import { GET as searchGET } from "@/app/api/v1/opportunities/route";
+import { createSourcesRoute } from "@/app/api/v1/sources/route";
 import { createProfileRoute } from "@/app/api/v1/profiles/route";
 import type { Database } from "@/modules/database/client";
 
@@ -118,5 +119,13 @@ describe("public search endpoint validation", () => {
       new Request("http://localhost/api/v1/opportunities?pageSize=1000"),
     );
     expect(response.status).toBe(400);
+  });
+
+  it("refuses the source registry without a session, before touching the database", async () => {
+    const route = createSourcesRoute({ actor: NO_ACTOR, db: UNREACHABLE_DB });
+    const response = await route.GET(jsonRequest("http://localhost/api/v1/sources"));
+    const body = (await response.json()) as FailureBody;
+    expect(response.status).toBe(401);
+    expect(body.error.code).toBe("UNAUTHORIZED");
   });
 });

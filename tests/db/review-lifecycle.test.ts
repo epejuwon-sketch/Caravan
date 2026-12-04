@@ -24,6 +24,7 @@ import {
   withdrawOpportunity,
 } from "@/modules/review/verification";
 
+import { activateSource } from "./source-helpers";
 import { captureError, truncateRegistry } from "./registry-helpers";
 import {
   countAudit,
@@ -306,6 +307,7 @@ describe("material change handling", () => {
   it("suspends a published record when its deadline changes materially", async () => {
     const setup = await publishSetup("material-change");
     const source = await registerSource(getDatabase(), ADMIN, SOURCE_INPUT);
+    await activateSource(source.id);
     await runSource(
       getDatabase(),
       DISCOVERY,
@@ -354,6 +356,7 @@ describe("material change handling", () => {
       ...SOURCE_INPUT,
       slug: "task-close-source",
     });
+    await activateSource(source.id);
     await runSource(
       getDatabase(),
       DISCOVERY,
@@ -412,6 +415,7 @@ describe("material change handling", () => {
       ...SOURCE_INPUT,
       slug: "cosmetic-source",
     });
+    await activateSource(source.id);
     await runSource(
       getDatabase(),
       DISCOVERY,

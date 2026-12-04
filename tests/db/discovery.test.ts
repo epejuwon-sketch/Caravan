@@ -18,7 +18,7 @@ import { seedReferenceData } from "@/modules/database/seed/reference-data";
 import { importCuratedOpportunities } from "@/modules/discovery/import/curated";
 import { runSource } from "@/modules/discovery/ingestion/pipeline";
 import * as discoveryRepo from "@/modules/discovery/repositories";
-import { registerSource } from "@/modules/discovery/repositories/sources";
+import { findSourceById, registerSource } from "@/modules/discovery/repositories/sources";
 import type { Fetcher, FetchResult } from "@/modules/discovery/retrieval/fetcher";
 import type { DiscoverySourceInput } from "@/modules/discovery/schemas";
 
@@ -29,6 +29,7 @@ import {
   makeUser,
   truncateRegistry,
 } from "./registry-helpers";
+import { activateSource } from "./source-helpers";
 
 const ADMIN = systemContext("admin_console");
 const DISCOVERY = systemContext("discovery");
@@ -105,7 +106,9 @@ function standardPages(womenPage = WOMEN_PAGE): Record<string, FetchResult | Err
 }
 
 async function register(): Promise<Awaited<ReturnType<typeof registerSource>>> {
-  return registerSource(getDatabase(), ADMIN, SOURCE_INPUT);
+  const source = await registerSource(getDatabase(), ADMIN, SOURCE_INPUT);
+  await activateSource(source.id);
+  return (await findSourceById(getDatabase(), ADMIN, source.id)) ?? source;
 }
 
 async function count(
@@ -128,10 +131,11 @@ beforeEach(async () => {
 
 describe("source registry", () => {
   it("lets an administrator register a source with a domain allow-list", async () => {
-    const source = await register();
+    const source = await registerSource(getDatabase(), ADMIN, SOURCE_INPUT);
     expect(source.slug).toBe("example-foundation");
     expect(source.allowedDomains).toEqual(["example.org"]);
-    expect(source.status).toBe("active");
+    // Registration is not activation: a new source waits for a review.
+    expect(source.status).toBe("discovered");
   });
 
   it("refuses registration from the discovery context", async () => {
@@ -191,6 +195,9 @@ describe("ingestion", () => {
       draftCount: 2,
       failedCount: 0,
     });
+    // Provenance: the run records which connector and version produced it.
+    expect(result.run.connectorId).toBe("html");
+    expect(result.run.connectorVersion).toBe("1.0.0");
 
     const db = getDatabase();
     const drafts = await db.select().from(opportunities);

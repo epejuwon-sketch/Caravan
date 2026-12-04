@@ -280,3 +280,22 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
   for a sparse map.
 - The eligibility profile country is a foreign key: tests must use a seeded
   country (`NG`, `GB`), not an arbitrary ISO code.
+
+## Gotchas learned in P11
+
+- `server-only` modules throw under plain `tsx`. Scripts that import the
+  repositories must run with `npx tsx --conditions=react-server <script>`.
+- Next.js refuses two sibling dynamic segments with different parameter names.
+  `/api/v1/opportunities/[slug]` already exists, so reviewer routes live under
+  `/api/v1/review/opportunities/[id]/…` instead of `opportunities/[id]`.
+- Drizzle's raw `sql` template does not serialise `Date` even for a
+  `timestamptz` comparison; bind `date.toISOString()` and cast.
+- `audit_events_user_actor` requires a non-null user when `actor_type = 'user'`.
+  Derive the actor type from the context: `actorIdOf(context) ? "user" : "system"`.
+- Registering a discovery source no longer makes it runnable. Tests must call
+  `activateSource()` from `tests/db/source-helpers.ts`, which records permitted
+  terms/robots and walks the real lifecycle.
+- A new table must be added to the inventories in `tests/db/migrations.test.ts`
+  and `tests/db/schema.test.ts`, or those suites fail by design.
+- Browser tests for the catalogue need `scripts/e2e-fixtures.ts` run against a
+  scratch database first, then the server started on that database.

@@ -57,6 +57,12 @@ export const discoverySourceInputSchema = z.object({
   allowedDomains: z.array(domain).min(1).max(20),
   pollingIntervalMinutes: z.number().int().min(15).max(10080).default(1440),
   reliability: z.enum(sourceReliability.enumValues).default("unknown"),
+  description: z.string().trim().min(10).max(2000).nullable().optional(),
+  publisher: z.string().trim().min(2).max(200).nullable().optional(),
+  /** The publisher's own opportunity listing, when it has one. */
+  opportunitiesUrl: httpsUrl.nullable().optional(),
+  contactUrl: httpsUrl.nullable().optional(),
+  jurisdictions: z.array(z.string().trim().min(2).max(60)).max(20).optional(),
   config: z.record(z.string(), z.unknown()).default({}),
 });
 export type DiscoverySourceInput = z.infer<typeof discoverySourceInputSchema>;

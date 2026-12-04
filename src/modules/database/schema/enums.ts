@@ -253,6 +253,51 @@ export const reviewerPermission = pgEnum("reviewer_permission", [
   "review_opportunity.publish",
   "review_opportunity.withdraw",
   "review_source.recheck",
+  "source.read",
+  "source.manage",
+  "discovery.run",
+]);
+
+/**
+ * Reliability *grade* is a judgement about how much a publisher can be trusted.
+ * It is deliberately separate from `sourceReliability`, which records whether
+ * evidence came from the primary publisher or a third party, and from
+ * `sourceHealth`, which records whether the source is currently reachable.
+ */
+export const sourceReliabilityGrade = pgEnum("source_reliability_grade", [
+  "unknown",
+  "low",
+  "medium",
+  "high",
+  "under_review",
+]);
+
+/** Operational health. A reachable publisher can be healthy while untrusted. */
+export const sourceHealth = pgEnum("source_health", [
+  "unknown",
+  "healthy",
+  "degraded",
+  "failing",
+  "blocked",
+]);
+
+/** Terms-of-use and robots review outcomes, kept per source. */
+export const sourceComplianceStatus = pgEnum("source_compliance_status", [
+  "not_reviewed",
+  "permitted",
+  "restricted",
+  "prohibited",
+]);
+
+export const sourceReviewDecision = pgEnum("source_review_decision", [
+  "review",
+  "approve",
+  "reject",
+  "suspend",
+  "reinstate",
+  "degrade",
+  "block",
+  "retire",
 ]);
 
 export const reviewSubjectType = pgEnum("review_subject_type", [
@@ -415,6 +460,10 @@ export type DocumentVerificationStatus =
 export type ApplicationStatus = (typeof applicationStatus.enumValues)[number];
 export type ReviewerStatus = (typeof reviewerStatus.enumValues)[number];
 export type ReviewerPermission = (typeof reviewerPermission.enumValues)[number];
+export type SourceReliabilityGrade = (typeof sourceReliabilityGrade.enumValues)[number];
+export type SourceHealth = (typeof sourceHealth.enumValues)[number];
+export type SourceComplianceStatus = (typeof sourceComplianceStatus.enumValues)[number];
+export type SourceReviewDecision = (typeof sourceReviewDecision.enumValues)[number];
 export type ReviewSubjectType = (typeof reviewSubjectType.enumValues)[number];
 export type ReviewTaskType = (typeof reviewTaskType.enumValues)[number];
 export type ReviewTaskStatus = (typeof reviewTaskStatus.enumValues)[number];

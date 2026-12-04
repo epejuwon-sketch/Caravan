@@ -570,3 +570,67 @@ external network call was made.
   behaviour is unverified until P19.
 - No crawl was executed against the seeded sources; they remain `paused`.
 - No funding opportunity was created, verified or published as part of this stage.
+
+## §R — P11 real discovery engine, source governance and provenance (2026-12-03)
+
+Branch `feat/caravan-foundation`. Stage scope: turn the P07 discovery module from
+a pipeline that could run into a governed system that records who may be read,
+why a publisher is trusted, what was observed and what changed.
+
+### Claims verified at this stage
+
+| ID | Claim | Evidence | Observed result | Status |
+|---|---|---|---|---|
+| R-1 | A registered source is inert until a reviewer activates it | `tests/db/source-governance.test.ts` › "registers a source as discovered, not active" | `status = discovered`, `activatedAt = null`, `reliabilityGrade = unknown` | TESTED |
+| R-2 | A newly registered source is not scheduled | same file › "does not schedule a newly registered source" | `listDueSources` returns `[]` | TESTED |
+| R-3 | The lifecycle refuses an illegal jump | same file › "refuses to jump straight from discovered to active" | `CONFLICT`; `canTransition("discovered","active") === false` | TESTED |
+| R-4 | Activation requires a terms review and a robots/access review | same file › "refuses activation while terms or robots are unreviewed" | `CONFLICT` with two named blockers | TESTED |
+| R-5 | A legitimate activation records reviewer, reason, evidence URL and both statuses | same file › "activates after review and records who decided…" | two `discovery_source_reviews` rows, decision `approve`, audit event `discovery.source.status_changed` | TESTED |
+| R-6 | A decision without a substantive reason is refused | same file › "refuses a decision without a real reason" | `BAD_REQUEST` under 10 characters | TESTED |
+| R-7 | The discovery automation cannot approve its own source | same file › "refuses a non-administrative context" | refusal for a `discovery` purpose context | TESTED |
+| R-8 | A retired source cannot be revived directly | same file › "keeps a retired source retired" | `CONFLICT` | TESTED |
+| R-9 | The governance record is append-only | same file › "makes the review record append-only" | `UPDATE` on `discovery_source_reviews` rejected by trigger | TESTED |
+| R-10 | Operational failure degrades health without rewriting trust or lifecycle | same file › "degrades after two failures and blocks after five…" | `health` degraded → blocked; `reliabilityGrade` still `unknown`; `status` still `active` | TESTED |
+| R-11 | A successful retrieval restores health and clears the error class | same file › "recovers to healthy on a successful retrieval" | `health = healthy`, `consecutiveFailures = 0`, `lastErrorClass = null` | TESTED |
+| R-12 | Health reporting states what a human should do next | same file › "reports health with explicit recommendations" | recommendations name terms review, robots review and unassessed reliability | TESTED |
+| R-13 | An error class is a token, not a log line | same file › "rejects an error class that is a sentence" | `BAD_REQUEST` | TESTED |
+| R-14 | Reliability is never `high` on a domain suffix alone | `tests/unit/source-reliability.test.ts` › "does not award high on the strength of an official domain alone" | grade below `high` | TESTED |
+| R-15 | Reliability reaches `high` only with every strong signal | same file › "awards high only when every strong signal is present" | `high` at score ≥ 80 with primary source, official domain, 90%+ retrieval | TESTED |
+| R-16 | Observed corrections or broken links prevent a `high` grade | same file › "drops below high when material corrections or broken links are observed" | grade below `high` | TESTED |
+| R-17 | A third-party republisher is capped below `high` and says why | same file › "never awards high to a third-party republisher" | limitation names the non-official domain | TESTED |
+| R-18 | The grade is explained and inputs are clamped | same file › "explains the grade and clamps out-of-range inputs" | reasons present, score ≤ 100, limitation names the heuristic | TESTED |
+| R-19 | The connector registry is unique, versioned and terms-gated | `tests/unit/connector-registry.test.ts` › "exposes a stable, uniquely identified set" | unique ids, semver versions, `termsReviewRequired` on every connector | TESTED |
+| R-20 | The six built-in retrieval methods are available and accept default config | same file › "marks the six built-in retrieval methods as available" | rss, atom, json_feed, html, xml, text | TESTED |
+| R-21 | A planned connector is refused rather than silently attempted | same file › "refuses a planned connector…" | `json_api` is `planned`; validation fails | TESTED |
+| R-22 | Unknown connectors and invalid configuration are refused | same file › "rejects unknown connectors and invalid configuration" | three refusals | TESTED |
+| R-23 | Attribution is required by every available connector | same file › "declares an attribution requirement…" | `attributionRequired` true on all available connectors | TESTED |
+| R-24 | A run records which connector and version produced it | `tests/db/discovery.test.ts` (existing suite, re-run) | `discovery_runs.connector_id`, `connector_version` populated | TESTED |
+| R-25 | The source registry is not readable without a session | `tests/api/v1.test.ts` › "refuses the source registry without a session…" | 401 `UNAUTHORIZED`; injected database getter never called | TESTED |
+| R-26 | The instrument filter filters, combines, clears and degrades gracefully in a real browser | `tests/e2e/opportunities-instrument.spec.ts` (8 tests) | grant/loan/equity isolation, URL-driven filter, keyword + instrument, empty state, clear, keyboard, 375px viewport | VERIFIED (Chromium, production build, real database) |
+| R-27 | Migrations apply cleanly twice and produce the expected schema | `npx tsx --conditions=react-server scripts/verify-migrations.ts` | 61 tables, 14 migrations, 48 enum types, no invalid foreign keys, second apply is a no-op | VERIFIED |
+| R-28 | The whole suite passes together | `npm run test:unit`; `npm run test:db` | unit 351/351 (32 files); db 300/300 (22 files) | TESTED |
+| R-29 | Type, lint and format gates are clean | `npx tsc --noEmit`; `npm run lint`; `npx prettier --check` | all exit 0 | VERIFIED |
+| R-30 | The production build serves the new governance endpoints | `npm run build` | `/api/v1/sources`, `/api/v1/sources/[id]`, `/api/v1/sources/[id]/health`, `/api/v1/discovery/{executions,executions/[id],duplicates}`, `/api/v1/review/opportunities/[id]/{evidence,changes}` | VERIFIED |
+
+### Defects found and fixed during this stage
+
+| ID | Defect | Evidence | Fix |
+|---|---|---|---|
+| R-D1 | `listDueSources` bound a raw `Date` into a `sql` template and crashed the driver, so a scheduler that passed `now` could not list due sources | `TypeError: The "string" argument must be of type string … Received an instance of Date` from `tests/db/source-governance.test.ts` | bind `now.toISOString()` and cast to `timestamptz` |
+| R-D2 | The source lifecycle allowed registration directly into `active`, so no source was ever reviewed | existing `tests/db/discovery.test.ts` asserted `status = active` after registration | registration now lands in `discovered`; activation goes through `transitionSource` with a recorded decision |
+| R-D3 | Health failures rewrote the lifecycle status, which would have stopped a degraded source from ever being retried | design review while writing `recordSourceFailure` | health is a separate column; only a human moves status |
+| R-D4 | The audit writer used `actor_type = user` with a null actor for internal contexts, violating `audit_events_user_actor` | `23514` on `audit_events` from the governance test | actor type is derived from the context (`system` when no user is present) |
+| R-D5 | Two sibling dynamic segments used different parameter names (`[id]` and `[slug]`) under `opportunities`, which Next.js refuses at boot | `Error: You cannot use different slug names for the same dynamic path ('id' !== 'slug')` | reviewer-scoped evidence and change routes moved under `/api/v1/review/opportunities/[id]/…` |
+| R-D6 | A Drizzle snapshot id collision made two migrations share one identity, so `drizzle-kit` could not diff reliably | duplicate snapshot `id` in `meta/0010` and `meta/0011` | regenerated UUIDs and relinked the `prevId` chain |
+| R-D7 | The regenerated migration dropped the append-only trigger on the new review table | migration regenerated without the trigger | trigger re-added to `drizzle/0013_source_governance.sql` and asserted by R-9 |
+
+### Not verified at this stage
+
+- No live crawl of a Nigerian source was performed. Every connector path is
+  exercised with fixtures; the network is never touched by the test suite.
+- `json_api` and `partner_feed` remain `planned`; there is no partner agreement
+  and no fixture from a real partner payload.
+- Reliability grades are computed from a documented heuristic. No source has
+  been graded from real review history yet, because no real review has occurred.
+- The governance endpoints are covered by an unauthenticated refusal test only.
+  Reviewer-authorised reads are covered at the service layer by the db suite.

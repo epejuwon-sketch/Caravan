@@ -24,8 +24,10 @@ import {
 
 export interface StartRunInput {
   readonly sourceId: string;
-  readonly trigger: "manual" | "schedule";
+  readonly trigger: "manual" | "schedule" | "admin";
   readonly requestId?: string | null;
+  readonly connectorId?: string | null;
+  readonly connectorVersion?: string | null;
 }
 
 export async function startRun(
@@ -76,6 +78,8 @@ export async function startRun(
         status: "running",
         initiatedBy: internal.purpose,
         requestId: input.requestId ?? null,
+        connectorId: input.connectorId ?? null,
+        connectorVersion: input.connectorVersion ?? null,
         startedAt: new Date(),
       })
       .returning();

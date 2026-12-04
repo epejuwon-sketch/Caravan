@@ -21,7 +21,9 @@ import {
   type ConnectorMethod,
   type ConnectorStrategy,
 } from "../connectors";
+import { connectorForRetrievalMethod } from "../connectors/registry";
 import { documentFromFeedItem, documentFromHtml } from "../extraction/document";
+import { recordSourceFailure, recordSourceSuccess } from "../governance/health";
 import {
   extractOpportunity,
   isFound,
@@ -61,7 +63,7 @@ export interface PipelineDependencies {
 }
 
 export interface RunSourceOptions {
-  readonly trigger: "manual" | "schedule";
+  readonly trigger: "manual" | "schedule" | "admin";
   readonly requestId?: string | null;
   readonly dryRun?: boolean;
   readonly maxDocuments?: number;
@@ -463,10 +465,13 @@ export async function runSource(
   const maxDocuments = Math.min(options.maxDocuments ?? 10, HARD_MAX_DOCUMENTS);
   const policy = { allowedDomains: source.allowedDomains };
 
+  const connector = connectorForRetrievalMethod(source.retrievalMethod);
   const run = await discoveryRepo.startRun(db, context, {
     sourceId: source.id,
     trigger: options.trigger,
     requestId: options.requestId ?? null,
+    connectorId: connector?.id ?? null,
+    connectorVersion: connector?.version ?? null,
   });
   await discoveryRepo.recordAttempt(db, context, source.id, now);
 
@@ -479,12 +484,15 @@ export async function runSource(
     changedCount: 0,
   };
 
+  let lastErrorClass: string | null = null;
+
   const recordError = async (
     stage: Parameters<typeof discoveryRepo.addRunError>[2]["stage"],
     code: string,
     message: string,
     url?: string,
   ) => {
+    lastErrorClass ??= code;
     counts.failedCount += 1;
     await discoveryRepo.addRunError(db, context, {
       runId: run.id,
@@ -505,6 +513,19 @@ export async function runSource(
       counts,
       errorSummary,
     });
+    // Operational health is recorded next to the run, never instead of it.
+    if (status === "failed") {
+      await recordSourceFailure(db, context, {
+        sourceId: source.id,
+        errorClass: lastErrorClass ?? "retrieval_failed",
+        requestId: options.requestId ?? null,
+      });
+    } else {
+      await recordSourceSuccess(db, context, {
+        sourceId: source.id,
+        requestId: options.requestId ?? null,
+      });
+    }
     return { run: finished, status, counts } satisfies RunSourceResult;
   };
 

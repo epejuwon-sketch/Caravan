@@ -86,7 +86,7 @@ export async function importCuratedFile(
 export async function runSourceBySlug(
   slug: string,
   options: {
-    readonly trigger?: "manual" | "schedule";
+    readonly trigger?: "manual" | "schedule" | "admin";
     readonly dryRun?: boolean;
     readonly maxDocuments?: number;
     readonly requestId?: string | null;

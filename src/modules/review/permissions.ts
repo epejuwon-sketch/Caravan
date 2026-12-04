@@ -24,6 +24,9 @@ export const REVIEWER_PERMISSIONS = [
   "review_opportunity.publish",
   "review_opportunity.withdraw",
   "review_source.recheck",
+  "source.read",
+  "source.manage",
+  "discovery.run",
 ] as const satisfies readonly ReviewerPermission[];
 
 export const PERMISSION_DESCRIPTIONS: Record<ReviewerPermission, string> = {
@@ -41,6 +44,10 @@ export const PERMISSION_DESCRIPTIONS: Record<ReviewerPermission, string> = {
   "review_opportunity.publish": "Publish a verified record to the public catalogue.",
   "review_opportunity.withdraw": "Mark a published record as withdrawn by the funder.",
   "review_source.recheck": "Record a source re-check outcome.",
+  "source.read": "Inspect the discovery source registry and its health.",
+  "source.manage":
+    "Activate, pause, block or retire a source and record the review evidence.",
+  "discovery.run": "Start a permitted discovery execution and inspect its history.",
 };
 
 /** What a new reviewer receives unless an operator withholds it. */

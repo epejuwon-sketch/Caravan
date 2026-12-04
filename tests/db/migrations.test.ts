@@ -62,6 +62,7 @@ describe("migrations on an empty database", () => {
       "discovery_change_assessments",
       "discovery_run_errors",
       "discovery_runs",
+      "discovery_source_reviews",
       "discovery_sources",
       "document_categories",
       "documents",

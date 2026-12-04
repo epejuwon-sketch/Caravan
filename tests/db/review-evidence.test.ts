@@ -22,6 +22,7 @@ import { resolveDuplicate } from "@/modules/review/duplicates";
 import { verifyOpportunity } from "@/modules/review/verification";
 import { eq } from "drizzle-orm";
 
+import { activateSource } from "./source-helpers";
 import { captureError, truncateRegistry } from "./registry-helpers";
 import { countAudit, fullChecklist, makeReviewableOpportunity } from "./review-helpers";
 
@@ -263,6 +264,7 @@ describe("claim conflicts", () => {
 describe("duplicate resolution", () => {
   async function makeCandidateMatch(canonicalOpportunityId: string) {
     const source = await registerSource(getDatabase(), ADMIN, SOURCE_INPUT);
+    await activateSource(source.id);
     const result = await runSource(
       getDatabase(),
       DISCOVERY,
@@ -355,6 +357,7 @@ describe("duplicate resolution", () => {
       ...SOURCE_INPUT,
       slug: "review-source-2",
     });
+    await activateSource(source.id);
     await runSource(
       getDatabase(),
       DISCOVERY,

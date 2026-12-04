@@ -19,6 +19,7 @@ import type { Fetcher, FetchResult } from "@/modules/discovery/retrieval/fetcher
 import type { DiscoverySourceInput } from "@/modules/discovery/schemas";
 
 import { captureError, makeReviewer, truncateRegistry } from "./registry-helpers";
+import { activateSource } from "./source-helpers";
 
 const ADMIN = systemContext("admin_console");
 const DISCOVERY = systemContext("discovery");
@@ -203,6 +204,7 @@ describe("discovery authorisation boundary", () => {
 
   it("cannot resolve a duplicate match", async () => {
     const source = await registerSource(getDatabase(), ADMIN, SOURCE_INPUT);
+    await activateSource(source.id);
     await runSource(
       getDatabase(),
       DISCOVERY,
@@ -241,6 +243,7 @@ describe("discovery authorisation boundary", () => {
 describe("run coordination", () => {
   it("refuses a second live run for the same source", async () => {
     const source = await registerSource(getDatabase(), ADMIN, SOURCE_INPUT);
+    await activateSource(source.id);
     const first = await discoveryRepo.startRun(getDatabase(), DISCOVERY, {
       sourceId: source.id,
       trigger: "manual",
@@ -269,6 +272,7 @@ describe("run coordination", () => {
 
   it("reaps a run that was abandoned", async () => {
     const source = await registerSource(getDatabase(), ADMIN, SOURCE_INPUT);
+    await activateSource(source.id);
     const run = await discoveryRepo.startRun(getDatabase(), DISCOVERY, {
       sourceId: source.id,
       trigger: "schedule",
@@ -287,6 +291,7 @@ describe("run coordination", () => {
 
   it("refuses a run started by a user actor", async () => {
     const source = await registerSource(getDatabase(), ADMIN, SOURCE_INPUT);
+    await activateSource(source.id);
     const user = {
       userId: "00000000-0000-0000-0000-000000000009",
       email: "user@example.com",
@@ -304,6 +309,7 @@ describe("run coordination", () => {
 describe("observation immutability", () => {
   it("keeps the change log append-only", async () => {
     const source = await registerSource(getDatabase(), ADMIN, SOURCE_INPUT);
+    await activateSource(source.id);
     await runSource(
       getDatabase(),
       DISCOVERY,
@@ -340,6 +346,7 @@ describe("observation immutability", () => {
 
   it("never publishes a discovery draft", async () => {
     const source = await registerSource(getDatabase(), ADMIN, SOURCE_INPUT);
+    await activateSource(source.id);
     const result = await runSource(
       getDatabase(),
       DISCOVERY,
@@ -372,6 +379,7 @@ describe("observation immutability", () => {
 describe("candidate isolation", () => {
   it("keeps one candidate row per source and canonical URL", async () => {
     const source = await registerSource(getDatabase(), ADMIN, SOURCE_INPUT);
+    await activateSource(source.id);
     await runSource(
       getDatabase(),
       DISCOVERY,

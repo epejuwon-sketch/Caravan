@@ -19,6 +19,7 @@ import {
   sourceCheckOutcome,
   sourceReliability,
 } from "./enums";
+import { discoveryRuns } from "./discovery";
 import { opportunities } from "./opportunities";
 import { users } from "./users";
 
@@ -60,6 +61,15 @@ export const opportunitySources = pgTable(
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     reviewerNote: text("reviewer_note"),
     contentSha256: char("content_sha256", { length: 64 }),
+    /** The discovery execution that first produced this evidence, when there was one. */
+    discoveryRunId: uuid("discovery_run_id").references(() => discoveryRuns.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    connectorId: varchar("connector_id", { length: 80 }),
+    lastModifiedAt: timestamp("last_modified_at", { withTimezone: true }),
+    /** Short permitted excerpt. Full page copies are never stored. */
+    excerpt: text("excerpt"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

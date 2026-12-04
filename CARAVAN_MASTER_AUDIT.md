@@ -948,3 +948,58 @@ produces a confidently wrong answer.
 - No browser test was run for the new filter; that belongs to P19.
 
 Full evidence rows are in `CARAVAN_VERIFICATION_LEDGER.md` § P (Q-1 … Q-27).
+
+## 20. P11 update — real discovery engine, source governance and provenance (2026-12-03, branch `feat/caravan-foundation`)
+
+### What existed before this stage
+
+P07 built a working ingestion pipeline: fetch, parse, extract, deduplicate,
+create a draft candidate, record errors. It was honest but under-governed. A
+source could be registered straight into `active`, `reliability` was a free-text
+enum with no rationale, health was not tracked, and nothing recorded *why* a
+publisher was allowed to be read. The connector behaviour lived in a `switch` on
+a string, so adding a source format meant editing the pipeline.
+
+### What changed
+
+| Area | Before | After |
+|---|---|---|
+| Source lifecycle | `paused` / `active` / `failed` | `discovered → under_review → active → paused / degraded / blocked / retired`, with a legal-transition table and a recorded decision for every move |
+| Activation | Any admin update could set `active` | Activation requires `terms_review_status = permitted` **and** `robots_review_status = permitted`; both blockers are named in the error |
+| Decision record | None | `discovery_source_reviews`, append-only by trigger: reviewer, decision, reason (≥10 chars), evidence URL, previous and resulting status |
+| Reliability | A static enum value | A documented heuristic over eight observed signals, with reasons, limitations and a hard rule that `high` needs a primary source on an official domain |
+| Health | Not tracked | `health`, `failure_count`, `consecutive_failures`, `last_error_class`, `last_attempt_at`, `last_success_at`; failures never touch trust or lifecycle |
+| Connectors | `switch (source.retrievalMethod)` | `src/modules/discovery/connectors/registry.ts`: descriptors with version, config schema, access policy, capabilities and `available`/`planned` status |
+| Provenance | Run id on the candidate | `discovery_runs.connector_id` / `connector_version`, plus evidence-link columns (`discovery_run_id`, `connector_id`, `last_modified_at`) on `opportunity_evidence` |
+| Reviewer surface | None for sources | `GET /api/v1/sources`, `/sources/[id]`, `/sources/[id]/health`, `/discovery/executions` (+ POST), `/discovery/executions/[id]`, `/discovery/duplicates`, `/review/opportunities/[id]/evidence`, `/review/opportunities/[id]/changes` |
+| Permissions | Review queue and candidate permissions | Added `source.read`, `source.manage`, `discovery.run` |
+
+### The discovery-to-publication boundary, restated with evidence
+
+Automated discovery can still do exactly four things: create a draft candidate,
+propose a source, record an unaccepted evidence claim, and record a run. It
+cannot accept evidence, verify a record, publish it, or move a source's
+lifecycle. `transitionSource` calls `requireSystemContext(context,
+["admin_console"])`, so a `discovery`-purpose context is refused — asserted by
+R-7. Source activation is a human decision with a written reason, not a side
+effect of a successful crawl.
+
+### What remains unproven
+
+- No real Nigerian source has been crawled. The pipeline is proven against
+  fixtures, which is not the same thing.
+- No source carries a real reliability grade, because no real review history
+  exists yet.
+- The governance endpoints have no reviewer-authorised browser test; only the
+  unauthenticated refusal path is covered at the route layer.
+- `json_api` and `partner_feed` connectors are declared and deliberately
+  unimplemented.
+
+### Carry-forward item closed
+
+§3.1 (instrument filter never verified in a browser) is closed. Eight Chromium
+tests now drive the real page against a real database with labelled fixtures:
+isolation per instrument, URL-driven filtering, keyword combination, empty
+state, clear-filters, keyboard-only operation and a 375 px viewport. The
+fixtures are created by `scripts/e2e-fixtures.ts`, are prefixed `E2E Fixture`,
+and the script refuses to run with `NODE_ENV=production`.

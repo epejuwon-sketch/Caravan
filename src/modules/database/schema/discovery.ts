@@ -13,7 +13,14 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { opportunities } from "./opportunities";
-import { sourceReliability } from "./enums";
+import { users } from "./users";
+import {
+  sourceComplianceStatus,
+  sourceHealth,
+  sourceReliability,
+  sourceReliabilityGrade,
+  sourceReviewDecision,
+} from "./enums";
 import { countries } from "./geography";
 
 /**
@@ -47,11 +54,20 @@ export const discoverySourceCategory = [
   "directory",
 ] as const;
 
+/**
+ * Source lifecycle. `discovered` and `under_review` exist so a newly registered
+ * source cannot be crawled before a person has reviewed it; `degraded` and
+ * `blocked` describe operational trouble without implying the publisher is
+ * untrustworthy.
+ */
 export const discoverySourceStatus = [
+  "discovered",
+  "under_review",
   "active",
   "paused",
+  "degraded",
+  "blocked",
   "failed",
-  "under_review",
   "retired",
 ] as const;
 
@@ -67,15 +83,20 @@ export const discoveryRetrievalMethod = [
 export const discoveryStrategy = ["feed_items", "listing_page", "single_page"] as const;
 
 export const discoveryRunStatus = [
+  "scheduled",
   "queued",
   "running",
+  "normalizing",
   "succeeded",
   "partial",
+  "partially_completed",
   "failed",
   "cancelled",
+  "blocked",
+  "retry_pending",
 ] as const;
 
-export const discoveryRunTrigger = ["manual", "schedule"] as const;
+export const discoveryRunTrigger = ["manual", "schedule", "admin"] as const;
 
 export const discoveryCandidateStatus = [
   "new",
@@ -150,6 +171,40 @@ export const discoverySources = pgTable(
     pollingIntervalMinutes: integer("polling_interval_minutes").notNull().default(1440),
     reliability: sourceReliability("reliability").notNull().default("unknown"),
     status: varchar("status", { length: 20 }).notNull().default("active"),
+    description: text("description"),
+    publisher: varchar("publisher", { length: 200 }),
+    /** The page where the publisher lists its own opportunities, when it has one. */
+    opportunitiesUrl: text("opportunities_url"),
+    contactUrl: text("contact_url"),
+    jurisdictions: text("jurisdictions")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    reliabilityGrade: sourceReliabilityGrade("reliability_grade")
+      .notNull()
+      .default("unknown"),
+    /** Why the grade was assigned. Never empty when the grade is not unknown. */
+    reliabilityRationale: jsonb("reliability_rationale")
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    reliabilityReviewedAt: timestamp("reliability_reviewed_at", { withTimezone: true }),
+    health: sourceHealth("health").notNull().default("unknown"),
+    failureCount: integer("failure_count").notNull().default(0),
+    consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+    lastErrorClass: varchar("last_error_class", { length: 40 }),
+    lastVerifiedAt: timestamp("last_verified_at", { withTimezone: true }),
+    discoveredAt: timestamp("discovered_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    activatedAt: timestamp("activated_at", { withTimezone: true }),
+    termsReviewStatus: sourceComplianceStatus("terms_review_status")
+      .notNull()
+      .default("not_reviewed"),
+    robotsReviewStatus: sourceComplianceStatus("robots_review_status")
+      .notNull()
+      .default("not_reviewed"),
+    attributionRequirements: text("attribution_requirements"),
+    evidenceRetentionDays: integer("evidence_retention_days"),
     config: jsonb("config")
       .notNull()
       .default(sql`'{}'::jsonb`),
@@ -182,7 +237,7 @@ export const discoverySources = pgTable(
     ),
     check(
       "discovery_sources_status_valid",
-      sql`${table.status} in ('active','paused','failed','under_review','retired')`,
+      sql`${table.status} in ('discovered','under_review','active','paused','degraded','blocked','failed','retired')`,
     ),
     check(
       "discovery_sources_allowed_domains_present",
@@ -191,6 +246,18 @@ export const discoverySources = pgTable(
     check(
       "discovery_sources_allowed_domains_format",
       sql`array_to_string(${table.allowedDomains}, ',') ~ '^[a-z0-9.-]+(,[a-z0-9.-]+)*$'`,
+    ),
+    check(
+      "discovery_sources_counters_non_negative",
+      sql`${table.failureCount} >= 0 and ${table.consecutiveFailures} >= 0`,
+    ),
+    check(
+      "discovery_sources_retention_positive",
+      sql`${table.evidenceRetentionDays} is null or ${table.evidenceRetentionDays} between 1 and 3650`,
+    ),
+    check(
+      "discovery_sources_opportunities_url_https",
+      sql`${table.opportunitiesUrl} is null or ${table.opportunitiesUrl} ~ '^https://[^[:space:]]+$'`,
     ),
     check(
       "discovery_sources_polling_interval_range",
@@ -219,6 +286,12 @@ export const discoveryRuns = pgTable(
       }),
     trigger: varchar("trigger", { length: 20 }).notNull(),
     status: varchar("status", { length: 20 }).notNull().default("queued"),
+    connectorId: varchar("connector_id", { length: 80 }),
+    connectorVersion: varchar("connector_version", { length: 20 }),
+    durationMs: integer("duration_ms"),
+    rejectedCount: integer("rejected_count").notNull().default(0),
+    retryCount: integer("retry_count").notNull().default(0),
+    errorClass: varchar("error_class", { length: 40 }),
     /** The internal purpose that started the run. Never a user identity. */
     initiatedBy: varchar("initiated_by", { length: 40 }).notNull(),
     requestId: varchar("request_id", { length: 64 }),
@@ -242,9 +315,12 @@ export const discoveryRuns = pgTable(
     index("discovery_runs_status_idx").on(table.status, table.createdAt),
     check(
       "discovery_runs_status_valid",
-      sql`${table.status} in ('queued','running','succeeded','partial','failed','cancelled')`,
+      sql`${table.status} in ('scheduled','queued','running','normalizing','succeeded','partial','partially_completed','failed','cancelled','blocked','retry_pending')`,
     ),
-    check("discovery_runs_trigger_valid", sql`${table.trigger} in ('manual','schedule')`),
+    check(
+      "discovery_runs_trigger_valid",
+      sql`${table.trigger} in ('manual','schedule','admin')`,
+    ),
     check(
       "discovery_runs_initiated_by_valid",
       sql`${table.initiatedBy} in ('discovery','admin_console','background_job')`,
@@ -260,6 +336,51 @@ export const discoveryRuns = pgTable(
     check(
       "discovery_runs_terminal_have_finished_at",
       sql`${table.status} in ('queued','running') or ${table.finishedAt} is not null`,
+    ),
+  ],
+);
+
+/**
+ * Source governance decisions.
+ *
+ * Activation is a reviewed act, so it is recorded here with the evidence the
+ * reviewer looked at. The table is append-only: a later decision adds a row
+ * rather than editing history.
+ */
+export const discoverySourceReviews = pgTable(
+  "discovery_source_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => discoverySources.id, {
+        onDelete: "restrict",
+        onUpdate: "cascade",
+      }),
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    decision: sourceReviewDecision("decision").notNull(),
+    reason: text("reason").notNull(),
+    evidenceUrl: text("evidence_url"),
+    evidenceNotes: text("evidence_notes"),
+    previousStatus: varchar("previous_status", { length: 20 }).notNull(),
+    resultingStatus: varchar("resulting_status", { length: 20 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("discovery_source_reviews_source_created_idx").on(
+      table.sourceId,
+      table.createdAt,
+    ),
+    check(
+      "discovery_source_reviews_reason_length",
+      sql`length(btrim(${table.reason})) >= 10`,
+    ),
+    check(
+      "discovery_source_reviews_evidence_https",
+      sql`${table.evidenceUrl} is null or ${table.evidenceUrl} ~ '^https://[^[:space:]]+$'`,
     ),
   ],
 );

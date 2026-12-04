@@ -49,6 +49,14 @@ export async function registerSource(
       allowedDomains: parsed.allowedDomains,
       pollingIntervalMinutes: parsed.pollingIntervalMinutes,
       reliability: parsed.reliability,
+      // Registration is not activation: a new source starts inert and cannot be
+      // crawled until a reviewer records the activation decision.
+      status: "discovered",
+      description: parsed.description ?? null,
+      publisher: parsed.publisher ?? null,
+      opportunitiesUrl: parsed.opportunitiesUrl ?? null,
+      contactUrl: parsed.contactUrl ?? null,
+      jurisdictions: parsed.jurisdictions ?? [],
       config: parsed.config,
     })
     .onConflictDoNothing()
@@ -118,7 +126,8 @@ export async function listDueSources(
         eq(discoverySources.status, "active"),
         or(
           isNull(discoverySources.lastAttemptAt),
-          sql`${discoverySources.lastAttemptAt} + make_interval(mins => ${discoverySources.pollingIntervalMinutes}) <= ${now}`,
+          // Bind an ISO string: postgres-js rejects a raw Date in a sql template.
+          sql`${discoverySources.lastAttemptAt} + make_interval(mins => ${discoverySources.pollingIntervalMinutes}) <= ${now.toISOString()}::timestamptz`,
         ),
       ),
     )

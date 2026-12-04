@@ -576,3 +576,34 @@ Exit criteria: a merged pull request shows green CI; the preview URL serves `/ap
 
 Calendar estimates are deliberately omitted: they depend on team size, provider approvals and legal review, none of which are known. Sequencing and gates, not dates, are the contract.
 
+
+## Delivery record — P11 source governance and real discovery (2026-12-03, branch `feat/caravan-foundation`)
+
+**Objective.** Make discovery governable: record who may be read, why a
+publisher is trusted, what happened on each attempt, and what changed.
+
+**Delivered.**
+
+- Lifecycle state machine (`discovered → under_review → active → paused /
+  degraded / blocked / retired`) with named activation blockers.
+- `discovery_source_reviews` — append-only decisions with reviewer, reason,
+  evidence URL and both statuses.
+- Reliability heuristic with reasons and limitations; `high` unreachable without
+  a primary source on an official domain.
+- Health tracking separated from reliability and lifecycle.
+- Connector registry with versions, config schemas, access policies and
+  `planned` status; run provenance records connector id and version.
+- Reviewer APIs for sources, health, executions, duplicates, evidence and
+  change history; permissions `source.read`, `source.manage`, `discovery.run`.
+- Instrument filter verified in a browser (closes carry-forward §3.1).
+
+**Migration.** `drizzle/0013_source_governance.sql` — four enums, one table, one
+append-only trigger, new lifecycle values and evidence-link columns. Verified on
+a scratch database: 61 tables, 14 migrations, 48 enum types, no invalid foreign
+keys, second apply is a no-op.
+
+**Tests.** Unit 351/351 (32 files), database 300/300 (22 files), browser 8/8 for
+the instrument filter. Type, lint and Prettier clean.
+
+**Not delivered, deliberately.** No live crawl, no partner connector, no
+scheduler, no admin UI for sources. Those are P12 and P15 work.

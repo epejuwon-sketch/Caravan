@@ -282,3 +282,21 @@ been exercised against a live funder page.
 | E-18 | Application tracker, document upload and notifications | NOT_IMPLEMENTED | No application record, no upload endpoint or storage driver, no notification channel | P11, P12 |
 | E-19 | Plans, entitlements and payments | NOT_IMPLEMENTED | Only key-prefix mode detection exists; no checkout, webhook or subscription table | P13, P14 |
 | E-20 | Admin console | PARTIALLY_IMPLEMENTED | Review queue and candidate screens exist; no surface for opportunities, users, sources, plans or configuration | P15 |
+
+## Source governance and real discovery (P11)
+
+| ID | Capability | Status | Evidence | Stage |
+|---|---|---|---|---|
+| F-01 | Source lifecycle with a legal-transition table and named blockers | TESTED | `src/modules/discovery/governance/lifecycle.ts`; R-1 … R-8 | P11 |
+| F-02 | Append-only source decision record with reviewer, reason and evidence URL | TESTED | `discovery_source_reviews` + trigger; R-5, R-9 | P11 |
+| F-03 | Compliance gate: activation requires permitted terms and robots reviews | TESTED | `activationBlockers`; R-4 | P11 |
+| F-04 | Documented reliability heuristic with reasons and limitations | TESTED | `governance/reliability.ts`; R-14 … R-18 | P11 |
+| F-05 | Operational health tracking, separate from reliability and lifecycle | TESTED | `governance/health.ts`; R-10 … R-13 | P11 |
+| F-06 | Connector registry with versioned descriptors, config schemas and access policy | TESTED | `connectors/registry.ts`; R-19 … R-23 | P11 |
+| F-07 | Run-level provenance: connector id and version on every execution | TESTED | `discovery_runs` columns; R-24 | P11 |
+| F-08 | Reviewer APIs for sources, health, executions, duplicates, evidence and changes | PARTIALLY_IMPLEMENTED | Routes exist and the unauthenticated refusal is tested (R-25); reviewer-authorised browser tests are absent | P11 |
+| F-09 | Scheduled crawling of active sources | PARTIALLY_IMPLEMENTED | `listDueSources` works and its date-binding defect is fixed (R-D1); no scheduler is deployed | P11, P18 |
+| F-10 | Partner API / private feed connectors | NOT_IMPLEMENTED | Declared `planned` in the registry and refused by validation (R-21) | P12 |
+| F-11 | Live crawl of Nigerian institutions | NOT_IMPLEMENTED | No source activated; no network retrieval has been run | P12 |
+| F-12 | Instrument filter verified in a browser | VERIFIED | `tests/e2e/opportunities-instrument.spec.ts`, 8 tests; R-26 | P11 |
+| F-13 | Change history surfaced to reviewers | PARTIALLY_IMPLEMENTED | `/review/opportunities/[id]/changes` returns status history and source checks; no UI consumes it yet | P11, P15 |
