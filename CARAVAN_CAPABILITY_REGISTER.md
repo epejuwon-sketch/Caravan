@@ -29,7 +29,7 @@
 
 Total capability rows: 151. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities. Counts last recomputed at P08 by parsing every capability row in this file.
 
-Last updated: P12.5 applicant readiness (branch `feat/caravan-foundation`, 2026-12-03); rows A-03, A-04, A-04a, A-04b, V-09a and V-09b changed and the summary counts above are therefore stale from P09 onwards. Prior update: P08 human verification (branch `p08-human-verification`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I, P05 in §J, P05-1 in §K, P06 in §L, P06-1 in §M, P07 in §N and P08 in §O. VERIFIED still means "exercised locally against a production build", not "deployed": nothing is deployed and no transactional email provider is connected.
+Last updated: P12.5 applicant readiness (branch `feat/caravan-foundation`, 2026-12-03); rows A-03, A-04, A-04a, A-04b, V-09a, V-09b, C-07 and C-09 changed and the summary counts above are therefore stale from P09 onwards. Prior update: P08 human verification (branch `p08-human-verification`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I, P05 in §J, P05-1 in §K, P06 in §L, P06-1 in §M, P07 in §N and P08 in §O. VERIFIED still means "exercised locally against a production build", not "deployed": nothing is deployed and no transactional email provider is connected.
 
 ## Platform foundation
 
@@ -141,9 +141,9 @@ Last updated: P12.5 applicant readiness (branch `feat/caravan-foundation`, 2026-
 | C-04 | Paystack integration (sandbox) | NOT_IMPLEMENTED | No SDK, keys, routes or webhooks | P14 |
 | C-05 | Flutterwave integration (sandbox) | NOT_IMPLEMENTED | No SDK, keys, routes or webhooks | P14 |
 | C-06 | Webhook signature verification and idempotency | NOT_IMPLEMENTED | No webhook endpoints | P14 |
-| C-07 | Payment mode guard (test vs live) | NOT_IMPLEMENTED | No code | P14 |
+| C-07 | Payment mode guard (test vs live) | TESTED | `src/modules/config/payments.ts` classifies Paystack and Flutterwave keys by prefix into `TEST`/`LIVE`/`MIXED`/`UNKNOWN`, flags live keys as unsafe without an explicit approval flag, and never echoes key material; 15 unit tests (S-13) | P14 |
 | C-08 | Invoices / receipts / reconciliation | NOT_IMPLEMENTED | No billing records | P14 |
-| C-09 | Live billing activation gate | NOT_IMPLEMENTED | No code, no approval record | P21 |
+| C-09 | Live billing activation gate | PARTIALLY_IMPLEMENTED | The safety flag exists in `payments.ts` (`BILLING_LIVE_ENABLED`, plus `assertPaymentSafety()`); there is no approval record, no operator surface and no gate on a real charge, because no charging code exists | P21 |
 
 ## Administration
 
