@@ -127,6 +127,34 @@
       "when": 1796417195689,
       "tag": "0017_tiresome_miek",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796418827432,
+      "tag": "0018_mature_triton",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796419129771,
+      "tag": "0019_gray_scrambler",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796419249337,
+      "tag": "0020_cultured_night_thrasher",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796419909662,
+      "tag": "0021_modern_silver_centurion",
+      "breakpoints": true
     }
   ]
 }

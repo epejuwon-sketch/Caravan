@@ -8,6 +8,7 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   { href: "/opportunities", label: "Opportunities" },
   { href: "/how-it-works", label: "How it works" },
   { href: "/who-we-serve", label: "Who we serve" },
+  { href: "/pricing", label: "Pricing" },
   { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
 ];
@@ -19,6 +20,7 @@ export const FOOTER_NAV: readonly { title: string; items: readonly NavItem[] }[]
       { href: "/opportunities", label: "Opportunities" },
       { href: "/how-it-works", label: "How it works" },
       { href: "/who-we-serve", label: "Who we serve" },
+      { href: "/pricing", label: "Plans and pricing" },
       { href: "/about", label: "About CARAVAN" },
     ],
   },

@@ -261,6 +261,7 @@ export const reviewerPermission = pgEnum("reviewer_permission", [
   "source.manage",
   "discovery.run",
   "application.review",
+  "commercial.manage",
 ]);
 
 /**
@@ -650,3 +651,111 @@ export type DisbursementStatus = (typeof disbursementStatus.enumValues)[number];
 
 export type ApplicationActorCapability =
   (typeof applicationActorCapability.enumValues)[number];
+
+/**
+ * Commercial vocabulary.
+ *
+ * A plan is a positioning decision; a plan *version* is the immutable shape of
+ * that decision (names, seats, entitlements). A price hangs off a version and
+ * has its own approval lifecycle, because a price is not a fact until a named
+ * person approves it. Nothing here implies that a customer has been charged.
+ */
+export const planCategory = pgEnum("plan_category", [
+  "individual",
+  "business",
+  "institution",
+]);
+
+export const planStatus = pgEnum("plan_status", ["draft", "active", "retired"]);
+
+export const billingInterval = pgEnum("billing_interval", ["monthly", "annual"]);
+
+export const priceStatus = pgEnum("price_status", [
+  "draft",
+  "pending_approval",
+  "approved",
+  "active",
+  "retired",
+]);
+
+export const subscriptionStatus = pgEnum("subscription_status", [
+  "pending",
+  "trial",
+  "active",
+  "past_due",
+  "suspended",
+  "cancelled",
+  "expired",
+]);
+
+/** How a subscription came to exist. Complimentary access is never "paid". */
+export const subscriptionSource = pgEnum("subscription_source", [
+  "paid",
+  "complimentary",
+  "contract",
+]);
+
+export const subscriptionEventKind = pgEnum("subscription_event_kind", [
+  "created",
+  "checkout_started",
+  "activated",
+  "renewed",
+  "past_due",
+  "suspended",
+  "reinstated",
+  "cancel_requested",
+  "cancel_reversed",
+  "cancelled",
+  "expired",
+  "plan_changed",
+  "complimentary_granted",
+  "complimentary_revoked",
+]);
+
+export const usageFeature = pgEnum("usage_feature", [
+  "saved_opportunity",
+  "application",
+  "readiness_assessment",
+  "organisation_seat",
+  "report_export",
+]);
+
+export const invoiceStatus = pgEnum("invoice_status", [
+  "draft",
+  "issued",
+  "open",
+  "paid",
+  "partially_paid",
+  "overdue",
+  "void",
+  "refunded",
+]);
+
+export const invoiceLineKind = pgEnum("invoice_line_kind", [
+  "plan",
+  "seat",
+  "adjustment",
+  "credit",
+]);
+
+export const paymentProvider = pgEnum("payment_provider", ["paystack", "flutterwave"]);
+
+export const paymentEventStatus = pgEnum("payment_event_status", [
+  "received",
+  "processed",
+  "ignored",
+  "failed",
+]);
+
+export type PlanCategory = (typeof planCategory.enumValues)[number];
+export type PlanStatus = (typeof planStatus.enumValues)[number];
+export type BillingInterval = (typeof billingInterval.enumValues)[number];
+export type PriceStatus = (typeof priceStatus.enumValues)[number];
+export type SubscriptionStatus = (typeof subscriptionStatus.enumValues)[number];
+export type SubscriptionSource = (typeof subscriptionSource.enumValues)[number];
+export type SubscriptionEventKind = (typeof subscriptionEventKind.enumValues)[number];
+export type UsageFeatureKey = (typeof usageFeature.enumValues)[number];
+export type InvoiceStatus = (typeof invoiceStatus.enumValues)[number];
+export type InvoiceLineKind = (typeof invoiceLineKind.enumValues)[number];
+export type PaymentProviderKey = (typeof paymentProvider.enumValues)[number];
+export type PaymentEventStatus = (typeof paymentEventStatus.enumValues)[number];

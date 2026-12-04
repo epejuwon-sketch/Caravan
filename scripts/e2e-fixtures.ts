@@ -19,6 +19,7 @@ import {
   isDatabaseConfigured,
 } from "@/modules/database/client";
 import { runMigrations } from "@/modules/database/migrations";
+import { seedCommercialCatalogue } from "@/modules/commercial/plans/service";
 import { seedReferenceData } from "@/modules/database/seed/reference-data";
 import * as repo from "@/modules/database/repositories";
 import { systemContext } from "@/modules/auth/access";
@@ -93,6 +94,7 @@ async function main(): Promise<void> {
   const db = getDatabase();
   await runMigrations(db);
   await seedReferenceData(db);
+  await seedCommercialCatalogue(db);
   const reviewerId = await ensureReviewer();
 
   const created: string[] = [];

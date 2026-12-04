@@ -6,6 +6,7 @@ import { resolveRequestId } from "@/lib/request-id";
 import { getActor, type Actor } from "@/modules/auth/actor";
 import { assertJsonRequest, assertSameOrigin, readJsonBody } from "@/modules/auth/http";
 import { getDatabase, type Database } from "@/modules/database/client";
+import { requireEntitlement } from "@/modules/commercial/entitlements/service";
 import { assessReadiness, listReadinessAssessments } from "@/modules/readiness/service";
 
 import { enforceRateLimit } from "../lib";
@@ -43,6 +44,11 @@ export function createReadinessRoute(deps: ReadinessRouteDeps = defaultDeps) {
         });
       }
 
+      await requireEntitlement(deps.db(), actor, "readiness.assessments", {
+        ...(parsed.data.organisationId === undefined
+          ? {}
+          : { organisationId: parsed.data.organisationId }),
+      });
       const assessment = await assessReadiness(deps.db(), actor, parsed.data);
       return jsonOk({ assessment }, requestId);
     } catch (error) {

@@ -6,6 +6,7 @@ import { resolveRequestId } from "@/lib/request-id";
 import { getActor, type Actor } from "@/modules/auth/actor";
 import { assertJsonRequest, assertSameOrigin, readJsonBody } from "@/modules/auth/http";
 import { createApplication, listApplications } from "@/modules/applications/service";
+import { requireEntitlement } from "@/modules/commercial/entitlements/service";
 import { getDatabase, type Database } from "@/modules/database/client";
 
 import { enforceRateLimit } from "../lib";
@@ -58,6 +59,11 @@ export function createApplicationsRoute(deps: ApplicationsRouteDeps = defaultDep
         });
       }
 
+      await requireEntitlement(deps.db(), actor, "applications.active", {
+        ...(parsed.data.organisationId === undefined
+          ? {}
+          : { organisationId: parsed.data.organisationId }),
+      });
       const application = await createApplication(deps.db(), actor, parsed.data);
       return jsonOk({ application }, requestId);
     } catch (error) {

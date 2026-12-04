@@ -1,17 +1,22 @@
 import "./load-env";
 
 /**
- * Seeds reference data only (currencies, countries, regions, vocabularies).
- * Idempotent: running it twice leaves the same rows.
+ * Seeds reference data (currencies, countries, regions, vocabularies) and the
+ * commercial plan catalogue.
+ *
+ * Idempotent: running it twice leaves the same rows. Plans are seeded as
+ * proposals: paid plans stay `draft` and every price stays `draft`, so seeding
+ * can never put a plan on sale.
  *
  * Production requires ALLOW_PROD_SEED=true because the script writes to the
- * configured database; it never creates domain records.
+ * configured database; it never creates customer records.
  */
 import {
   closeDatabase,
   getDatabase,
   isDatabaseConfigured,
 } from "@/modules/database/client";
+import { seedCommercialCatalogue } from "@/modules/commercial/plans/service";
 import { seedReferenceData } from "@/modules/database/seed/reference-data";
 
 async function main(): Promise<void> {
@@ -23,8 +28,10 @@ async function main(): Promise<void> {
     throw new Error("DATABASE_URL is not configured.");
   }
 
-  const counts = await seedReferenceData(getDatabase());
-  console.log(JSON.stringify({ event: "seed", counts }, null, 2));
+  const db = getDatabase();
+  const counts = await seedReferenceData(db);
+  const commercial = await seedCommercialCatalogue(db);
+  console.log(JSON.stringify({ event: "seed", counts, commercial }, null, 2));
 }
 
 main()

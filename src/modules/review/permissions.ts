@@ -28,6 +28,7 @@ export const REVIEWER_PERMISSIONS = [
   "source.manage",
   "discovery.run",
   "application.review",
+  "commercial.manage",
 ] as const satisfies readonly ReviewerPermission[];
 
 export const PERMISSION_DESCRIPTIONS: Record<ReviewerPermission, string> = {
@@ -51,6 +52,8 @@ export const PERMISSION_DESCRIPTIONS: Record<ReviewerPermission, string> = {
   "discovery.run": "Start a permitted discovery execution and inspect its history.",
   "application.review":
     "Read an application's preparation records and record a funder decision against it.",
+  "commercial.manage":
+    "Create plan drafts, submit prices for approval, approve or activate prices, and grant complimentary access.",
 };
 
 /** What a new reviewer receives unless an operator withholds it. */

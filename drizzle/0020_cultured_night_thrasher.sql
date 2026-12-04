@@ -1,0 +1,3 @@
+ALTER TABLE "invoices" ADD COLUMN "amount_paid_minor" bigint DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "invoices" ADD CONSTRAINT "invoices_paid_not_above_total" CHECK ("invoices"."amount_paid_minor" >= 0 and "invoices"."amount_paid_minor" <= "invoices"."total_minor");--> statement-breakpoint
+ALTER TABLE "invoices" ADD CONSTRAINT "invoices_paid_status_fully_settled" CHECK ("invoices"."status" <> 'paid' or "invoices"."amount_paid_minor" = "invoices"."total_minor");

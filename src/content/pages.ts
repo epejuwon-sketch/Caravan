@@ -27,6 +27,14 @@ const CORE_PAGES: readonly PublicPage[] = [
     changeFrequency: "daily",
   },
   {
+    path: "/pricing",
+    title: "Plans and pricing",
+    description:
+      "Every CARAVAN plan, what each includes, and which prices are on sale. Proposed prices are labelled and cannot be purchased until they are approved.",
+    priority: 0.8,
+    changeFrequency: "weekly",
+  },
+  {
     path: "/how-it-works",
     title: "How CARAVAN works",
     description:

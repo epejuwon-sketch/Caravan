@@ -8,7 +8,9 @@ import type { MembershipRole } from "@/modules/database/schema";
  * `member` is the least-privileged role that can still work inside an
  * organisation: it can read the organisation and its applications but cannot
  * change settings or membership. `viewer` is read-only and cannot see
- * applications, because applications contain applicant data.
+ * applications, because applications contain applicant data. Billing is
+ * separate from membership management: only the owner and administrators can
+ * read or change an organisation's plan and invoices.
  */
 export type OrganisationRole = MembershipRole;
 
@@ -18,6 +20,8 @@ export type OrganisationPermission =
   | "organisation:manage_members"
   | "organisation:transfer_ownership"
   | "organisation:archive"
+  | "organisation:billing_view"
+  | "organisation:billing_manage"
   | "application:view"
   | "application:modify"
   | "application:submit"
@@ -30,6 +34,8 @@ const MATRIX: Record<OrganisationPermission, readonly OrganisationRole[]> = {
   "organisation:manage_members": ["owner", "administrator"],
   "organisation:transfer_ownership": ["owner"],
   "organisation:archive": ["owner"],
+  "organisation:billing_view": ["owner", "administrator"],
+  "organisation:billing_manage": ["owner", "administrator"],
   "application:view": ["owner", "administrator", "member"],
   "application:modify": ["owner", "administrator"],
   "application:submit": ["owner", "administrator"],
