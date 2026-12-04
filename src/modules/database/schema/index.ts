@@ -10,6 +10,7 @@ export * from "./opportunity-evidence";
 export * from "./eligibility";
 export * from "./documents";
 export * from "./applications";
+export * from "./application-work";
 export * from "./audit";
 export * from "./auth";
 export * from "./discovery";

@@ -108,8 +108,15 @@ Last updated: P12.5 applicant readiness (branch `feat/caravan-foundation`, 2026-
 
 | ID | Capability | Status | Evidence | Milestone |
 |---|---|---|---|---|
-| A-01 | Application tracker (per opportunity, per organisation) | NOT_IMPLEMENTED | No application entity | P11 |
-| A-02 | Application stages and status history | NOT_IMPLEMENTED | No code | P11 |
+| A-01 | Application tracker (per opportunity, per organisation) | TESTED | `applications` row per owner per opportunity, owner is a user xor an organisation; a second live application is a `CONFLICT` that names the existing record; list and workspace reads are owner-scoped and a foreign id is `NOT_FOUND` (T-01, T-02, T-05) | Prompt 07 |
+| A-02 | Application stages and status history | TESTED | 13 statuses with separate applicant and reviewer transition tables; every move appends `application_status_history` and an audit event; an illegal move is a `CONFLICT`; terminal records refuse edits (T-03, T-04, T-06, T-07) | Prompt 07 |
+| A-02a | Explicit, auditable submission | TESTED | `POST …/submit` requires `confirmed: true`, records who said it and when, and cannot be triggered by a transition; a second submission is a `CONFLICT` (T-06) | Prompt 07 |
+| A-02b | Application questions with versioned responses | TESTED | `application_questions` and `application_responses`/`…_versions`; word and character limits validated; each save increments the version (T-08) | Prompt 07 |
+| A-02c | Budget and funding request in integer minor units | TESTED | Line total computed from quantity × unit cost in `BigInt`; requested amount and currency must be given together; totals per contribution (T-09) | Prompt 07 |
+| A-02d | Tasks and milestones with honest deadlines | TESTED | A `funder` due date must equal the opportunity's closing date; an invented date is refused; completion timestamp recorded (T-10) | Prompt 07 |
+| A-02e | Notes with applicant and internal visibility | TESTED | An applicant cannot write an internal note; internal notes are excluded from the applicant's own list (T-11) | Prompt 07 |
+| A-02f | Awards and disbursements, separated from plan | TESTED | An award is recorded only at `offer_received`, starts `unverified`, is reviewed by a reviewer, and disbursements cannot exceed the awarded amount; planned, confirmed and received are separate sums (T-12 … T-15) | Prompt 07 |
+| A-02g | Reviewer queue and decision record | TESTED | `GET /api/v1/applications/review-queue` and `POST …/review` require `application.review`; an account without reviewer access is refused (T-12, T-18) | Prompt 07 |
 | A-03 | Readiness checklist generated from opportunity requirements | TESTED | Published templates in `src/modules/readiness/templates.ts` are evaluated by `rules.ts` against the profile snapshot, the opportunity's required documents and the applicant's claims; 12 rule tests and 6 database tests cover it (S-01, S-02) | P10 |
 | A-04 | Readiness scoring with explanations | TESTED | `readinessSummary` returns `ready_for_application \| requires_review \| needs_information \| in_progress \| not_started` with per-requirement reasons; no percentage or probability is produced (S-03) | P10 |
 | A-04a | Applicant claims on a checklist, with unverified items stopping at review | TESTED | `readiness_claims` stores status, note and the applicant's own wording; a document that needs verification can never reach `provided`; one applicant's claims are invisible to another (S-04) | P10 |
@@ -283,7 +290,7 @@ been exercised against a live funder page.
 | E-15 | Data-quality codes for the new taxonomy | TESTED | `published_without_instrument`, `legacy_generic_category`, `duplicate_source_url` (over `coalesce(canonical_url, source_url)`) | P09 |
 | E-16 | Nigerian funding source registry (seed) | TESTED | 10 institutions with official https URLs, registered `paused` with `reliability: unknown`; idempotent; system-only; no opportunity is created (Q-21 … Q-24) | P09 |
 | E-17 | Crawling of the seeded Nigerian sources | NOT_IMPLEMENTED | Sources are inert by design until an operator reviews each domain and activates it; no run has been executed (Q-22) | P09+ |
-| E-18 | Application tracker, document upload and notifications | NOT_IMPLEMENTED | No application record, no upload endpoint or storage driver, no notification channel | P11, P12 |
+| E-18 | Document upload and notifications | NOT_IMPLEMENTED | The application record exists (A-01 … A-02g) but there is no upload endpoint or storage driver and no notification channel | P16, P17 |
 | E-19 | Plans, entitlements and payments | NOT_IMPLEMENTED | Only key-prefix mode detection exists; no checkout, webhook or subscription table | P13, P14 |
 | E-20 | Admin console | PARTIALLY_IMPLEMENTED | Review queue and candidate screens exist; no surface for opportunities, users, sources, plans or configuration | P15 |
 

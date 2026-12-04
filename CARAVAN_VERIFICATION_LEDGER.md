@@ -736,3 +736,58 @@ real funding record: fixtures are labelled and created inside the test database 
 | S-L2 | No reviewer queue for readiness claims that need a person | the applicant is told a person must check the document; the queue is P15 work |
 | S-L3 | Only two templates are published (`individual-general`, `startup-early-stage`) | other applicant types fall back to the nearest published template rather than inventing requirements |
 | S-L4 | The action plan's `dueAt` copies the closing date, so a deadline that already passed produces an overdue action with no warning | date-based urgency is P12.6/P18 work; nothing is invented in the meantime |
+
+---
+
+## §T — Prompt 07: applications, lifecycle and funding management (2026-12-04)
+
+Branch `feat/caravan-foundation`. Stage scope: an application record that an applicant owns, a
+lifecycle that separates applicant preparation from reviewer decisions, and the money record that
+follows an award. Nothing in this stage contacts a funder, moves money or claims a decision that a
+human did not record.
+
+### Claims verified at this stage
+
+| ID | Claim | Evidence | Observed result | Status |
+|---|---|---|---|---|
+| T-01 | An application can be started on a published opportunity and is born a draft | `tests/db/applications.test.ts` › "creates a draft with history and an audit event" | status `draft`, attempt 1, history entry `→ draft`, audit event `application.created` | TESTED |
+| T-02 | A second live application for the same opportunity is refused and names the first | same file › "refuses a second live application for the same opportunity" | `CONFLICT` with `details.applicationId` equal to the first record | TESTED |
+| T-03 | An unpublished opportunity cannot be applied to | same file › "refuses an unpublished opportunity" | `CONFLICT` | TESTED |
+| T-04 | An opportunity past its closing date cannot be applied to | same file › "refuses an opportunity whose deadline has passed" | `CONFLICT` | TESTED |
+| T-05 | Applications are visible only to their owner | same file › "lists only the actor's own applications", "reports another user's application as missing" | stranger lists `[]`; workspace read and reference write return `NOT_FOUND` | TESTED |
+| T-06 | Submission is a separate, confirmed act and cannot be reached by a transition | same file › "requires the explicit submit action" | transition to `submitted` → `CONFLICT`; submit records `submittedAt` and the reference; a second submit → `CONFLICT` | TESTED |
+| T-07 | An applicant cannot set a reviewer-only status, and a decided record cannot be edited | same file › "refuses reviewer-only statuses", "refuses edits once a decision is terminal" | `CONFLICT` in both cases | TESTED |
+| T-08 | Questions and responses are versioned | same file › "stores questions and versions responses" | second save reports `version = first + 1`; workspace shows body and `ready` status | TESTED |
+| T-09 | Budget arithmetic is computed, not typed, and the funding request is coherent | same file › "computes budget line totals and refuses mismatched funding requests" | 3 × ₦1,200 → 360,000 minor; amount without currency → `BAD_REQUEST`; totals per contribution | TESTED |
+| T-10 | A funder deadline cannot be invented | same file › "keeps a funder deadline honest" | a `funder` task with any other date → `BAD_REQUEST`; the opportunity's own date is accepted | TESTED |
+| T-11 | Internal notes stay internal | same file › "keeps internal notes away from the applicant" | applicant write of an internal note → `FORBIDDEN`; applicant list contains only the applicant note | TESTED |
+| T-12 | Only a reviewer moves an application after submission | `tests/db/applications-review.test.ts` › "refuses an account without reviewer access" | `FORBIDDEN` from decision, review read and review queue | TESTED |
+| T-13 | A reviewer can walk a submitted application to award, and every move is attributed | same file › "walks an application through acknowledgement to award" | five decisions applied; latest history entry has `actorCapability = reviewer` | TESTED |
+| T-14 | A reviewer cannot skip lifecycle states | same file › "refuses a decision the lifecycle does not allow" | award straight from `submitted` → `CONFLICT` | TESTED |
+| T-15 | Awards are recorded only at offer, start unverified and are reviewed once | same file › "records an award only at offer stage, with evidence", "records, reviews and disburses an award" | early award → `CONFLICT`; award `unverified`; duplicate award → `CONFLICT`; reviewer review sets `reviewed`; second review → `CONFLICT` | TESTED |
+| T-16 | Disbursements cannot exceed the award and need evidence to advance | same file › "records, reviews and disburses an award" | 1,500,000 against a 1,000,000 award → `BAD_REQUEST`; advance without a note → `BAD_REQUEST`; confirmed 600,000, planned 400,000, received 0 | TESTED |
+| T-17 | Another applicant's award is not readable | same file › "hides another applicant's award" | `NOT_FOUND` | TESTED |
+| T-18 | The review queue lists submitted applications | same file › "lists submitted applications in the review queue" | submitted id present; non-reviewer refused | TESTED |
+| T-19 | Lifecycle and money rules hold as pure functions | `tests/unit/applications.test.ts` (13 tests) | actor-separated transitions, terminal states, no applicant path to a decision state, decimal parsing, half-away-from-zero rounding, budget and disbursement totals, checklist derivation | TESTED |
+| T-20 | Application routes refuse an unauthenticated caller before the database is touched | `tests/api/applications.test.ts` (8 tests) | 401 `UNAUTHORIZED` on list, create, workspace read/patch, review read and queue; cross-site write refused; invalid payload `BAD_REQUEST` | TESTED |
+| T-21 | An applicant can start, prepare, submit and re-open their application in a real browser | `tests/e2e-auth/applications.spec.ts` (3 tests), production build, scratch database, fixtures from `npm run e2e:fixtures` | start from the opportunity page → draft → preparing → ready to submit → confirm and record submission → `submitted` with "Recorded as submitted on …", survives reload; list page shows the record; signed-out visit redirects to `/login?next=/applications` | VERIFIED (Chromium) |
+| T-22 | The full suites pass together | `npm test`; `npm run test:db` | unit + api 750/750 (63 files); db 330/330 (25 files) | TESTED |
+| T-23 | Migrations, type, lint, format and build gates are clean | `npm run db:check`; `npx tsc --noEmit`; `npm run lint`; `npm run format:check`; `npm run build` | 18/18 migrations `UP_TO_DATE`; all gates exit 0; build lists `/applications`, `/applications/[applicationId]` and 12 `/api/v1/applications/**` routes | VERIFIED |
+
+### Defects found and fixed during this stage
+
+| ID | Defect | Evidence | Fix |
+|---|---|---|---|
+| T-D1 | An illegal lifecycle move would have surfaced as a 500, because `InvalidTransitionError` is not an `AppError` and `jsonError` maps anything else to `INTERNAL` | found by inspection while writing the reviewer tests: the reviewer path calls `assertTransition` directly | `assertTransitionOrConflict` maps the lifecycle error to `CONFLICT` in the applicant, submit and reviewer paths, and T-07/T-14 assert it |
+| T-D2 | The submission route had no injectable dependencies, so its authorisation boundary could not be tested without a session | first version of `tests/api/applications.test.ts` reached the real `getActor` | converted to `createSubmitRoute(deps)` like the other application routes |
+| T-D3 | The award view's planned total was mistaken for a cumulative figure | test expected `planned = 1,000,000` after one instalment was confirmed | the module's design is per-status; the test now asserts 400,000 planned and 600,000 confirmed |
+
+### Not verified at this stage
+
+- No funder portal is contacted. A submission is only what the applicant says it is, and the UI
+  states that CARAVAN cannot see the funder's portal.
+- No money moves. Awards and disbursements are records; there is no payment provider call.
+- Organisation-owned applications are authorised through membership permissions in the service, but
+  no browser test covers an organisation member starting one.
+- Document requirements stay `blocked` in the checklist because storage does not exist yet.
+- Reviewer screens for applications are API-only; there is no `/review` UI for the application queue.

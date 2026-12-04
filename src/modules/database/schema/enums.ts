@@ -260,6 +260,7 @@ export const reviewerPermission = pgEnum("reviewer_permission", [
   "source.read",
   "source.manage",
   "discovery.run",
+  "application.review",
 ]);
 
 /**
@@ -483,15 +484,85 @@ export const documentVerificationStatus = pgEnum("document_verification_status",
   "rejected",
 ]);
 
+/**
+ * Application lifecycle. `successful` and `unsuccessful` were renamed to
+ * `awarded` and `rejected` because the earlier names described the applicant
+ * rather than the decision the funder actually made.
+ */
 export const applicationStatus = pgEnum("application_status", [
   "draft",
   "preparing",
+  "ready_to_submit",
   "submitted",
+  "acknowledged",
   "under_review",
-  "successful",
-  "unsuccessful",
+  "additional_information_requested",
+  "interview_or_assessment",
+  "offer_received",
+  "awarded",
+  "rejected",
   "withdrawn",
   "closed",
+]);
+
+export const applicationQuestionType = pgEnum("application_question_type", [
+  "text",
+  "long_text",
+  "number",
+  "currency",
+  "date",
+  "yes_no",
+]);
+
+export const applicationResponseStatus = pgEnum("application_response_status", [
+  "draft",
+  "ready",
+]);
+
+export const applicationTaskKind = pgEnum("application_task_kind", ["task", "milestone"]);
+
+export const applicationTaskStatus = pgEnum("application_task_status", [
+  "open",
+  "in_progress",
+  "done",
+  "cancelled",
+]);
+
+export const applicationDueSource = pgEnum("application_due_source", [
+  "funder",
+  "applicant",
+]);
+
+export const applicationNoteVisibility = pgEnum("application_note_visibility", [
+  "applicant",
+  "internal",
+]);
+
+export const budgetContribution = pgEnum("budget_contribution", [
+  "requested",
+  "applicant",
+  "other",
+]);
+
+/** Who moved an application: the applicant, a reviewer, or the system. */
+export const applicationActorCapability = pgEnum("application_actor_capability", [
+  "applicant",
+  "reviewer",
+  "administrator",
+  "system",
+]);
+
+export const awardStatus = pgEnum("award_status", ["offered", "accepted", "declined"]);
+
+export const awardVerificationStatus = pgEnum("award_verification_status", [
+  "unverified",
+  "reviewed",
+]);
+
+export const disbursementStatus = pgEnum("disbursement_status", [
+  "planned",
+  "confirmed",
+  "received",
 ]);
 
 export type UserStatus = (typeof userStatus.enumValues)[number];
@@ -563,3 +634,19 @@ export type ActionStatus = (typeof actionStatus.enumValues)[number];
 export type ActionSource = (typeof actionSource.enumValues)[number];
 export type DocumentPrivacyClass = (typeof documentPrivacyClass.enumValues)[number];
 export type ReadinessTemplateStatus = (typeof readinessTemplateStatus.enumValues)[number];
+
+export type ApplicationQuestionType = (typeof applicationQuestionType.enumValues)[number];
+export type ApplicationResponseStatus =
+  (typeof applicationResponseStatus.enumValues)[number];
+export type ApplicationTaskKind = (typeof applicationTaskKind.enumValues)[number];
+export type ApplicationTaskStatus = (typeof applicationTaskStatus.enumValues)[number];
+export type ApplicationDueSource = (typeof applicationDueSource.enumValues)[number];
+export type ApplicationNoteVisibility =
+  (typeof applicationNoteVisibility.enumValues)[number];
+export type BudgetContribution = (typeof budgetContribution.enumValues)[number];
+export type AwardStatus = (typeof awardStatus.enumValues)[number];
+export type AwardVerificationStatus = (typeof awardVerificationStatus.enumValues)[number];
+export type DisbursementStatus = (typeof disbursementStatus.enumValues)[number];
+
+export type ApplicationActorCapability =
+  (typeof applicationActorCapability.enumValues)[number];

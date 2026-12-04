@@ -6,6 +6,7 @@ export interface AuthApiError {
   readonly code: string;
   readonly message: string;
   readonly fields?: Record<string, string[]>;
+  readonly details?: Record<string, unknown>;
   readonly requestId?: string;
 }
 
@@ -20,7 +21,7 @@ export type AuthApiResult<T> =
 export async function sendJson<T>(
   url: string,
   body: unknown,
-  method: "POST" | "PATCH" = "POST",
+  method: "POST" | "PATCH" | "PUT" | "DELETE" = "POST",
 ): Promise<AuthApiResult<T>> {
   let response: Response;
   try {
@@ -58,7 +59,8 @@ export async function sendJson<T>(
   }
 
   const payload = (await response.json().catch(() => null)) as ApiFailureBody | null;
-  const fields = payload?.error.details?.fields;
+  const details = payload?.error.details;
+  const fields = details?.fields;
   return {
     ok: false,
     status: response.status,
@@ -70,6 +72,7 @@ export async function sendJson<T>(
       ...(fields && typeof fields === "object"
         ? { fields: fields as Record<string, string[]> }
         : {}),
+      ...(details ? { details } : {}),
       ...(payload?.error.requestId ? { requestId: payload.error.requestId } : {}),
     },
   };

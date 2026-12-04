@@ -89,8 +89,10 @@ export default async function AccountPage() {
                 {overview.counts.applications === 1 ? "" : "s"} on this account.
               </p>
               <p className="mt-2">
-                Document upload and application editing arrive in a later stage; the
-                counts above are read-only.
+                <Link href="/applications" className="text-caravan-gold underline">
+                  Open your applications
+                </Link>{" "}
+                to prepare, record and track each one.
               </p>
             </div>
 

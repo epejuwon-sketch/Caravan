@@ -1,0 +1,4 @@
+CREATE TYPE "public"."application_actor_capability" AS ENUM('applicant', 'reviewer', 'administrator', 'system');--> statement-breakpoint
+ALTER TYPE "public"."reviewer_permission" ADD VALUE 'application.review';--> statement-breakpoint
+ALTER TABLE "application_status_history" ADD COLUMN "actor_capability" "application_actor_capability" DEFAULT 'applicant' NOT NULL;--> statement-breakpoint
+ALTER TABLE "application_status_history" ADD CONSTRAINT "application_status_history_system_capability" CHECK ("application_status_history"."actor_type" <> 'system' or "application_status_history"."actor_capability" = 'system');

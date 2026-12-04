@@ -43,6 +43,12 @@ export const opportunityFundingAmounts = pgTable(
     beneficiaryCategory: varchar("beneficiary_category", { length: 120 }),
     /** Verbatim qualifier, e.g. "per beneficiary", "maximum", "total pool". */
     qualifier: varchar("qualifier", { length: 120 }),
+    /**
+     * The named tier this figure belongs to, when the publisher names one
+     * ("Gold", "Tier 2", "Category A"). Rows that share a label are the same
+     * tier; a tier is never inferred from ordering or from two figures.
+     */
+    tierLabel: varchar("tier_label", { length: 120 }),
     /** The sentence the amount was read from, preserved exactly. */
     sourceWording: text("source_wording").notNull(),
     evidenceId: uuid("evidence_id").references(() => opportunityEvidence.id, {

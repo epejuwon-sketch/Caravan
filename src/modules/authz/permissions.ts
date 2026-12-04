@@ -19,7 +19,10 @@ export type OrganisationPermission =
   | "organisation:transfer_ownership"
   | "organisation:archive"
   | "application:view"
-  | "application:modify";
+  | "application:modify"
+  | "application:submit"
+  | "application:manage_tasks"
+  | "application:manage_finances";
 
 const MATRIX: Record<OrganisationPermission, readonly OrganisationRole[]> = {
   "organisation:view": ["owner", "administrator", "member", "viewer"],
@@ -29,6 +32,9 @@ const MATRIX: Record<OrganisationPermission, readonly OrganisationRole[]> = {
   "organisation:archive": ["owner"],
   "application:view": ["owner", "administrator", "member"],
   "application:modify": ["owner", "administrator"],
+  "application:submit": ["owner", "administrator"],
+  "application:manage_tasks": ["owner", "administrator", "member"],
+  "application:manage_finances": ["owner", "administrator"],
 };
 
 export function hasOrganisationPermission(

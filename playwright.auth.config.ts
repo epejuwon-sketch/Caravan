@@ -37,7 +37,7 @@ export default defineConfig({
     // is blocked in this environment, which prevents client hydration. The
     // server still runs with NODE_ENV=development so the mail outbox transport
     // is permitted; production refuses it by design.
-    command: `npm run db:migrate && NODE_ENV=production npm run build && NODE_ENV=development npx next start --port ${PORT}`,
+    command: `npm run db:migrate && E2E_FIXTURES_ALLOWED=1 npm run e2e:fixtures && NODE_ENV=production npm run build && NODE_ENV=development npx next start --port ${PORT}`,
     url: `${baseURL}/api/health`,
     reuseExistingServer: false,
     timeout: 420_000,

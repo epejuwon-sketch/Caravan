@@ -46,6 +46,11 @@ src/modules/database/
     eligibility.ts          eligibility_criteria
     documents.ts            documents (metadata only)
     applications.ts         applications, application_status_history
+    application-work.ts     application_questions, application_responses,
+                            application_response_versions, application_budget_items,
+                            application_funding_requests, application_tasks,
+                            application_notes, application_awards,
+                            application_disbursements
     audit.ts                audit_events
   seed/reference-data.ts    idempotent reference seed
   repositories/             typed data access, one module per aggregate
@@ -131,12 +136,20 @@ source and pending claims. It cannot accept evidence or change a status; see
 
 ### Applications, documents, audit
 
-| Table                        | Key columns                                                                                  | Notable constraints                                                                                            |
-| ---------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `documents`                  | `owner_user_id` xor `owner_organisation_id`, `category_slug`, `storage_key`, `upload_status` | exactly one owner, `uploaded` requires storage provider, key and size, checksum is SHA-256 hex                 |
-| `applications`               | `opportunity_id`, `owner_user_id` xor `owner_organisation_id`, `status`, `submitted_at`      | one application per owner per opportunity, exactly one owner, submitted-family statuses require `submitted_at` |
-| `application_status_history` | `from_status`, `to_status`, `actor_type`, `actor_user_id`                                    | append-only, no-op transitions rejected                                                                        |
-| `audit_events`               | `event_type`, `entity_type`, `entity_id` or `entity_ref`, `actor_*`, `metadata` jsonb        | append-only, metadata must be a JSON object ≤ 4 KB, entity reference required                                  |
+| Table                          | Key columns                                                                                  | Notable constraints                                                                                            |
+| ------------------------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `documents`                    | `owner_user_id` xor `owner_organisation_id`, `category_slug`, `storage_key`, `upload_status` | exactly one owner, `uploaded` requires storage provider, key and size, checksum is SHA-256 hex                 |
+| `applications`                 | `opportunity_id`, `owner_user_id` xor `owner_organisation_id`, `status`, `submitted_at`      | one application per owner per opportunity, exactly one owner, submitted-family statuses require `submitted_at` |
+| `application_status_history`   | `from_status`, `to_status`, `actor_type`, `actor_user_id`                                    | append-only, no-op transitions rejected                                                                        |
+| `application_questions`        | `application_id`, `position`, `prompt`, `required`, `word_limit`, `character_limit`          | one order per application, limits positive                                                                     |
+| `application_responses`        | `question_id`, `body`, `status`, `version`                                                   | one current response per question, version increments on save                                                  |
+| `application_budget_items`     | `application_id`, `label`, `quantity`, `unit_cost_minor`, `total_minor`, `contribution`      | total equals quantity × unit cost, computed in `BigInt`; amounts are integer minor units                       |
+| `application_funding_requests` | `application_id`, `requested_amount_minor`, `currency_code`                                  | one request per application; amount and currency given together                                                |
+| `application_tasks`            | `application_id`, `title`, `status`, `due_at`, `due_source`                                  | a `funder` due date must match the opportunity's closing date                                                  |
+| `application_notes`            | `application_id`, `body`, `visibility`                                                       | `internal` notes are written and read by reviewers only                                                        |
+| `application_awards`           | `application_id`, `amount_minor`, `currency_code`, `verification_status`, `evidence_note`    | one award per application; starts `unverified` and only a reviewer marks it `reviewed`                         |
+| `application_disbursements`    | `award_id`, `sequence`, `amount_minor`, `status`, `evidence_note`                            | confirmed and received instalments require an evidence note; the sum cannot exceed the award                   |
+| `audit_events`                 | `event_type`, `entity_type`, `entity_id` or `entity_ref`, `actor_*`, `metadata` jsonb        | append-only, metadata must be a JSON object ≤ 4 KB, entity reference required                                  |
 
 ## 4. Opportunity lifecycle
 

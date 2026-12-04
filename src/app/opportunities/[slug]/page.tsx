@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { StartApplicationButton } from "@/components/applications/start-application-button";
 import { FinalCta } from "@/components/home/final-cta";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Callout } from "@/components/ui/empty-state";
@@ -10,6 +11,7 @@ import { Card, Section } from "@/components/ui/section";
 import { findFundingCategory } from "@/content/funding-categories";
 import { logger } from "@/lib/logger";
 import { pageMetadata } from "@/lib/seo";
+import { getActor } from "@/modules/auth/actor";
 import { getDatabase } from "@/modules/database/client";
 import { listPublishedCriteria } from "@/modules/database/repositories/eligibility";
 import { listCountries } from "@/modules/database/repositories/geography";
@@ -207,6 +209,8 @@ export default async function OpportunityPage({ params }: RouteParams) {
   }
 
   if (!detail) notFound();
+
+  const actor = await getActor();
 
   const availability = computeAvailability({
     status: detail.status,
@@ -518,6 +522,12 @@ export default async function OpportunityPage({ params }: RouteParams) {
             >
               Check your eligibility and readiness
             </ButtonLink>
+            <StartApplicationButton
+              opportunityId={detail.id}
+              opportunitySlug={detail.slug}
+              signedIn={actor !== null}
+              closed={!availability.acceptsApplications}
+            />
           </div>
           <Callout tone="info" title="CARAVAN is not the funder">
             <p>
