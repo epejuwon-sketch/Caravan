@@ -7,6 +7,7 @@ import type { Database } from "@/modules/database/client";
 import {
   applicantTypes,
   countries,
+  currencies,
   fundingCategories,
   fundingProviders,
   opportunities,
@@ -27,6 +28,7 @@ import { recordSourceFailure, recordSourceSuccess } from "../governance/health";
 import {
   extractOpportunity,
   isFound,
+  locateExcerpt,
   type ExtractedOpportunity,
   type SourceDocument,
 } from "../extraction/extract";
@@ -37,6 +39,7 @@ import {
 import { canonicaliseUrl } from "../normalisation/url";
 import {
   normaliseProviderName,
+  normaliseWhitespace,
   sha256Hex,
   slugify,
   truncate,
@@ -136,18 +139,21 @@ export interface Vocabulary {
   readonly categories: ReadonlySet<string>;
   readonly applicantTypes: ReadonlySet<string>;
   readonly countries: ReadonlySet<string>;
+  readonly currencies: ReadonlySet<string>;
 }
 
 export async function loadVocabulary(db: Database): Promise<Vocabulary> {
-  const [categories, applicants, countryRows] = await Promise.all([
+  const [categories, applicants, countryRows, currencyRows] = await Promise.all([
     db.select({ slug: fundingCategories.slug }).from(fundingCategories),
     db.select({ slug: applicantTypes.slug }).from(applicantTypes),
     db.select({ code: countries.code }).from(countries),
+    db.select({ code: currencies.code }).from(currencies),
   ]);
   return {
     categories: new Set(categories.map((row) => row.slug)),
     applicantTypes: new Set(applicants.map((row) => row.slug)),
     countries: new Set(countryRows.map((row) => row.code)),
+    currencies: new Set(currencyRows.map((row) => row.code)),
   };
 }
 
@@ -443,6 +449,8 @@ export async function createDraftFromCandidate(
   const claims: {
     claim: Parameters<typeof repo.addEvidenceClaim>[2]["claim"];
     text: string;
+    /** Text to locate the supporting sentence by, when it differs from `text`. */
+    needle?: string;
   }[] = [];
   if (isFound(extraction.deadline))
     claims.push({ claim: "deadline", text: extraction.deadline.value });
@@ -492,16 +500,49 @@ export async function createDraftFromCandidate(
     });
   }
 
+  const documentText = normaliseWhitespace(document.summary ?? document.text);
+  const connector = connectorForRetrievalMethod(source.retrievalMethod);
+  let awardEvidenceId: string | null = null;
+
   for (const entry of claims) {
     if (entry.text.trim().length === 0) continue;
-    await repo.addEvidenceClaim(db, context, {
+    // Each claim cites the sentence it came from, not the whole page. When the
+    // sentence cannot be located the claim still records the page-level
+    // excerpt, so nothing is invented.
+    const located = locateExcerpt(documentText, entry.needle ?? entry.text);
+    const row = await repo.addEvidenceClaim(db, context, {
       opportunityId: created.id,
       sourceId: evidenceSource.id,
       claim: entry.claim,
       valueText: truncate(entry.text, 500),
-      excerpt: extraction.excerpt.length > 0 ? extraction.excerpt : null,
+      excerpt:
+        located?.excerpt ?? (extraction.excerpt.length > 0 ? extraction.excerpt : null),
+      excerptStart: located?.start ?? null,
+      excerptEnd: located?.end ?? null,
       sourceLocation: canonicalUrl,
+      extractionMethod: "deterministic_regex",
+      connectorId: connector?.id ?? null,
+      connectorVersion: connector?.version ?? null,
+      retrievedAt: draft.now,
       capturedAt: draft.now,
+    });
+    if (entry.claim === "award_amount" && !awardEvidenceId) awardEvidenceId = row.id;
+  }
+
+  // Every amount the page states is kept as its own statement. They are never
+  // merged into a range, and the normalised amount columns stay untouched.
+  for (const [index, statement] of extraction.funding.statements.entries()) {
+    if (!vocabulary.currencies.has(statement.currencyCode)) continue;
+    await repo.addFundingAmount(db, context, {
+      opportunityId: created.id,
+      kind: statement.kind,
+      amountMinor: statement.amountMinor,
+      currencyCode: statement.currencyCode,
+      beneficiaryCategory: statement.beneficiaryCategory,
+      qualifier: statement.qualifier,
+      sourceWording: statement.wording,
+      evidenceId: awardEvidenceId,
+      sortOrder: index,
     });
   }
 

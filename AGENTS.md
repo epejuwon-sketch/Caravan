@@ -8,10 +8,11 @@ Work only inside this repository.
 ## Current state
 
 Foundation build (v0.1.0), the public platform, the core data model, the identity layer, the
-opportunity registry, discovery/ingestion and the human review workflow. Branch
-`p08-human-verification`, 2026-12-03. Next.js 16 + React 19 + TypeScript strict + PostgreSQL 17 +
-Drizzle + Auth.js (NextAuth v5), with unit, database and browser suites (302 unit, 251 database,
-47 browser tests passing locally).
+opportunity registry, discovery/ingestion, the human review workflow, and applicant readiness
+with next actions. Branch `feat/caravan-foundation`, 2026-12-03. Next.js 16 + React 19 +
+TypeScript strict + PostgreSQL 17 + Drizzle + Auth.js (NextAuth v5), with unit, database and
+browser suites (399 unit, 309 database, 2 readiness browser tests passing locally; the wider
+browser suite is unchanged).
 
 Exists: the public website (home, about, how it works, who we serve, seven `/for-*` pathways,
 opportunities catalogue and detail, contact, legal drafts, status), content model in `src/content/`,
@@ -280,6 +281,28 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
   for a sparse map.
 - The eligibility profile country is a foreign key: tests must use a seeded
   country (`NG`, `GB`), not an arbitrary ISO code.
+
+## Gotchas learned in P12.5
+
+- `/api/v1/profiles` accepts `PUT`/`PATCH` only. A client that posts to it gets a
+  405, which the UI surfaces as the generic "request could not be completed".
+- A route that resolves `getActor`/`getDatabase` itself cannot be tested at the
+  authorisation boundary. Export a `createXRoute(deps)` factory (as
+  `/api/v1/readiness/claims`, `/api/v1/actions` and `/api/v1/actions/plan` do)
+  and keep a thin `export const POST = …` for Next.js.
+- Readiness never scores. `readinessSummary` returns a five-value outcome; a
+  numeric score would read as a probability the platform cannot support.
+- A readiness claim cannot upgrade a document that needs checking; it stops at
+  `needs_review`. Requirement codes taken from the profile (country, objectives)
+  cannot be claimed at all.
+- `buildActionPlan` copies the opportunity's stated close into `dueAt` and leaves
+  it `null` for a rolling programme. No other date may be produced.
+- Funding amounts are stored per stated figure in `opportunity_funding_amounts`
+  with the sentence they came from; `opportunity_evidence` keeps
+  `excerpt_text`/`excerpt_start`/`excerpt_end` so a reviewer reads one sentence.
+- The auth browser suite helpers now live in `tests/e2e-auth/helpers.ts`
+  (`registerVerifiedUser`, `signIn`, `latestToken`); reuse them instead of
+  copying the outbox logic.
 
 ## Gotchas learned in P12
 

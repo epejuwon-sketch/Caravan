@@ -6,6 +6,7 @@ import {
   check,
   customType,
   index,
+  integer,
   pgTable,
   primaryKey,
   text,
@@ -18,6 +19,7 @@ import {
 
 import {
   actorType,
+  documentPrivacyClass,
   financialInstrument,
   fundingStructure,
   geographicScope,
@@ -283,11 +285,38 @@ export const opportunityRequiredDocuments = pgTable(
         onDelete: "restrict",
         onUpdate: "cascade",
       }),
+    /** Only applicants of this type must supply the document, when the funder says so. */
+    applicantTypeSlug: varchar("applicant_type_slug", { length: 40 }).references(
+      () => applicantTypes.slug,
+      { onDelete: "set null", onUpdate: "cascade" },
+    ),
+    label: varchar("label", { length: 200 }),
+    description: text("description"),
+    mandatory: boolean("mandatory").notNull().default(true),
+    acceptedFormats: text("accepted_formats")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    requiresExpiry: boolean("requires_expiry").notNull().default(false),
+    requiresVerification: boolean("requires_verification").notNull().default(true),
+    privacyClass: documentPrivacyClass("privacy_class").notNull().default("confidential"),
+    retentionPolicyRef: varchar("retention_policy_ref", { length: 80 }),
+    /**
+     * Evidence that states the requirement. Kept as a plain uuid to avoid a
+     * module cycle with `opportunity-evidence`; integrity is enforced by the
+     * writer, which resolves the claim before inserting.
+     */
+    sourceEvidenceId: uuid("source_evidence_id"),
+    sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     primaryKey({ columns: [table.opportunityId, table.documentCategorySlug] }),
     index("opportunity_required_documents_category_idx").on(table.documentCategorySlug),
+    check(
+      "opportunity_required_documents_label_not_blank",
+      sql`${table.label} is null or length(btrim(${table.label})) > 0`,
+    ),
   ],
 );
 

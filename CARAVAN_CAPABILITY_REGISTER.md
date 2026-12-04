@@ -29,7 +29,7 @@
 
 Total capability rows: 151. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities. Counts last recomputed at P08 by parsing every capability row in this file.
 
-Last updated: P08 human verification (branch `p08-human-verification`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I, P05 in §J, P05-1 in §K, P06 in §L, P06-1 in §M, P07 in §N and P08 in §O. VERIFIED still means "exercised locally against a production build", not "deployed": nothing is deployed and no transactional email provider is connected.
+Last updated: P12.5 applicant readiness (branch `feat/caravan-foundation`, 2026-12-03); rows A-03, A-04, A-04a, A-04b, V-09a and V-09b changed and the summary counts above are therefore stale from P09 onwards. Prior update: P08 human verification (branch `p08-human-verification`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I, P05 in §J, P05-1 in §K, P06 in §L, P06-1 in §M, P07 in §N and P08 in §O. VERIFIED still means "exercised locally against a production build", not "deployed": nothing is deployed and no transactional email provider is connected.
 
 ## Platform foundation
 
@@ -110,8 +110,10 @@ Last updated: P08 human verification (branch `p08-human-verification`, 2026-12-0
 |---|---|---|---|---|
 | A-01 | Application tracker (per opportunity, per organisation) | NOT_IMPLEMENTED | No application entity | P11 |
 | A-02 | Application stages and status history | NOT_IMPLEMENTED | No code | P11 |
-| A-03 | Readiness checklist generated from opportunity requirements | NOT_IMPLEMENTED | No code | P10 |
-| A-04 | Readiness scoring with explanations | NOT_IMPLEMENTED | No code | P10 |
+| A-03 | Readiness checklist generated from opportunity requirements | TESTED | Published templates in `src/modules/readiness/templates.ts` are evaluated by `rules.ts` against the profile snapshot, the opportunity's required documents and the applicant's claims; 12 rule tests and 6 database tests cover it (S-01, S-02) | P10 |
+| A-04 | Readiness scoring with explanations | TESTED | `readinessSummary` returns `ready_for_application \| requires_review \| needs_information \| in_progress \| not_started` with per-requirement reasons; no percentage or probability is produced (S-03) | P10 |
+| A-04a | Applicant claims on a checklist, with unverified items stopping at review | TESTED | `readiness_claims` stores status, note and the applicant's own wording; a document that needs verification can never reach `provided`; one applicant's claims are invisible to another (S-04) | P10 |
+| A-04b | Next actions derived from criteria and readiness, with the funder's deadline | TESTED | `buildActionPlan` writes `applicant_actions` idempotently; `dueAt` copies the stated closing date and is `null` for a rolling programme (S-05) | P10 |
 | A-05 | Document upload | NOT_IMPLEMENTED | No upload path | P11 |
 | A-06 | Document storage with tenant isolation | NOT_IMPLEMENTED | No storage | P11 |
 | A-07 | Upload validation (MIME, size, extension, malware scan) | NOT_IMPLEMENTED | No pipeline | P11 |
@@ -229,6 +231,8 @@ trusted to do today; the operator surface that would use them does not exist unt
 | V-07 | Purpose separation between admin console and background jobs | TESTED | Accepting or rejecting a source demands `admin_console`; a `background_job` context is refused (M-04) | P06-1 |
 | V-08 | Public catalogue: published-only reads with search, filters and honest empty states | VERIFIED | `/opportunities` and `/opportunities/[slug]` render published records only; filters round-trip through the URL; a failed read shows an unavailable callout rather than an empty catalogue (L-06…L-09, M-09) | P06 |
 | V-09 | Public detail provenance (funder, amount, availability, required documents, sources with check date) | VERIFIED | Rendered in a production build with a synthetic fixture and exercised by Playwright (L-07, L-08) | P06 |
+| V-09a | Funding stated as several figures, each quoted with the sentence it came from | TESTED | `opportunity_funding_amounts` keeps kind, currency, beneficiary and wording per figure; `sentenceAround`/`locateExcerpt` and `opportunity_evidence.excerpt_*` cite the sentence; 11 unit tests cover qualifiers, wording and offsets (S-06) | P12.5 |
+| V-09b | Required-document requirements per applicant type, with provenance | TESTED | `opportunity_required_documents` carries label, description, applicant type, formats and a `verificationRequired` flag; the public detail page renders them under the opportunity (S-07) | P12.5 |
 | V-10 | Operator console for review, verification and publication | PARTIALLY_IMPLEMENTED | `/review` provides a queue and a record screen with verification, publication and lifecycle actions; reviewer authority is granted by CLI, and there is no general admin console (O-05, O-06) | P08, P15 |
 
 ## Discovery and ingestion (P07)

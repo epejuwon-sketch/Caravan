@@ -698,3 +698,41 @@ real browser against the pilot draft:
 The throwaway spec and account were removed afterwards; the checks above record
 what the page actually rendered. A permanent browser test for this page is still
 owed (capability F-08).
+
+## §S — P12.5 applicant readiness, funding statements and next actions (2026-12-03)
+
+Evidence gathered on the development machine against `caravan_test` (database suite) and a
+production build (`npm run build`) served for the browser run. No opportunity in this stage is a
+real funding record: fixtures are labelled and created inside the test database only.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| S-01 | A published readiness template turns a recorded profile into a checklist | `tests/unit/readiness-rules.test.ts`, `tests/db/applicant-readiness.test.ts` | an individual profile with a country, objectives and experience yields `individual-general`; an organisation profile yields `startup-early-stage`; every requirement carries a code, title, status and reason | TESTED |
+| S-02 | An applicant with no profile is told to create one instead of being given an empty checklist | `assessReadiness` with an actor who has no profile | rejects with `Create an eligibility profile before checking readiness` | TESTED |
+| S-03 | The outcome vocabulary is honest and carries no score | `readinessSummary` | `ready_for_application`, `requires_review`, `needs_information`, `in_progress`, `not_started`; no percentage, rank or probability exists in the module | TESTED |
+| S-04 | A claim is recorded only where a claim is allowed, and never upgrades a document that needs checking | db suite: claim `preparation.proposal` (allowed), claim `identity.country` (profile-owned), claim an unknown code | first succeeds and flips the item to `provided`; second is refused with `taken from your profile`; third with `not on your readiness checklist`; a `verificationRequired` document stops at `needs_review` | TESTED |
+| S-05 | Next actions come from criteria and readiness, and never invent a deadline | db suite: `buildActionPlan` on a published fixture with a `students`-only criterion, then a second call; then a rolling fixture | one `eligibility` action at `high` priority; the second call returns the same ids (no duplicates); readiness actions carry `dueAt` equal to the fixture's stated close; the rolling fixture yields `dueAt: null` | TESTED |
+| S-06 | A page that states several amounts keeps each figure with its own sentence | `tests/unit/discovery-excerpt.test.ts` | "up to NGN 5,000,000 per beneficiary" → `per_beneficiary`; "pool of NGN 250,000,000" → `programme_pool`; both statements keep verbatim wording containing the figure; an unstated award yields an empty statement list and `kind.status = not_stated` | TESTED |
+| S-07 | The public detail page shows document requirements and quoted funding statements | `npm run build`; page render path | the opportunity route renders the requirements section per applicant type and the funding statements with their wording; the Apply callout links to `/readiness?opportunity=…` | IMPLEMENTED |
+| S-08 | The readiness workspace works in a real browser | `npx playwright test --config playwright.auth.config.ts readiness.spec.ts` | 2 passed: a verified account saves a profile, reloads, sees the checklist with a `prepared` count, marks an item ready (`readiness updated`), and is shown "choose an opportunity to build a plan"; a signed-out visitor is redirected to `/login?next=/readiness` | VERIFIED |
+| S-09 | The unit suite passes | `npx vitest run --project unit` | 36 files, 399 tests passed | VERIFIED |
+| S-10 | The database suite passes | `npx vitest run --project db` | 23 files, 309 tests passed | VERIFIED |
+| S-11 | Type, lint, format and build gates are clean | `npx tsc --noEmit`; `npm run lint`; `npm run format:check`; `npm run build` | all exit 0; `/readiness` is a server-rendered route in the build output | VERIFIED |
+| S-12 | Cross-site and unauthenticated writes are refused before the database is reached | `tests/api/readiness.test.ts` | 7 passed: 401 without a session, 400 for a malformed claim or plan, and a foreign `Origin` is rejected | TESTED |
+
+### Defects found and fixed during this stage
+
+| ID | Defect | Evidence | Fix |
+|---|---|---|---|
+| S-D1 | Saving the profile from `/readiness` failed with "The request could not be completed" | browser run: `role=status` showed the generic failure | the workspace posted to `/api/v1/profiles`, which accepts `PUT`/`PATCH` only; it now sends `PATCH` |
+| S-D2 | The claim and action routes could not be tested at the authorisation boundary because they resolved their own dependencies | `tests/api/readiness.test.ts` returned 500 instead of 401 | routes now expose `createReadinessClaimRoute`, `createActionsRoute` and `createActionPlanRoute` factories with injectable actor and database |
+| S-D3 | The readiness rule test asserted `satisfied === total`, which fails when a requirement is `not_applicable` | `expected 6 to be 7` | the test now asserts `satisfied === total - notApplicable` |
+
+### Limitations recorded, not fixed
+
+| ID | Limitation | Why it is not a defect |
+|---|---|---|
+| S-L1 | Applicant documents are described but not uploaded | upload, scanning and storage are a later stage; the checklist never claims a file exists |
+| S-L2 | No reviewer queue for readiness claims that need a person | the applicant is told a person must check the document; the queue is P15 work |
+| S-L3 | Only two templates are published (`individual-general`, `startup-early-stage`) | other applicant types fall back to the nearest published template rather than inventing requirements |
+| S-L4 | The action plan's `dueAt` copies the closing date, so a deadline that already passed produces an overdue action with no warning | date-based urgency is P12.6/P18 work; nothing is invented in the meantime |

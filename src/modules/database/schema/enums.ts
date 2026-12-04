@@ -408,6 +408,66 @@ export const eligibilityRequirement = pgEnum("eligibility_requirement", [
   "unknown",
 ]);
 
+/** What a single funding statement means. Statements are never merged into a range. */
+export const fundingAmountKind = pgEnum("funding_amount_kind", [
+  "minimum",
+  "maximum",
+  "fixed",
+  "typical",
+  "per_beneficiary",
+  "programme_pool",
+  "stated",
+  "other",
+]);
+
+/** Overall readiness state. Separate from eligibility, never a success probability. */
+export const readinessOutcome = pgEnum("readiness_outcome", [
+  "not_started",
+  "in_progress",
+  "needs_information",
+  "ready_for_application",
+  "requires_review",
+]);
+
+/** Status of one readiness requirement against the applicant's own information. */
+export const readinessRequirementStatus = pgEnum("readiness_requirement_status", [
+  "missing",
+  "provided",
+  "not_applicable",
+  "needs_review",
+]);
+
+/** An applicant's own assertion that a requirement is prepared. Never a verification. */
+export const readinessClaimStatus = pgEnum("readiness_claim_status", [
+  "provided",
+  "not_applicable",
+]);
+
+export const actionPriority = pgEnum("action_priority", ["high", "medium", "low"]);
+
+export const actionStatus = pgEnum("action_status", [
+  "open",
+  "in_progress",
+  "done",
+  "dismissed",
+]);
+
+/** Which deterministic engine produced an action. */
+export const actionSource = pgEnum("action_source", ["eligibility", "readiness"]);
+
+/** How sensitive a required document is. Drives storage and access rules later. */
+export const documentPrivacyClass = pgEnum("document_privacy_class", [
+  "public",
+  "internal",
+  "confidential",
+]);
+
+export const readinessTemplateStatus = pgEnum("readiness_template_status", [
+  "draft",
+  "published",
+  "retired",
+]);
+
 export const actorType = pgEnum("actor_type", ["user", "system", "automation"]);
 
 export const documentUploadStatus = pgEnum("document_upload_status", [
@@ -492,3 +552,14 @@ export const authTokenPurpose = pgEnum("auth_token_purpose", [
 ]);
 
 export type AuthTokenPurpose = (typeof authTokenPurpose.enumValues)[number];
+
+export type FundingAmountKind = (typeof fundingAmountKind.enumValues)[number];
+export type ReadinessOutcome = (typeof readinessOutcome.enumValues)[number];
+export type ReadinessRequirementStatus =
+  (typeof readinessRequirementStatus.enumValues)[number];
+export type ReadinessClaimStatus = (typeof readinessClaimStatus.enumValues)[number];
+export type ActionPriority = (typeof actionPriority.enumValues)[number];
+export type ActionStatus = (typeof actionStatus.enumValues)[number];
+export type ActionSource = (typeof actionSource.enumValues)[number];
+export type DocumentPrivacyClass = (typeof documentPrivacyClass.enumValues)[number];
+export type ReadinessTemplateStatus = (typeof readinessTemplateStatus.enumValues)[number];

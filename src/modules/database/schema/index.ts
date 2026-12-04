@@ -16,3 +16,5 @@ export * from "./discovery";
 export * from "./review";
 export * from "./profiles";
 export * from "./assessments";
+export * from "./funding-amounts";
+export * from "./readiness";

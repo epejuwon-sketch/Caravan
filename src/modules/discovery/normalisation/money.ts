@@ -31,6 +31,56 @@ const SCALES: Readonly<Record<string, bigint>> = {
 
 const CEILING = 1_000_000_000_000_000;
 
+const QUALIFIER_PATTERNS: readonly [AmountQualifier, RegExp][] = [
+  [
+    "programme_pool",
+    /\b(?:total (?:fund|pool|budget)|programme (?:pool|budget|fund)|pool of|fund size)\b/i,
+  ],
+  [
+    "per_beneficiary",
+    /\bper (?:beneficiary|beneficiar(?:y|ies)|person|applicant|business|enterprise|sme|msme|group|cooperative|student|woman|youth)\b/i,
+  ],
+  ["maximum", /\b(?:maximum|max\.?|up to|not exceeding|ceiling|cap(?:ped)? at)\b/i],
+  ["minimum", /\b(?:minimum|min\.?|at least|starting (?:from|at)|from)\b/i],
+];
+
+/** A sentence window around an offset, clipped so no more of the page is copied than needed. */
+export function sentenceAround(
+  text: string,
+  index: number,
+  length: number,
+  maxLength = 320,
+): { excerpt: string; start: number; end: number } {
+  const before = text.slice(0, index);
+  const after = text.slice(index + length);
+  const startBoundary = Math.max(
+    before.lastIndexOf(". "),
+    before.lastIndexOf("! "),
+    before.lastIndexOf("? "),
+    before.lastIndexOf("\n"),
+  );
+  const start = startBoundary === -1 ? 0 : startBoundary + 1;
+  const candidates = [
+    after.indexOf(". "),
+    after.indexOf("! "),
+    after.indexOf("? "),
+    after.indexOf("\n"),
+  ].filter((value) => value !== -1);
+  const end =
+    candidates.length === 0 ? text.length : index + length + Math.min(...candidates) + 1;
+  const excerpt = text.slice(start, end).trim();
+  const clipped =
+    excerpt.length > maxLength ? `${excerpt.slice(0, maxLength - 1)}…` : excerpt;
+  return { excerpt: clipped, start, end };
+}
+
+function qualifierFor(context: string): AmountQualifier {
+  for (const [qualifier, pattern] of QUALIFIER_PATTERNS) {
+    if (pattern.test(context)) return qualifier;
+  }
+  return null;
+}
+
 export type AmountKind = "fixed" | "min" | "max";
 
 export interface ParsedAmount {
@@ -38,7 +88,14 @@ export interface ParsedAmount {
   readonly minorUnits: number;
   readonly kind: AmountKind;
   readonly raw: string;
+  /** The sentence the amount appears in, preserved so a reviewer can read it. */
+  readonly context: string;
+  /** What the surrounding words say the figure limits, if anything. */
+  readonly qualifier: AmountQualifier;
 }
+
+export type AmountQualifier =
+  "per_beneficiary" | "programme_pool" | "maximum" | "minimum" | null;
 
 export interface MoneyExtraction {
   readonly amounts: readonly ParsedAmount[];
@@ -86,6 +143,8 @@ interface RawMatch {
   readonly minorUnits: number;
   readonly kind: AmountKind;
   readonly raw: string;
+  readonly context: string;
+  readonly qualifier: AmountQualifier;
 }
 
 /**
@@ -139,21 +198,26 @@ export function extractMoney(text: string): MoneyExtraction {
     if (minorUnits === null) continue;
 
     const prefix = text.slice(Math.max(index - 40, 0), index);
+    const window = sentenceAround(text, index, raw.length);
     matches.push({
       index,
       currencyCode,
       minorUnits,
       kind: kindFromPrefix(prefix),
       raw: raw.trim(),
+      context: window.excerpt,
+      qualifier: qualifierFor(window.excerpt),
     });
   }
 
   const amounts: ParsedAmount[] = matches.map(
-    ({ currencyCode, minorUnits, kind, raw }) => ({
+    ({ currencyCode, minorUnits, kind, raw, context, qualifier }) => ({
       currencyCode,
       minorUnits,
       kind,
       raw,
+      context,
+      qualifier,
     }),
   );
 

@@ -120,6 +120,7 @@ describe("schema inventory", () => {
     `;
     expect(rows.map((row) => row.table_name)).toEqual([
       "administrative_regions",
+      "applicant_actions",
       "applicant_profile_categories",
       "applicant_profiles",
       "applicant_types",
@@ -160,6 +161,7 @@ describe("schema inventory", () => {
       "opportunity_categories",
       "opportunity_countries",
       "opportunity_evidence",
+      "opportunity_funding_amounts",
       "opportunity_required_documents",
       "opportunity_source_checks",
       "opportunity_sources",
@@ -170,6 +172,11 @@ describe("schema inventory", () => {
       "organisations",
       "provider_sources",
       "provider_types",
+      "readiness_assessment_requirements",
+      "readiness_assessments",
+      "readiness_requirement_claims",
+      "readiness_template_requirements",
+      "readiness_templates",
       "review_assignments",
       "review_decisions",
       "review_tasks",

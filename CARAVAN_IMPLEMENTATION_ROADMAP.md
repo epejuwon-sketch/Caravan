@@ -320,6 +320,24 @@ P09 should also add a blocking key for duplicate assessment before the catalogue
 11. **Acceptance criteria.** Every score is accompanied by reasons traceable to a rule or requirement; no result is presented as a guarantee; results reproduce exactly from stored inputs.
 12. **External dependencies and blockers.** Product decision on rule coverage for the first market; legal review of disclaimer wording.
 
+**Delivered at P12.5 (2026-12-03), and what changed from the plan above.**
+
+- The module lives at `src/modules/readiness/` (`templates.ts`, `rules.ts`, `service.ts`,
+  `actions.ts`), not `src/server/readiness/*`; the workspace is `/readiness` rather than a nested
+  opportunity route, so an applicant sees one checklist across opportunities.
+- The API is versioned (`/api/v1/readiness`, `/api/v1/readiness/[id]`, `/api/v1/readiness/claims`,
+  `/api/v1/actions`, `/api/v1/actions/[id]`, `/api/v1/actions/plan`), not `/api/eligibility/evaluate`.
+- There is no readiness score. Item 2 asked for "a readiness score with per-item reasons"; the
+  delivered outcome is a five-value vocabulary (`ready_for_application`, `requires_review`,
+  `needs_information`, `in_progress`, `not_started`) with per-item reasons. A numeric score invites
+  a probability claim the platform cannot support.
+- Assessments store the template slug and version plus a hash of the inputs, not the full profile
+  snapshot: the profile is re-read from its own table, so a change is visible immediately and the
+  stored row cannot drift into a stale copy of personal data.
+- Not delivered here: an opportunity-scoped checklist (`/readiness?opportunity=` reads the
+  parameter but the checklist stays global), the admin coverage report for unmapped criteria, and
+  the browser test that opens a matched opportunity. They stay with P10 follow-up and P15.
+
 ## P11 — Application tracker and secure document management
 
 1. **Objective.** Let organisations track applications and store sensitive documents safely, with hard tenant isolation.

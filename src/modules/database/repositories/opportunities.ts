@@ -16,6 +16,7 @@ import {
   opportunityBeneficiaryTypes,
   opportunityCategories,
   opportunityCountries,
+  opportunityFundingAmounts,
   opportunityRequiredDocuments,
   opportunitySources,
   opportunityStatusHistory,
@@ -579,7 +580,31 @@ export interface PublishedOpportunityDetail extends Opportunity {
   readonly countryCodes: string[];
   readonly beneficiaryTypeSlugs: string[];
   readonly requiredDocumentSlugs: string[];
+  /** Document requirements as the funder states them, for the applicant to read. */
+  readonly documentRequirements: readonly PublishedDocumentRequirement[];
+  /** Funding statements, each with the wording it was read from. */
+  readonly fundingStatements: readonly PublishedFundingStatement[];
   readonly sources: PublishedOpportunitySource[];
+}
+
+export interface PublishedDocumentRequirement {
+  readonly categorySlug: string;
+  readonly applicantTypeSlug: string | null;
+  readonly label: string | null;
+  readonly description: string | null;
+  readonly mandatory: boolean;
+  readonly acceptedFormats: readonly string[];
+  readonly requiresExpiry: boolean;
+  readonly requiresVerification: boolean;
+}
+
+export interface PublishedFundingStatement {
+  readonly kind: string;
+  readonly amountMinor: number;
+  readonly currencyCode: string;
+  readonly beneficiaryCategory: string | null;
+  readonly qualifier: string | null;
+  readonly sourceWording: string;
 }
 
 /**
@@ -622,10 +647,35 @@ export async function findPublishedOpportunityBySlug(
       .orderBy(asc(opportunityBeneficiaryTypes.applicantTypeSlug));
 
     const documents = await tx
-      .select({ slug: opportunityRequiredDocuments.documentCategorySlug })
+      .select({
+        slug: opportunityRequiredDocuments.documentCategorySlug,
+        applicantTypeSlug: opportunityRequiredDocuments.applicantTypeSlug,
+        label: opportunityRequiredDocuments.label,
+        description: opportunityRequiredDocuments.description,
+        mandatory: opportunityRequiredDocuments.mandatory,
+        acceptedFormats: opportunityRequiredDocuments.acceptedFormats,
+        requiresExpiry: opportunityRequiredDocuments.requiresExpiry,
+        requiresVerification: opportunityRequiredDocuments.requiresVerification,
+      })
       .from(opportunityRequiredDocuments)
       .where(eq(opportunityRequiredDocuments.opportunityId, opportunity.id))
-      .orderBy(asc(opportunityRequiredDocuments.documentCategorySlug));
+      .orderBy(
+        asc(opportunityRequiredDocuments.sortOrder),
+        asc(opportunityRequiredDocuments.documentCategorySlug),
+      );
+
+    const statements = await tx
+      .select({
+        kind: opportunityFundingAmounts.kind,
+        amountMinor: opportunityFundingAmounts.amountMinor,
+        currencyCode: opportunityFundingAmounts.currencyCode,
+        beneficiaryCategory: opportunityFundingAmounts.beneficiaryCategory,
+        qualifier: opportunityFundingAmounts.qualifier,
+        sourceWording: opportunityFundingAmounts.sourceWording,
+      })
+      .from(opportunityFundingAmounts)
+      .where(eq(opportunityFundingAmounts.opportunityId, opportunity.id))
+      .orderBy(asc(opportunityFundingAmounts.sortOrder));
 
     const sources = await tx
       .select({
@@ -657,6 +707,17 @@ export async function findPublishedOpportunityBySlug(
       countryCodes: countries.map((entry) => entry.code),
       beneficiaryTypeSlugs: beneficiaries.map((entry) => entry.slug),
       requiredDocumentSlugs: documents.map((entry) => entry.slug),
+      documentRequirements: documents.map((entry) => ({
+        categorySlug: entry.slug,
+        applicantTypeSlug: entry.applicantTypeSlug,
+        label: entry.label,
+        description: entry.description,
+        mandatory: entry.mandatory,
+        acceptedFormats: entry.acceptedFormats,
+        requiresExpiry: entry.requiresExpiry,
+        requiresVerification: entry.requiresVerification,
+      })),
+      fundingStatements: statements,
       sources,
     };
   });

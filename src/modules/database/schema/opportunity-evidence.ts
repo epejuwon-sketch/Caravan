@@ -3,6 +3,7 @@ import {
   char,
   check,
   index,
+  integer,
   pgTable,
   smallint,
   text,
@@ -177,8 +178,18 @@ export const opportunityEvidence = pgTable(
       }),
     claim: evidenceClaim("claim").notNull(),
     valueText: text("value_text"),
+    /** The exact sentence(s) that support this claim, never a paraphrase. */
     excerpt: text("excerpt"),
+    /** Character offsets of `excerpt` inside the retrieved document text. */
+    excerptStart: integer("excerpt_start"),
+    excerptEnd: integer("excerpt_end"),
     sourceLocation: text("source_location"),
+    /** How the value was obtained, e.g. "deterministic_regex". Never "ai". */
+    extractionMethod: varchar("extraction_method", { length: 40 }),
+    /** Connector and version that produced the document, for reproducibility. */
+    connectorId: varchar("connector_id", { length: 80 }),
+    connectorVersion: varchar("connector_version", { length: 20 }),
+    retrievedAt: timestamp("retrieved_at", { withTimezone: true }),
     capturedAt: timestamp("captured_at", { withTimezone: true }).notNull().defaultNow(),
     status: evidenceStatus("status").notNull().default("pending"),
     reviewerUserId: uuid("reviewer_user_id").references(() => users.id, {
@@ -206,6 +217,11 @@ export const opportunityEvidence = pgTable(
     check(
       "opportunity_evidence_location_not_blank",
       sql`${table.sourceLocation} is null or length(btrim(${table.sourceLocation})) > 0`,
+    ),
+    check(
+      "opportunity_evidence_excerpt_offsets",
+      sql`(${table.excerptStart} is null and ${table.excerptEnd} is null)
+        or (${table.excerptStart} >= 0 and ${table.excerptEnd} > ${table.excerptStart})`,
     ),
   ],
 );

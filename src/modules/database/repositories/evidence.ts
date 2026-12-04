@@ -13,11 +13,13 @@ import type { Database } from "../client";
 import {
   opportunities,
   opportunityEvidence,
+  opportunityFundingAmounts,
   opportunitySourceChecks,
   opportunitySources,
   users,
   type EvidenceClaim,
   type EvidenceSourceType,
+  type FundingAmountKind,
   type OpportunityEvidence,
   type OpportunitySource,
   type OpportunitySourceCheck,
@@ -280,7 +282,13 @@ export interface AddEvidenceClaimInput {
   readonly claim: EvidenceClaim;
   readonly valueText?: string | null;
   readonly excerpt?: string | null;
+  readonly excerptStart?: number | null;
+  readonly excerptEnd?: number | null;
   readonly sourceLocation?: string | null;
+  readonly extractionMethod?: string | null;
+  readonly connectorId?: string | null;
+  readonly connectorVersion?: string | null;
+  readonly retrievedAt?: Date | null;
   readonly capturedAt?: Date;
 }
 
@@ -304,7 +312,13 @@ export async function addEvidenceClaim(
       claim: input.claim,
       valueText: input.valueText ?? null,
       excerpt: input.excerpt ?? null,
+      excerptStart: input.excerptStart ?? null,
+      excerptEnd: input.excerptEnd ?? null,
       sourceLocation: input.sourceLocation ?? null,
+      extractionMethod: input.extractionMethod ?? null,
+      connectorId: input.connectorId ?? null,
+      connectorVersion: input.connectorVersion ?? null,
+      retrievedAt: input.retrievedAt ?? null,
       ...(input.capturedAt ? { capturedAt: input.capturedAt } : {}),
     })
     .returning();
@@ -326,4 +340,41 @@ export async function listEvidenceClaims(
     .from(opportunityEvidence)
     .where(eq(opportunityEvidence.opportunityId, opportunityId))
     .orderBy(asc(opportunityEvidence.claim), desc(opportunityEvidence.capturedAt));
+}
+
+export interface AddFundingAmountInput {
+  readonly opportunityId: string;
+  readonly kind: FundingAmountKind;
+  readonly amountMinor: number;
+  readonly currencyCode: string;
+  readonly beneficiaryCategory?: string | null;
+  readonly qualifier?: string | null;
+  readonly sourceWording: string;
+  readonly evidenceId?: string | null;
+  readonly sortOrder?: number;
+}
+
+/**
+ * Records one funding statement exactly as the publisher worded it. A statement
+ * never overwrites the normalised opportunity amounts; the reviewer decides
+ * what the figure means before anything is published.
+ */
+export async function addFundingAmount(
+  db: Database,
+  context: AccessContext,
+  input: AddFundingAmountInput,
+): Promise<void> {
+  requireSystemContext(context, ["admin_console", "discovery"]);
+
+  await db.insert(opportunityFundingAmounts).values({
+    opportunityId: input.opportunityId,
+    kind: input.kind,
+    amountMinor: input.amountMinor,
+    currencyCode: input.currencyCode,
+    beneficiaryCategory: input.beneficiaryCategory ?? null,
+    qualifier: input.qualifier ?? null,
+    sourceWording: input.sourceWording,
+    evidenceId: input.evidenceId ?? null,
+    sortOrder: input.sortOrder ?? 0,
+  });
 }

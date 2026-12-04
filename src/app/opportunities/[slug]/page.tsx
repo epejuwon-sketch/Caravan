@@ -227,6 +227,24 @@ export default async function OpportunityPage({ params }: RouteParams) {
     (slugEntry) => lookups.applicants.get(slugEntry) ?? humanise(slugEntry),
   );
   const documentNames = detail.requiredDocumentSlugs.map(humanise);
+  const documentRequirements =
+    detail.documentRequirements.length > 0
+      ? detail.documentRequirements.map((requirement) => ({
+          key: `${requirement.categorySlug}:${requirement.applicantTypeSlug ?? "all"}`,
+          label: requirement.label ?? humanise(requirement.categorySlug),
+          description: requirement.description,
+          mandatory: requirement.mandatory,
+          applicant: requirement.applicantTypeSlug
+            ? (lookups.applicants.get(requirement.applicantTypeSlug) ??
+              humanise(requirement.applicantTypeSlug))
+            : null,
+          formats:
+            requirement.acceptedFormats.length > 0
+              ? requirement.acceptedFormats.join(", ").toUpperCase()
+              : null,
+          checked: requirement.requiresVerification,
+        }))
+      : [];
   const paragraphs = detail.description
     .split(/\n{2,}/)
     .map((entry) => entry.trim())
@@ -275,6 +293,37 @@ export default async function OpportunityPage({ params }: RouteParams) {
                 fixedAwardMinor: detail.fixedAwardMinor,
                 currencyCode: detail.currencyCode,
               })}
+              {detail.fundingStatements.length > 0 ? (
+                <ul className="mt-3 space-y-2 text-xs leading-relaxed text-caravan-muted">
+                  {detail.fundingStatements.map((statement, index) => (
+                    <li key={`${statement.kind}-${statement.amountMinor}-${index}`}>
+                      <span className="text-caravan-ink">
+                        {formatFunding({
+                          fundingMinMinor: null,
+                          fundingMaxMinor: null,
+                          fixedAwardMinor: statement.amountMinor,
+                          currencyCode: statement.currencyCode,
+                        })}
+                      </span>{" "}
+                      {statement.kind === "per_beneficiary"
+                        ? "per beneficiary"
+                        : statement.kind === "programme_pool"
+                          ? "total programme pool"
+                          : statement.kind === "maximum"
+                            ? "maximum"
+                            : statement.kind === "minimum"
+                              ? "minimum"
+                              : ""}
+                      {statement.qualifier
+                        ? ` (${statement.qualifier.replaceAll("_", " ")})`
+                        : ""}
+                      <span className="mt-1 block italic">
+                        “{statement.sourceWording}”
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </dd>
           </Card>
           <Card>
@@ -370,7 +419,35 @@ export default async function OpportunityPage({ params }: RouteParams) {
 
       {documentNames.length > 0 || detail.applicationInstructions ? (
         <Section id="requirements" eyebrow="Requirements" title="What you will need">
-          {documentNames.length > 0 ? (
+          {documentRequirements.length > 0 ? (
+            <>
+              <h3 className="text-base font-semibold text-caravan-ink">
+                Required documents
+              </h3>
+              <ul className="mt-3 space-y-3 text-sm text-caravan-muted">
+                {documentRequirements.map((requirement) => (
+                  <li key={requirement.key}>
+                    <p className="text-caravan-ink">
+                      {requirement.label}
+                      {requirement.mandatory ? "" : " (optional)"}
+                    </p>
+                    {requirement.description ? <p>{requirement.description}</p> : null}
+                    <p className="text-xs text-caravan-muted">
+                      {[
+                        requirement.applicant ? `For ${requirement.applicant}` : null,
+                        requirement.formats ? `Accepted: ${requirement.formats}` : null,
+                        requirement.checked
+                          ? "A person checks this document before it counts as ready."
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : documentNames.length > 0 ? (
             <>
               <h3 className="text-base font-semibold text-caravan-ink">
                 Required documents
@@ -434,6 +511,13 @@ export default async function OpportunityPage({ params }: RouteParams) {
                 Visit {detail.provider.name}
               </ButtonLink>
             ) : null}
+            <ButtonLink
+              href={`/readiness?opportunity=${detail.id}`}
+              variant="secondary"
+              size="sm"
+            >
+              Check your eligibility and readiness
+            </ButtonLink>
           </div>
           <Callout tone="info" title="CARAVAN is not the funder">
             <p>

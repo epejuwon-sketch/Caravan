@@ -11,7 +11,11 @@ import {
   parseDate,
   type ParsedDate,
 } from "../normalisation/date";
-import { extractMoney, type MoneyExtraction } from "../normalisation/money";
+import {
+  extractMoney,
+  sentenceAround,
+  type MoneyExtraction,
+} from "../normalisation/money";
 import { normaliseWhitespace, truncate } from "../normalisation/text";
 
 /**
@@ -60,6 +64,12 @@ export interface ExtractedOpportunity {
     readonly minMinor: ExtractedField<number>;
     readonly maxMinor: ExtractedField<number>;
     readonly fixedMinor: ExtractedField<number>;
+    /**
+     * Every amount the page states, with its own wording and qualifier. Kept
+     * separate from the normalised range so tiers and per-beneficiary caps are
+     * never collapsed into one figure.
+     */
+    readonly statements: readonly FundingStatement[];
   };
   readonly countries: ExtractedField<string[]>;
   readonly applicantTypes: ExtractedField<string[]>;
@@ -72,6 +82,68 @@ export interface ExtractedOpportunity {
   readonly warnings: readonly string[];
   readonly suspiciousInstruction: boolean;
   readonly excerpt: string;
+}
+
+export interface FundingStatement {
+  readonly kind: "minimum" | "maximum" | "fixed" | "per_beneficiary" | "programme_pool";
+  readonly amountMinor: number;
+  readonly currencyCode: string;
+  readonly qualifier: string | null;
+  readonly beneficiaryCategory: string | null;
+  readonly wording: string;
+}
+
+const BENEFICIARY_WORDS =
+  /\bper (beneficiary|beneficiaries|person|applicant|business|enterprise|sme|msme|group|cooperative|student|woman|youth)\b/i;
+
+function statementKind(amount: {
+  kind: "fixed" | "min" | "max";
+  qualifier: string | null;
+}): FundingStatement["kind"] {
+  if (amount.qualifier === "per_beneficiary") return "per_beneficiary";
+  if (amount.qualifier === "programme_pool") return "programme_pool";
+  if (amount.qualifier === "maximum") return "maximum";
+  if (amount.qualifier === "minimum") return "minimum";
+  return amount.kind === "fixed"
+    ? "fixed"
+    : amount.kind === "min"
+      ? "minimum"
+      : "maximum";
+}
+
+function fundingStatements(money: MoneyExtraction): readonly FundingStatement[] {
+  const seen = new Set<string>();
+  const statements: FundingStatement[] = [];
+  for (const amount of money.amounts) {
+    const kind = statementKind(amount);
+    const key = `${kind}:${amount.currencyCode}:${amount.minorUnits}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const beneficiary = BENEFICIARY_WORDS.exec(amount.context)?.[1] ?? null;
+    statements.push({
+      kind,
+      amountMinor: amount.minorUnits,
+      currencyCode: amount.currencyCode,
+      qualifier: amount.qualifier,
+      beneficiaryCategory: beneficiary ? beneficiary.toLowerCase() : null,
+      wording: amount.context.length > 0 ? amount.context : amount.raw,
+    });
+  }
+  return statements;
+}
+
+/** Locates the sentence that supports a value, so a claim cites text, not a whole page. */
+export function locateExcerpt(
+  text: string,
+  needle: string,
+  maxLength = 320,
+): { excerpt: string; start: number; end: number } | null {
+  const cleaned = needle.replace(/\s+/g, " ").trim();
+  if (cleaned.length < 3) return null;
+  const probe = cleaned.slice(0, 80).toLowerCase();
+  const index = text.toLowerCase().indexOf(probe);
+  if (index === -1) return null;
+  return sentenceAround(text, index, Math.min(cleaned.length, 80), maxLength);
 }
 
 const NOT_STATED = <T>(): ExtractedField<T> => ({
@@ -157,6 +229,7 @@ function dateField(parsed: ParsedDate): ExtractedField<string> {
 }
 
 function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] {
+  const statements = fundingStatements(money);
   if (money.range) {
     return {
       kind: { value: "range", status: "found", raw: null },
@@ -164,6 +237,7 @@ function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] 
       minMinor: { value: money.range.minMinor, status: "found", raw: null },
       maxMinor: { value: money.range.maxMinor, status: "found", raw: null },
       fixedMinor: NOT_STATED(),
+      statements,
     };
   }
 
@@ -175,6 +249,7 @@ function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] 
       minMinor: NOT_STATED(),
       maxMinor: NOT_STATED(),
       fixedMinor: NOT_STATED(),
+      statements,
     };
   }
 
@@ -189,6 +264,7 @@ function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] 
       minMinor: { value: null, status: "ambiguous", raw: null },
       maxMinor: { value: null, status: "ambiguous", raw: null },
       fixedMinor: { value: null, status: "ambiguous", raw: null },
+      statements,
     };
   }
 
@@ -199,6 +275,7 @@ function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] 
       minMinor: { value: amount.minorUnits, status: "found", raw: amount.raw },
       maxMinor: NOT_STATED(),
       fixedMinor: NOT_STATED(),
+      statements,
     };
   }
 
@@ -209,6 +286,7 @@ function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] 
       minMinor: NOT_STATED(),
       maxMinor: { value: amount.minorUnits, status: "found", raw: amount.raw },
       fixedMinor: NOT_STATED(),
+      statements,
     };
   }
 
@@ -218,6 +296,7 @@ function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] 
     minMinor: NOT_STATED(),
     maxMinor: NOT_STATED(),
     fixedMinor: { value: amount.minorUnits, status: "found", raw: amount.raw },
+    statements,
   };
 }
 

@@ -166,6 +166,7 @@ function fundingValue(row: CuratedRow): ExtractedOpportunity["funding"] {
       minMinor: field<number>(null),
       maxMinor: field<number>(null),
       fixedMinor: field<number>(null),
+      statements: [],
     };
   }
 
@@ -178,6 +179,7 @@ function fundingValue(row: CuratedRow): ExtractedOpportunity["funding"] {
       minMinor: field<number>(null),
       maxMinor: field<number>(null),
       fixedMinor: field<number>(null),
+      statements: [],
     };
   }
 
@@ -187,6 +189,16 @@ function fundingValue(row: CuratedRow): ExtractedOpportunity["funding"] {
     minMinor: field<number>(null),
     maxMinor: field<number>(null),
     fixedMinor: field<number>(amount.minorUnits),
+    statements: [
+      {
+        kind: "fixed",
+        amountMinor: amount.minorUnits,
+        currencyCode: amount.currencyCode,
+        qualifier: null,
+        beneficiaryCategory: null,
+        wording: row.amount,
+      },
+    ],
   };
 }
 
