@@ -820,10 +820,11 @@ pending sources and pending claims; P08 turns those into decisions.
 - **Duplicates.** `confirmed_duplicate` requires a canonical record and merges by archiving the
   duplicate with `merged_into_opportunity_id`. Nothing is deleted and a merged record cannot be
   published.
-- **Verification.** A fixed seven-item checklist, stored with the decision. Identity, programme,
-  funding, eligibility, dates and application are required and cannot be waived; `availability` may
-  rest on a recent source check with a note. Every `satisfied` item must cite an accepted claim of
-  the right kind that belongs to the same record.
+- **Verification.** A fixed seven-item checklist, stored with the decision. Funder identity,
+  programme identity and availability cannot be waived; funding, eligibility, dates and application
+  may be waived with a written reason. `availability` may rest on a recent source check with a
+  note. Every `satisfied` item must cite an accepted claim of the right kind that belongs to the
+  same record.
 - **Publication.** A separate permission. Refused unless the record is `verified`, the last
   successful source check is within 60 days, there is no open material change or recheck, and the
   record is not merged.

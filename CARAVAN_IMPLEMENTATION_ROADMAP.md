@@ -268,8 +268,8 @@ Delivered:
 - Claim conflict detection and resolution; open conflicts block verification.
 - Duplicate confirmation with a non-destructive merge (`archived` + `merged_into_opportunity_id`),
   and a refusal to publish a merged record.
-- A seven-item verification checklist stored with the decision; identity, programme, funding,
-  eligibility, dates and application cannot be waived.
+- A seven-item verification checklist stored with the decision; funder identity, programme identity
+  and availability cannot be waived, the other four need a written reason.
 - Publication as a separate permission, gated on a successful source check within 60 days, no open
   material change and no open recheck.
 - `suspended` and `withdrawn` states; withdrawal hides a published record and keeps `published_at`.

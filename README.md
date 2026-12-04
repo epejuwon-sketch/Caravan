@@ -6,12 +6,14 @@ It is being built to organise legitimate grants, competitions, accelerators and 
 programmes for individuals, entrepreneurs, NGOs, hospitals, schools and larger organisations,
 starting with Nigeria.
 
-**Status: foundation build (v0.1.0) with a public website and accounts.** The site explains the
-platform, the seven applicant pathways and the verification standard, and it states plainly what
-does not exist. People can register, verify their email address, sign in, manage a basic profile
-and sign out. There is still no opportunity catalogue, no applications, no document upload and no
-payments, and transactional email delivery is not connected to a provider. Nothing in this
-repository should be read as a working funding service.
+**Status: foundation build (v0.1.0), not deployed.** The site explains the platform, the seven
+applicant pathways and the verification standard, and it states plainly what does not exist. People
+can register, verify their email address, sign in, manage a basic profile and sign out. A catalogue,
+a discovery pipeline and a human review workflow exist in code, but **there is no opportunity record
+in any environment** — every published record ever rendered came from a synthetic test fixture.
+There are no applications, no document upload, no notifications, no billing and no deployment, and
+transactional email delivery is not connected to a provider. Nothing in this repository should be
+read as a working funding service.
 
 ## What exists today
 
@@ -20,7 +22,7 @@ repository should be read as a working funding service.
 | Next.js 16 application shell (App Router, TypeScript strict)         | Implemented                     |
 | Environment contract with classification and validation              | Implemented                     |
 | PostgreSQL 17 connection, Drizzle migrations, baseline migration     | Implemented                     |
-| Core domain schema: 43 tables, constraints, publication guard        | Implemented (no data)           |
+| Core domain schema: 54 tables, constraints, publication guard        | Implemented (no data)           |
 | Reference seed (currencies, countries, regions, vocabularies)        | Implemented                     |
 | Readiness model with honest per-subsystem states                     | Implemented                     |
 | `GET /api/health` (liveness) and `GET /api/health/ready` (readiness) | Implemented                     |
@@ -81,6 +83,21 @@ Full instructions, including database creation, test databases and troubleshooti
 | `npm run verify`                 | Format check, lint, typecheck, unit tests, build       |
 
 ## Documentation
+
+The programme documents below describe the architecture and governance that bind every later
+change. Start with the baseline and the status ledger; they are the honest summary.
+
+- [`docs/engineering/REPOSITORY_BASELINE.md`](docs/engineering/REPOSITORY_BASELINE.md) — what the repository actually contains
+- [`docs/engineering/IMPLEMENTATION_STATUS.md`](docs/engineering/IMPLEMENTATION_STATUS.md) — capability status with evidence
+- [`docs/architecture/TECHNOLOGY_DECISIONS.md`](docs/architecture/TECHNOLOGY_DECISIONS.md) — stack evaluation and decision record
+- [`docs/architecture/SYSTEM_ARCHITECTURE.md`](docs/architecture/SYSTEM_ARCHITECTURE.md) — components, boundaries, diagram
+- [`docs/architecture/OPPORTUNITY_DATA_GOVERNANCE.md`](docs/architecture/OPPORTUNITY_DATA_GOVERNANCE.md) — field contract, provenance, states
+- [`docs/security/SECURITY_POLICY.md`](docs/security/SECURITY_POLICY.md) — governing security policy
+- [`docs/product/PRODUCT_VISION.md`](docs/product/PRODUCT_VISION.md) — vision, segments, stage plan
+- [`docs/engineering/DEVELOPMENT_STANDARDS.md`](docs/engineering/DEVELOPMENT_STANDARDS.md) — standards and status vocabulary
+- [`docs/operations/DEPLOYMENT_STRATEGY.md`](docs/operations/DEPLOYMENT_STRATEGY.md) — target deployment and blockers
+
+Existing technical documents:
 
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — local setup, database, testing
 - [`docs/PUBLIC_PLATFORM.md`](docs/PUBLIC_PLATFORM.md) — public routes, content model, contact API

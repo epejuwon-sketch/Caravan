@@ -38,7 +38,7 @@ publishes.
 Also exists: the human review workflow — reviewer grants with per-permission authority (no
 reviewer role), an append-only decision trail, evidence accept/reject with a meaningful-excerpt
 rule, claim conflict detection and resolution, duplicate confirmation with a non-destructive merge,
-a seven-item verification checklist that refuses waivers on identity/funding/eligibility/dates,
+a seven-item verification checklist whose funder, programme and availability items cannot be waived,
 publication as a separate permission gated on source freshness, material-change demotion to
 `suspended`, `withdrawn` as a first-class state, source recheck tasks, and a `/review` queue and
 record screen. Reviewer provisioning is a CLI action; nothing in the UI can grant authority.
@@ -65,6 +65,14 @@ Sources of truth:
 - `docs/AUTHORISATION.md` — access-context model and the full private read-path inventory
 - `CARAVAN_RISK_REGISTER.md` — risks and mitigations
 - `CARAVAN_IMPLEMENTATION_ROADMAP.md` — sequenced prompts P02–P21
+- `docs/engineering/REPOSITORY_BASELINE.md` — what the repository actually contains, and the audit commands
+- `docs/engineering/IMPLEMENTATION_STATUS.md` — prompt-level capability status with evidence
+- `docs/engineering/DEVELOPMENT_STANDARDS.md` — standards, status vocabulary and the prompt workflow
+- `docs/architecture/TECHNOLOGY_DECISIONS.md` — stack decision record and revisit triggers
+- `docs/architecture/SYSTEM_ARCHITECTURE.md` — components, boundaries and the diagram
+- `docs/architecture/OPPORTUNITY_DATA_GOVERNANCE.md` — field contract, provenance and states
+- `docs/security/SECURITY_POLICY.md` — governing security policy (wins over `docs/SECURITY.md`)
+- `docs/operations/DEPLOYMENT_STRATEGY.md` — target deployment, go-live checklist and blockers
 - `docs/ENGINEERING_GOVERNANCE.md` — definition of done and honesty rules
 
 ## Conventions that must not regress

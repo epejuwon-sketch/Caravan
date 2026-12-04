@@ -111,20 +111,27 @@ the value, an excerpt, the source, and a location hint.
 
 Seven items are assessed, always in this order:
 
-| Item                 | Required | Claim kinds that satisfy it                                                                                     |
-| -------------------- | -------- | --------------------------------------------------------------------------------------------------------------- |
-| `provider_identity`  | yes      | `provider_identity`                                                                                             |
-| `programme_identity` | yes      | `programme_purpose`                                                                                             |
-| `funding`            | yes      | `award_amount`                                                                                                  |
-| `eligibility`        | yes      | `eligible_countries`, `eligible_regions`, `applicant_types`, `sectors`, `business_stages`, `organisation_types` |
-| `dates`              | yes      | `deadline`, `opening_date`                                                                                      |
-| `application`        | yes      | `application_url`, `application_instructions`, `required_documents`                                             |
-| `availability`       | no       | `availability`, or a source check made in the last 30 days                                                      |
+| Item                 | Waivable | Claim kinds that satisfy it                                         |
+| -------------------- | -------- | ------------------------------------------------------------------- |
+| `provider_identity`  | no       | `provider_identity`                                                 |
+| `programme_identity` | no       | `programme_purpose`                                                 |
+| `funding`            | yes      | `award_amount`                                                      |
+| `eligibility`        | yes      | `eligible_countries`, `applicant_category`, `business_registration` |
+| `dates`              | yes      | `deadline`, `opening_date`                                          |
+| `application`        | yes      | `application_url`                                                   |
+| `availability`       | no       | `availability`, or a source check made in the last 60 days          |
 
-Each item is `satisfied`, `not_applicable` or `failed`. `not_applicable` needs a note and is
-refused for required items: an opportunity whose funder cannot be identified is not verifiable.
-`satisfied` needs either an accepted claim of the right kind that belongs to the same record, or
-(for `availability` only) a recent successful source check plus a note.
+All seven items must be assessed. Each is `satisfied`, `not_applicable` or `failed`. A `failed`
+item blocks verification. A `not_applicable` item needs a note of at least ten characters and is
+refused for the three non-waivable items: a record whose funder, programme or current availability
+cannot be established is not verifiable. `satisfied` needs an accepted claim of the right kind
+that belongs to the same record; `availability` may instead rest on a successful source check
+within `FRESHNESS_OVERDUE_DAYS` plus a note of at least twenty characters.
+
+Waiving `funding`, `eligibility`, `dates` or `application` is allowed because a real funder page
+sometimes does not state an amount or a closing date. The public page then says so rather than
+inventing a value. Whether those items should be non-waivable is an open product decision (see
+`docs/engineering/IMPLEMENTATION_STATUS.md` §5).
 
 The checklist is evaluated in `evaluateChecklist` (`src/modules/review/verification.ts`) and
 stored with the verification decision. Unit tests cover every refusal path.
