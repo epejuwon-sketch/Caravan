@@ -183,7 +183,11 @@ export default async function OpportunitiesPage({
       </div>
 
       <Section id="browse" eyebrow="Browse" title="Filter the catalogue">
-        <form method="get" action="/opportunities" className="grid gap-4 lg:grid-cols-4">
+        <form
+          method="get"
+          action="/opportunities"
+          className="grid gap-5 rounded-[var(--radius-card)] border border-caravan-line bg-caravan-charcoal/70 p-5 sm:p-7 lg:grid-cols-4"
+        >
           <div className="flex flex-col gap-2 text-sm text-caravan-muted lg:col-span-2">
             <label htmlFor="catalogue-q">Search</label>
             <input
@@ -192,7 +196,7 @@ export default async function OpportunitiesPage({
               name="q"
               defaultValue={q ?? ""}
               placeholder="Funder, programme or keyword"
-              className="rounded-md border border-caravan-line bg-caravan-charcoal px-3 py-2 text-caravan-ink"
+              className="rounded-lg border border-caravan-line bg-caravan-black/60 px-3 py-2 text-caravan-ink transition-colors hover:border-caravan-line focus-visible:border-caravan-gold"
             />
           </div>
           <div className="flex flex-col gap-2 text-sm text-caravan-muted">
@@ -201,7 +205,7 @@ export default async function OpportunitiesPage({
               id="catalogue-category"
               name="category"
               defaultValue={categorySlug ?? ""}
-              className="rounded-md border border-caravan-line bg-caravan-charcoal px-3 py-2 text-caravan-ink"
+              className="rounded-lg border border-caravan-line bg-caravan-black/60 px-3 py-2 text-caravan-ink transition-colors hover:border-caravan-line focus-visible:border-caravan-gold"
             >
               <option value="">All categories</option>
               {FUNDING_CATEGORIES.map((entry) => (
@@ -217,7 +221,7 @@ export default async function OpportunitiesPage({
               id="catalogue-country"
               name="country"
               defaultValue={countryCode ?? ""}
-              className="rounded-md border border-caravan-line bg-caravan-charcoal px-3 py-2 text-caravan-ink"
+              className="rounded-lg border border-caravan-line bg-caravan-black/60 px-3 py-2 text-caravan-ink transition-colors hover:border-caravan-line focus-visible:border-caravan-gold"
             >
               <option value="">All countries</option>
               {countries.map((entry) => (
@@ -233,7 +237,7 @@ export default async function OpportunitiesPage({
               id="catalogue-beneficiary"
               name="beneficiary"
               defaultValue={beneficiarySlug ?? ""}
-              className="rounded-md border border-caravan-line bg-caravan-charcoal px-3 py-2 text-caravan-ink"
+              className="rounded-lg border border-caravan-line bg-caravan-black/60 px-3 py-2 text-caravan-ink transition-colors hover:border-caravan-line focus-visible:border-caravan-gold"
             >
               <option value="">Any applicant type</option>
               {beneficiaries.map((entry) => (
@@ -249,7 +253,7 @@ export default async function OpportunitiesPage({
               id="catalogue-instrument"
               name="instrument"
               defaultValue={instrument ?? ""}
-              className="rounded-md border border-caravan-line bg-caravan-charcoal px-3 py-2 text-caravan-ink"
+              className="rounded-lg border border-caravan-line bg-caravan-black/60 px-3 py-2 text-caravan-ink transition-colors hover:border-caravan-line focus-visible:border-caravan-gold"
             >
               <option value="">Any instrument</option>
               {FINANCIAL_INSTRUMENTS.map((entry) => (
@@ -262,7 +266,7 @@ export default async function OpportunitiesPage({
           <div className="flex items-end gap-3 lg:col-span-2">
             <button
               type="submit"
-              className="rounded-md border border-caravan-gold bg-caravan-gold/10 px-4 py-2 text-sm font-semibold text-caravan-gold-bright"
+              className="rounded-full bg-caravan-gold px-5 py-2.5 text-sm font-semibold text-caravan-black transition-colors hover:bg-caravan-gold-bright"
             >
               Apply filters
             </button>
@@ -371,7 +375,7 @@ export default async function OpportunitiesPage({
                 return (
                   <li
                     key={opportunity.id}
-                    className="rounded-[var(--radius-card)] border border-caravan-line bg-caravan-charcoal p-6"
+                    className="rounded-[var(--radius-card)] border border-caravan-line bg-caravan-charcoal p-6 transition-colors hover:border-caravan-gold/40 sm:p-7"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
@@ -387,7 +391,16 @@ export default async function OpportunitiesPage({
                           {opportunity.providerName}
                         </p>
                       </div>
-                      <span className="rounded-full border border-caravan-line px-3 py-1 text-xs text-caravan-muted">
+                      <span
+                        className={`rounded-full border px-3 py-1 text-xs whitespace-nowrap ${
+                          availability.state === "open" ||
+                          availability.state === "rolling"
+                            ? "border-caravan-success/40 bg-caravan-success/10 text-caravan-success"
+                            : availability.state === "opening_soon"
+                              ? "border-caravan-gold/40 bg-caravan-gold/10 text-caravan-gold-bright"
+                              : "border-caravan-line bg-caravan-graphite text-caravan-muted"
+                        }`}
+                      >
                         {availability.label}
                       </span>
                     </div>
@@ -399,7 +412,7 @@ export default async function OpportunitiesPage({
                         <dt className="text-xs tracking-wide text-caravan-muted uppercase">
                           Funding
                         </dt>
-                        <dd className="text-caravan-ink">
+                        <dd className="font-medium text-caravan-gold-bright">
                           {formatFunding({
                             fundingMinMinor: opportunity.fundingMinMinor,
                             fundingMaxMinor: opportunity.fundingMaxMinor,

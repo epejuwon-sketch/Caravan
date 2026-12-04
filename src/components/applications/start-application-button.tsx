@@ -74,7 +74,7 @@ export function StartApplicationButton({
         {busy ? "Starting…" : "Start an application"}
       </button>
       {error ? (
-        <span role="alert" className="text-xs text-red-300">
+        <span role="alert" className="text-xs text-caravan-danger">
           {error}
         </span>
       ) : null}

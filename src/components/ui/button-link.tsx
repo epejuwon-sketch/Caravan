@@ -4,13 +4,13 @@ import type { ComponentProps, ReactNode } from "react";
 type Variant = "primary" | "secondary" | "quiet";
 
 const BASE =
-  "inline-flex items-center justify-center gap-2 rounded-md font-semibold no-underline transition-colors";
+  "inline-flex items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap no-underline transition-colors";
 
 const VARIANTS: Record<Variant, string> = {
   primary:
     "bg-caravan-gold text-caravan-black hover:bg-caravan-gold-bright focus-visible:bg-caravan-gold-bright",
   secondary:
-    "border border-caravan-line text-caravan-ink hover:border-caravan-gold/60 hover:text-caravan-gold-bright",
+    "border border-caravan-line bg-caravan-charcoal/60 text-caravan-ink hover:border-caravan-gold/60 hover:text-caravan-gold-bright",
   quiet: "text-caravan-gold hover:text-caravan-gold-bright",
 };
 

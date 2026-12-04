@@ -90,7 +90,7 @@ export function TextField({
         </p>
       ) : null}
       {error ? (
-        <p id={errorId} className="mt-2 text-sm text-red-300">
+        <p id={errorId} className="mt-2 text-sm text-caravan-danger">
           {error}
         </p>
       ) : null}

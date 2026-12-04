@@ -61,7 +61,7 @@ export function ForgotPasswordForm() {
       {status.kind === "error" ? (
         <p
           role="alert"
-          className="rounded-md border border-red-400/40 bg-red-950/40 p-4 text-sm text-red-100"
+          className="rounded-md border border-caravan-danger/40 bg-caravan-danger/10 p-4 text-sm text-caravan-danger"
         >
           {status.message}
         </p>
@@ -78,7 +78,7 @@ export function ForgotPasswordForm() {
       <button
         type="submit"
         disabled={submitting}
-        className="inline-flex items-center justify-center rounded-md bg-caravan-gold px-5 py-2.5 text-sm font-semibold text-caravan-black disabled:opacity-60"
+        className="inline-flex items-center justify-center rounded-full bg-caravan-gold px-5 py-2.5 text-sm font-semibold text-caravan-black transition-colors hover:bg-caravan-gold-bright disabled:opacity-60"
       >
         {submitting ? "Sending…" : "Send reset link"}
       </button>
@@ -153,7 +153,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
       {status.kind === "error" ? (
         <p
           role="alert"
-          className="rounded-md border border-red-400/40 bg-red-950/40 p-4 text-sm text-red-100"
+          className="rounded-md border border-caravan-danger/40 bg-caravan-danger/10 p-4 text-sm text-caravan-danger"
         >
           {status.message}
         </p>
@@ -181,7 +181,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
       <button
         type="submit"
         disabled={submitting}
-        className="inline-flex items-center justify-center rounded-md bg-caravan-gold px-5 py-2.5 text-sm font-semibold text-caravan-black disabled:opacity-60"
+        className="inline-flex items-center justify-center rounded-full bg-caravan-gold px-5 py-2.5 text-sm font-semibold text-caravan-black transition-colors hover:bg-caravan-gold-bright disabled:opacity-60"
       >
         {submitting ? "Saving…" : "Set new password"}
       </button>

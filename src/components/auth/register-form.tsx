@@ -70,7 +70,7 @@ export function RegisterForm() {
           works once and expires after 24 hours.
         </p>
         {status.delivery === "unavailable" ? (
-          <p className="mt-3 text-amber-200">
+          <p className="mt-3 text-caravan-warning">
             Email delivery is not configured in this build, so the message could not be
             sent. Try resending from the verification page once delivery is enabled.
           </p>
@@ -91,11 +91,13 @@ export function RegisterForm() {
       {status.kind === "error" ? (
         <div
           role="alert"
-          className="rounded-md border border-red-400/40 bg-red-950/40 p-4 text-sm text-red-100"
+          className="rounded-md border border-caravan-danger/40 bg-caravan-danger/10 p-4 text-sm text-caravan-danger"
         >
           <p>{status.message}</p>
           {status.reference ? (
-            <p className="mt-2 text-xs text-red-200/80">Reference: {status.reference}</p>
+            <p className="mt-2 text-xs text-caravan-danger/80">
+              Reference: {status.reference}
+            </p>
           ) : null}
         </div>
       ) : null}
@@ -134,7 +136,7 @@ export function RegisterForm() {
       <button
         type="submit"
         disabled={submitting}
-        className="inline-flex items-center justify-center rounded-md bg-caravan-gold px-5 py-2.5 text-sm font-semibold text-caravan-black disabled:opacity-60"
+        className="inline-flex items-center justify-center rounded-full bg-caravan-gold px-5 py-2.5 text-sm font-semibold text-caravan-black transition-colors hover:bg-caravan-gold-bright disabled:opacity-60"
       >
         {submitting ? "Creating account…" : "Create account"}
       </button>

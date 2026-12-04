@@ -38,7 +38,7 @@ export function Callout({
 }) {
   const toneClass =
     tone === "warning"
-      ? "border-amber-500/40 bg-amber-500/10 text-amber-100"
+      ? "border-caravan-warning/40 bg-caravan-warning/10 text-caravan-warning"
       : "border-caravan-line bg-caravan-graphite text-caravan-ink";
 
   return (

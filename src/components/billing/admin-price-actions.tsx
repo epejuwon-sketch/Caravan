@@ -88,7 +88,7 @@ export function AdminPriceActions({ priceId, status }: AdminPriceActionsProps) {
         </p>
       ) : null}
       {state.kind === "error" ? (
-        <p role="alert" className="text-sm text-red-400">
+        <p role="alert" className="text-sm text-caravan-danger">
           {state.message}
         </p>
       ) : null}

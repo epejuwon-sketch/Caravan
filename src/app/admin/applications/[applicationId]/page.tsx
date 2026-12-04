@@ -155,7 +155,7 @@ export default async function AdminApplicationReviewPage({
           </p>
           <button
             type="submit"
-            className="rounded-md bg-caravan-gold px-5 py-2 text-sm font-semibold text-caravan-black"
+            className="rounded-full bg-caravan-gold px-5 py-2 text-sm font-semibold text-caravan-black"
           >
             Record decision
           </button>

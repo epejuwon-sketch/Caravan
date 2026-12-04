@@ -6,15 +6,22 @@
  * The full visual system is completed in the frontend stage (P19/P11).
  */
 @theme {
-  --color-caravan-black: #08080a;
-  --color-caravan-charcoal: #14141a;
-  --color-caravan-graphite: #1e1e26;
-  --color-caravan-line: #2e2e38;
-  --color-caravan-gold: #c9a227;
-  --color-caravan-gold-bright: #e6c76a;
-  --color-caravan-gold-dim: #8c7320;
-  --color-caravan-ink: #f4f1e8;
-  --color-caravan-muted: #a6a29a;
+  --color-caravan-black: #080808;
+  --color-caravan-charcoal: #181818;
+  --color-caravan-graphite: #242424;
+  --color-caravan-line: #2e2e2e;
+  --color-caravan-gold: #ffbd55;
+  --color-caravan-gold-bright: #ffd089;
+  --color-caravan-gold-dim: #d99a28;
+  --color-caravan-ink: #ffffff;
+  --color-caravan-muted: #bdbdbd;
+
+  /* Status colours stay distinct from the gold accent so a state never reads as
+     brand emphasis. Each is paired with a text label, never colour alone. */
+  --color-caravan-success: #5fd69b;
+  --color-caravan-warning: #f2a25c;
+  --color-caravan-danger: #ff8f8f;
+  --color-caravan-info: #8fb8ff;
 
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
@@ -22,7 +29,7 @@
   --font-mono:
     ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
-  --radius-card: 0.75rem;
+  --radius-card: 1rem;
 }
 
 @layer base {

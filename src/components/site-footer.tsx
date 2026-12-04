@@ -27,7 +27,7 @@ export function SiteFooter() {
               Nigeria first · United Kingdom planned
             </p>
             <p className="mt-2 text-xs text-caravan-muted">
-              {SITE.stageLabel}: accounts and applications are not available yet. The
+              {SITE.stageLabel}: accounts and application workspaces are open. The
               opportunity catalogue lists verified programmes only.
             </p>
           </div>

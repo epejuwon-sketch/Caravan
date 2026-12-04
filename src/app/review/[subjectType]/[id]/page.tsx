@@ -98,7 +98,7 @@ function Field({
 const INPUT =
   "rounded-md border border-caravan-line bg-caravan-charcoal px-3 py-2 text-sm text-caravan-ink";
 const BUTTON =
-  "rounded-md bg-caravan-gold px-4 py-2 text-sm font-semibold text-caravan-black hover:bg-caravan-gold-bright";
+  "rounded-full bg-caravan-gold px-4 py-2 text-sm font-semibold text-caravan-black hover:bg-caravan-gold-bright";
 const SECONDARY =
   "rounded-md border border-caravan-line px-4 py-2 text-sm font-semibold text-caravan-ink hover:border-caravan-gold/60 hover:text-caravan-gold";
 
@@ -551,12 +551,12 @@ export default async function ReviewDetailPage({
           </div>
         </dl>
         {opportunity.merged_into_opportunity_id ? (
-          <p className="mt-6 text-sm text-amber-200">
+          <p className="mt-6 text-sm text-caravan-warning">
             This record is merged into another and cannot be published.
           </p>
         ) : null}
         {openMaterialChange ? (
-          <p className="mt-6 text-sm text-amber-200">
+          <p className="mt-6 text-sm text-caravan-warning">
             A material source change is open. Verification and publication are blocked
             until a reviewer closes it.
           </p>
@@ -639,11 +639,11 @@ export default async function ReviewDetailPage({
               <span
                 className={
                   row.state === "confirmed"
-                    ? "rounded bg-emerald-900/40 px-2 py-0.5 text-emerald-200"
+                    ? "rounded bg-caravan-success/15 px-2 py-0.5 text-caravan-success"
                     : row.state === "conflicting"
-                      ? "rounded bg-red-900/40 px-2 py-0.5 text-red-200"
+                      ? "rounded bg-caravan-danger/15 px-2 py-0.5 text-caravan-danger"
                       : row.state === "not_confirmed"
-                        ? "rounded bg-amber-900/40 px-2 py-0.5 text-amber-200"
+                        ? "rounded bg-caravan-warning/15 px-2 py-0.5 text-caravan-warning"
                         : "rounded bg-caravan-charcoal px-2 py-0.5 text-caravan-muted"
                 }
               >

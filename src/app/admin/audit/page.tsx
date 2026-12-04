@@ -120,7 +120,7 @@ export default async function AdminAuditPage({
           </label>
           <button
             type="submit"
-            className="rounded-md bg-caravan-gold px-4 py-2 font-semibold text-caravan-black"
+            className="rounded-full bg-caravan-gold px-4 py-2 font-semibold text-caravan-black"
           >
             Apply
           </button>

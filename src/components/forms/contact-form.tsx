@@ -119,7 +119,7 @@ export function ContactForm() {
     <form onSubmit={handleSubmit} noValidate className="space-y-6">
       <div aria-live="polite" role="status">
         {status.kind === "unavailable" ? (
-          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm leading-relaxed text-amber-100">
+          <div className="rounded-md border border-caravan-warning/40 bg-caravan-warning/10 px-4 py-3 text-sm leading-relaxed text-caravan-warning">
             <p className="font-semibold">Not sent — delivery is not connected yet.</p>
             <p className="mt-1">{status.message}</p>
             {status.reference ? (
@@ -130,7 +130,7 @@ export function ContactForm() {
           </div>
         ) : null}
         {status.kind === "error" ? (
-          <div className="rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-100">
+          <div className="rounded-md border border-caravan-danger/40 bg-caravan-danger/10 px-4 py-3 text-sm text-caravan-danger">
             {status.message}
           </div>
         ) : null}
@@ -142,7 +142,7 @@ export function ContactForm() {
       {status.kind === "invalid" ? (
         <div
           role="alert"
-          className="rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-100"
+          className="rounded-md border border-caravan-danger/40 bg-caravan-danger/10 px-4 py-3 text-sm text-caravan-danger"
         >
           Check the highlighted fields and try again.
         </div>
@@ -168,7 +168,10 @@ export function ContactForm() {
             placeholder="Your name"
           />
           {nameError ? (
-            <p id={`${FIELD_IDS.name}-error`} className="mt-2 text-sm text-red-300">
+            <p
+              id={`${FIELD_IDS.name}-error`}
+              className="mt-2 text-sm text-caravan-danger"
+            >
               {nameError}
             </p>
           ) : null}
@@ -193,7 +196,10 @@ export function ContactForm() {
             placeholder="you@example.com"
           />
           {emailError ? (
-            <p id={`${FIELD_IDS.email}-error`} className="mt-2 text-sm text-red-300">
+            <p
+              id={`${FIELD_IDS.email}-error`}
+              className="mt-2 text-sm text-caravan-danger"
+            >
               {emailError}
             </p>
           ) : null}
@@ -226,7 +232,10 @@ export function ContactForm() {
           ))}
         </select>
         {subjectError ? (
-          <p id={`${FIELD_IDS.subject}-error`} className="mt-2 text-sm text-red-300">
+          <p
+            id={`${FIELD_IDS.subject}-error`}
+            className="mt-2 text-sm text-caravan-danger"
+          >
             {subjectError}
           </p>
         ) : null}
@@ -255,7 +264,10 @@ export function ContactForm() {
           {messageLength} of {MESSAGE_MAX} characters. Minimum {MESSAGE_MIN}.
         </p>
         {messageError ? (
-          <p id={`${FIELD_IDS.message}-error`} className="mt-2 text-sm text-red-300">
+          <p
+            id={`${FIELD_IDS.message}-error`}
+            className="mt-2 text-sm text-caravan-danger"
+          >
             {messageError}
           </p>
         ) : null}
@@ -283,7 +295,10 @@ export function ContactForm() {
           </label>
         </div>
         {consentError ? (
-          <p id={`${FIELD_IDS.consent}-error`} className="mt-2 text-sm text-red-300">
+          <p
+            id={`${FIELD_IDS.consent}-error`}
+            className="mt-2 text-sm text-caravan-danger"
+          >
             {consentError}
           </p>
         ) : null}
@@ -305,7 +320,7 @@ export function ContactForm() {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex items-center justify-center rounded-md bg-caravan-gold px-5 py-3 text-sm font-semibold text-caravan-black transition-colors hover:bg-caravan-gold-bright disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center justify-center rounded-full bg-caravan-gold px-5 py-3 text-sm font-semibold text-caravan-black transition-colors hover:bg-caravan-gold-bright disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting ? "Checking…" : "Submit message"}
         </button>

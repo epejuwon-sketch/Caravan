@@ -54,10 +54,17 @@ export function MfaPanel({ status }: { status: MfaStatusView }) {
 
   if (!status.configured) {
     return (
-      <p className="text-sm leading-relaxed text-caravan-muted" role="status">
-        Second-factor authentication is not configured on this deployment, so enrolment is
-        unavailable. Ask an operator to set MFA_ENCRYPTION_KEY.
-      </p>
+      <div
+        className="rounded-[var(--radius-card)] border border-caravan-warning/40 bg-caravan-warning/10 px-5 py-4 text-sm leading-relaxed text-caravan-warning"
+        role="status"
+      >
+        <p className="font-semibold">Enrolment is unavailable on this deployment</p>
+        <p className="mt-1.5">
+          Second-factor authentication needs{" "}
+          <code className="font-mono">MFA_ENCRYPTION_KEY</code>. Until an operator sets
+          it, administrative accounts rely on a password only.
+        </p>
+      </div>
     );
   }
 
@@ -99,7 +106,9 @@ export function MfaPanel({ status }: { status: MfaStatusView }) {
           role={notice.kind === "error" ? "alert" : "status"}
           aria-live="polite"
           className={
-            notice.kind === "error" ? "text-sm text-red-700" : "text-sm text-emerald-700"
+            notice.kind === "error"
+              ? "text-sm text-caravan-danger"
+              : "text-sm text-caravan-success"
           }
         >
           {notice.message}
@@ -112,7 +121,7 @@ export function MfaPanel({ status }: { status: MfaStatusView }) {
             type="button"
             onClick={start}
             disabled={busy}
-            className="rounded-md bg-caravan-ink px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+            className="rounded-full bg-caravan-gold px-4 py-2 text-sm font-semibold text-caravan-black hover:bg-caravan-gold-bright disabled:opacity-60"
           >
             {status.enrolled ? "Restart enrolment" : "Set up an authenticator app"}
           </button>
@@ -162,7 +171,7 @@ export function MfaPanel({ status }: { status: MfaStatusView }) {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="rounded-md bg-caravan-ink px-4 py-2 font-medium text-white disabled:opacity-60"
+                  className="rounded-full bg-caravan-gold px-4 py-2 font-semibold text-caravan-black hover:bg-caravan-gold-bright disabled:opacity-60"
                 >
                   Confirm
                 </button>
@@ -202,7 +211,7 @@ export function MfaPanel({ status }: { status: MfaStatusView }) {
               <button
                 type="submit"
                 disabled={busy}
-                className="rounded-md bg-caravan-ink px-4 py-2 font-medium text-white disabled:opacity-60"
+                className="rounded-full bg-caravan-gold px-4 py-2 font-semibold text-caravan-black hover:bg-caravan-gold-bright disabled:opacity-60"
               >
                 Verify
               </button>
@@ -273,7 +282,7 @@ export function MfaPanel({ status }: { status: MfaStatusView }) {
               <button
                 type="submit"
                 disabled={busy}
-                className="rounded-md border border-red-300 px-4 py-2 font-medium text-red-700 disabled:opacity-60"
+                className="rounded-md border border-caravan-danger/50 px-4 py-2 font-medium text-caravan-danger disabled:opacity-60"
               >
                 Disable
               </button>
@@ -283,11 +292,11 @@ export function MfaPanel({ status }: { status: MfaStatusView }) {
       )}
 
       {recoveryCodes ? (
-        <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-4">
-          <p className="font-medium text-amber-900">
+        <div className="space-y-2 rounded-md border border-caravan-warning/50 bg-caravan-warning/10 p-4">
+          <p className="font-medium text-caravan-warning">
             Save these recovery codes now. Each works once and they are not shown again.
           </p>
-          <ul className="grid grid-cols-2 gap-2 font-mono text-amber-900">
+          <ul className="grid grid-cols-2 gap-2 font-mono text-caravan-warning">
             {recoveryCodes.map((code) => (
               <li key={code}>{code}</li>
             ))}

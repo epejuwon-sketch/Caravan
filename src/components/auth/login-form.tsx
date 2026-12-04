@@ -64,7 +64,7 @@ export function LoginForm() {
       {status.kind === "error" ? (
         <div
           role="alert"
-          className="rounded-md border border-red-400/40 bg-red-950/40 p-4 text-sm text-red-100"
+          className="rounded-md border border-caravan-danger/40 bg-caravan-danger/10 p-4 text-sm text-caravan-danger"
         >
           {status.message}
         </div>
@@ -73,7 +73,7 @@ export function LoginForm() {
       {status.kind === "unverified" ? (
         <div
           role="alert"
-          className="rounded-md border border-amber-400/40 bg-amber-950/30 p-4 text-sm text-amber-100"
+          className="rounded-md border border-caravan-warning/40 bg-caravan-warning/10 p-4 text-sm text-caravan-warning"
         >
           <p className="font-semibold">This email address is not verified yet.</p>
           <p className="mt-2">
@@ -89,7 +89,7 @@ export function LoginForm() {
       {status.kind === "blocked" ? (
         <div
           role="alert"
-          className="rounded-md border border-red-400/40 bg-red-950/40 p-4 text-sm text-red-100"
+          className="rounded-md border border-caravan-danger/40 bg-caravan-danger/10 p-4 text-sm text-caravan-danger"
         >
           This account cannot sign in. Contact support if you believe that is a mistake.
         </div>
@@ -117,7 +117,7 @@ export function LoginForm() {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex items-center justify-center rounded-md bg-caravan-gold px-5 py-2.5 text-sm font-semibold text-caravan-black disabled:opacity-60"
+          className="inline-flex items-center justify-center rounded-full bg-caravan-gold px-5 py-2.5 text-sm font-semibold text-caravan-black transition-colors hover:bg-caravan-gold-bright disabled:opacity-60"
         >
           {submitting ? "Signing in…" : "Sign in"}
         </button>

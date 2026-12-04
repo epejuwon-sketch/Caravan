@@ -1,8 +1,8 @@
 export const INPUT =
-  "mt-1 w-full rounded-md border border-caravan-line bg-caravan-charcoal px-3 py-2 text-sm text-caravan-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caravan-gold";
+  "mt-1 w-full rounded-lg border border-caravan-line bg-caravan-black/60 px-3 py-2 text-sm text-caravan-ink transition-colors hover:border-caravan-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caravan-gold";
 
 export const BUTTON =
-  "inline-flex items-center rounded-md border border-caravan-line px-3 py-1.5 text-xs font-medium text-caravan-ink hover:border-caravan-gold disabled:opacity-50";
+  "inline-flex items-center rounded-full border border-caravan-line px-3 py-1.5 text-xs font-medium text-caravan-ink transition-colors hover:border-caravan-gold hover:text-caravan-gold-bright disabled:opacity-50";
 
 export function money(minor: number, currency: string): string {
   try {

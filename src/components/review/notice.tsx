@@ -11,13 +11,13 @@ export function ReviewNotice({
       {error ? (
         <p
           role="alert"
-          className="rounded-[var(--radius-card)] border border-red-500/40 bg-red-500/10 px-5 py-4 text-sm text-red-100"
+          className="rounded-[var(--radius-card)] border border-caravan-danger/40 bg-caravan-danger/10 px-5 py-4 text-sm text-caravan-danger"
         >
           {error}
         </p>
       ) : null}
       {notice ? (
-        <p className="rounded-[var(--radius-card)] border border-emerald-500/40 bg-emerald-500/10 px-5 py-4 text-sm text-emerald-100">
+        <p className="rounded-[var(--radius-card)] border border-caravan-success/40 bg-caravan-success/10 px-5 py-4 text-sm text-caravan-success">
           {notice}
         </p>
       ) : null}

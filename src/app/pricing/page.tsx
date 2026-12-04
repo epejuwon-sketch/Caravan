@@ -57,7 +57,7 @@ export default async function PricingPage() {
             {catalogue.map((entry) => (
               <article
                 key={entry.plan.id}
-                className="bg-caravan-panel flex flex-col justify-between rounded-xl border border-caravan-line p-6"
+                className="flex flex-col justify-between rounded-[var(--radius-card)] border border-caravan-line bg-caravan-charcoal p-6 transition-colors hover:border-caravan-gold/40 sm:p-7"
               >
                 <div>
                   <div className="flex items-baseline justify-between gap-4">
@@ -74,14 +74,16 @@ export default async function PricingPage() {
 
                   <div className="mt-5 space-y-2">
                     {entry.prices.length === 0 ? (
-                      <p className="text-2xl font-semibold text-caravan-ink">Free</p>
+                      <p className="text-3xl font-semibold text-caravan-gold-bright">
+                        Free
+                      </p>
                     ) : (
                       entry.prices.map((price) => (
                         <div
                           key={price.id}
-                          className="flex items-baseline justify-between gap-3 text-sm"
+                          className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm"
                         >
-                          <span className="text-caravan-ink">
+                          <span className="text-xl font-semibold text-caravan-gold-bright">
                             {formatMoney(price.amountMinor, price.currencyCode)}
                             <span className="text-caravan-muted">
                               {" "}

@@ -18,7 +18,7 @@ export function MainNavigation() {
 
   return (
     <nav aria-label="Primary" className="hidden lg:block">
-      <ul className="flex items-center gap-7 text-sm">
+      <ul className="flex items-center gap-5 text-sm whitespace-nowrap">
         {PRIMARY_NAV.map((item) => {
           const active = isActivePath(item.href, pathname);
           return (

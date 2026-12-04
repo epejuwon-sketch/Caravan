@@ -1,9 +1,9 @@
 type Tone = "ready" | "attention" | "blocked" | "neutral";
 
 const TONES: Record<Tone, string> = {
-  ready: "border-caravan-gold/50 bg-caravan-gold/10 text-caravan-gold-bright",
-  attention: "border-amber-500/40 bg-amber-500/10 text-amber-200",
-  blocked: "border-red-500/40 bg-red-500/10 text-red-200",
+  ready: "border-caravan-success/40 bg-caravan-success/10 text-caravan-success",
+  attention: "border-caravan-warning/40 bg-caravan-warning/10 text-caravan-warning",
+  blocked: "border-caravan-danger/40 bg-caravan-danger/10 text-caravan-danger",
   neutral: "border-caravan-line bg-caravan-graphite text-caravan-muted",
 };
 
@@ -34,7 +34,7 @@ export function StatusBadge({ state }: { state: string }) {
   const tone = toneFor(state);
   return (
     <span
-      className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 font-mono text-xs tracking-wide ${TONES[tone]}`}
+      className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 font-mono text-xs tracking-wide whitespace-nowrap ${TONES[tone]}`}
     >
       <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
       {state.replaceAll("_", " ")}

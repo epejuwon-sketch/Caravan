@@ -96,7 +96,7 @@ export default async function AdminDataGovernancePage() {
       </Section>
 
       <Section eyebrow="Obligations" title="Not yet implemented">
-        <ul className="space-y-2 text-sm text-amber-200">
+        <ul className="space-y-2 text-sm text-caravan-warning">
           {GAPS.map((gap) => (
             <li key={gap}>{gap}</li>
           ))}

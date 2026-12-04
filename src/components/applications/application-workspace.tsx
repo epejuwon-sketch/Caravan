@@ -143,7 +143,7 @@ export function ApplicationWorkspace({ application }: ApplicationWorkspaceProps)
       {error ? (
         <p
           role="alert"
-          className="rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200"
+          className="rounded-md border border-caravan-danger/40 bg-caravan-danger/10 px-4 py-3 text-sm text-caravan-danger"
         >
           {error}
         </p>

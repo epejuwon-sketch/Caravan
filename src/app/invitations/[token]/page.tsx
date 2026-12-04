@@ -106,7 +106,7 @@ export default async function AcceptInvitationPage({
             </p>
             <button
               type="submit"
-              className="rounded-md bg-caravan-gold px-5 py-2 text-sm font-semibold text-caravan-black hover:bg-caravan-gold-bright"
+              className="rounded-full bg-caravan-gold px-5 py-2 text-sm font-semibold text-caravan-black hover:bg-caravan-gold-bright"
             >
               Accept invitation
             </button>

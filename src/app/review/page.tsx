@@ -228,7 +228,7 @@ export default async function ReviewQueuePage({
           <div className="flex items-end lg:col-span-3">
             <button
               type="submit"
-              className="rounded-md bg-caravan-gold px-5 py-2 text-sm font-semibold text-caravan-black hover:bg-caravan-gold-bright"
+              className="rounded-full bg-caravan-gold px-5 py-2 text-sm font-semibold text-caravan-black hover:bg-caravan-gold-bright"
             >
               Apply filters
             </button>
@@ -246,7 +246,7 @@ export default async function ReviewQueuePage({
             guarantee that every record is current.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-[var(--radius-card)] border border-caravan-line bg-caravan-charcoal [&_tbody_tr:hover]:bg-caravan-graphite/40 [&_td]:px-4 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th]:px-4 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5">
             <table className="w-full border-collapse text-left text-sm">
               <caption className="sr-only">
                 Review queue items with priority, source and outstanding work

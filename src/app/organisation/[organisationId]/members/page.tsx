@@ -138,7 +138,7 @@ export default async function OrganisationMembersPage({
             </label>
             <button
               type="submit"
-              className="rounded-md bg-caravan-gold px-5 py-2 text-sm font-semibold text-caravan-black hover:bg-caravan-gold-bright"
+              className="rounded-full bg-caravan-gold px-5 py-2 text-sm font-semibold text-caravan-black hover:bg-caravan-gold-bright"
             >
               Create invitation
             </button>

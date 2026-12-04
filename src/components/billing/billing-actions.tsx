@@ -167,7 +167,7 @@ export function BillingActions({
           <button
             type="submit"
             disabled={status.kind === "saving"}
-            className="rounded-md bg-caravan-gold px-4 py-2 text-sm font-semibold text-caravan-black disabled:opacity-60"
+            className="rounded-full bg-caravan-gold px-4 py-2 text-sm font-semibold text-caravan-black disabled:opacity-60"
           >
             Schedule change
           </button>
@@ -180,7 +180,7 @@ export function BillingActions({
         </p>
       ) : null}
       {status.kind === "error" ? (
-        <p role="alert" className="text-sm text-red-400">
+        <p role="alert" className="text-sm text-caravan-danger">
           {status.message}
         </p>
       ) : null}

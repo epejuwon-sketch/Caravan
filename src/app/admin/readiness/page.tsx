@@ -135,7 +135,7 @@ export default async function AdminReadinessPage({
                   </label>
                   <button
                     type="submit"
-                    className="rounded-md bg-caravan-gold px-3 py-1 text-xs font-semibold text-caravan-black"
+                    className="rounded-full bg-caravan-gold px-3 py-1 text-xs font-semibold text-caravan-black"
                   >
                     Record decision
                   </button>

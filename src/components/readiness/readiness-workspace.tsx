@@ -175,7 +175,7 @@ export function ReadinessWorkspace(props: ReadinessWorkspaceProps) {
             <select
               name="applicantTypeSlug"
               defaultValue={profile?.applicantTypeSlug ?? "individuals"}
-              className="mt-1 w-full rounded border border-caravan-line bg-transparent px-3 py-2 text-caravan-ink"
+              className="mt-1 w-full rounded-lg border border-caravan-line bg-caravan-black/60 px-3 py-2 text-caravan-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caravan-gold"
               required
             >
               {props.applicantTypes.map((type) => (
@@ -190,7 +190,7 @@ export function ReadinessWorkspace(props: ReadinessWorkspaceProps) {
             <select
               name="countryCode"
               defaultValue={profile?.countryCode ?? "NG"}
-              className="mt-1 w-full rounded border border-caravan-line bg-transparent px-3 py-2 text-caravan-ink"
+              className="mt-1 w-full rounded-lg border border-caravan-line bg-caravan-black/60 px-3 py-2 text-caravan-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caravan-gold"
             >
               <option value="">Not stated</option>
               {props.countries.map((country) => (
@@ -206,7 +206,7 @@ export function ReadinessWorkspace(props: ReadinessWorkspaceProps) {
               name="industrySectorSlug"
               defaultValue={profile?.industrySectorSlug ?? ""}
               placeholder="agriculture"
-              className="mt-1 w-full rounded border border-caravan-line bg-transparent px-3 py-2 text-caravan-ink"
+              className="mt-1 w-full rounded-lg border border-caravan-line bg-caravan-black/60 px-3 py-2 text-caravan-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caravan-gold"
             />
           </label>
           <label className="text-sm text-caravan-muted">
@@ -214,7 +214,7 @@ export function ReadinessWorkspace(props: ReadinessWorkspaceProps) {
             <select
               name="organisationSize"
               defaultValue={profile?.organisationSize ?? ""}
-              className="mt-1 w-full rounded border border-caravan-line bg-transparent px-3 py-2 text-caravan-ink"
+              className="mt-1 w-full rounded-lg border border-caravan-line bg-caravan-black/60 px-3 py-2 text-caravan-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caravan-gold"
             >
               <option value="">Not stated</option>
               {SIZES.map((size) => (
@@ -232,7 +232,7 @@ export function ReadinessWorkspace(props: ReadinessWorkspaceProps) {
               min={1900}
               max={2100}
               defaultValue={profile?.yearEstablished ?? ""}
-              className="mt-1 w-full rounded border border-caravan-line bg-transparent px-3 py-2 text-caravan-ink"
+              className="mt-1 w-full rounded-lg border border-caravan-line bg-caravan-black/60 px-3 py-2 text-caravan-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caravan-gold"
             />
           </label>
           <label className="text-sm text-caravan-muted">
@@ -240,7 +240,7 @@ export function ReadinessWorkspace(props: ReadinessWorkspaceProps) {
             <select
               name="registrationStatus"
               defaultValue={profile?.registrationStatus ?? ""}
-              className="mt-1 w-full rounded border border-caravan-line bg-transparent px-3 py-2 text-caravan-ink"
+              className="mt-1 w-full rounded-lg border border-caravan-line bg-caravan-black/60 px-3 py-2 text-caravan-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caravan-gold"
             >
               <option value="">Not stated</option>
               {REGISTRATION.map((value) => (
@@ -255,14 +255,14 @@ export function ReadinessWorkspace(props: ReadinessWorkspaceProps) {
             <input
               name="fundingObjectives"
               maxLength={120}
-              className="mt-1 w-full rounded border border-caravan-line bg-transparent px-3 py-2 text-caravan-ink"
+              className="mt-1 w-full rounded-lg border border-caravan-line bg-caravan-black/60 px-3 py-2 text-caravan-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caravan-gold"
             />
           </label>
           <div className="sm:col-span-2">
             <button
               type="submit"
               disabled={status.kind === "busy"}
-              className="text-caravan-night rounded-full bg-caravan-gold px-5 py-2 text-sm font-semibold disabled:opacity-60"
+              className="rounded-full bg-caravan-gold px-5 py-2 text-sm font-semibold text-caravan-black transition-colors hover:bg-caravan-gold-bright disabled:opacity-60"
             >
               Save profile
             </button>
@@ -271,7 +271,10 @@ export function ReadinessWorkspace(props: ReadinessWorkspaceProps) {
       </section>
 
       <section aria-labelledby="readiness-heading">
-        <h2 id="readiness-heading" className="text-lg font-semibold text-caravan-ink">
+        <h2
+          id="readiness-heading"
+          className="border-t border-caravan-line/60 pt-6 text-lg font-semibold text-caravan-ink"
+        >
           Funding readiness
         </h2>
         {props.readiness ? (
@@ -284,7 +287,7 @@ export function ReadinessWorkspace(props: ReadinessWorkspaceProps) {
               {props.readiness.requirements.map((requirement) => (
                 <li
                   key={requirement.code}
-                  className="rounded border border-caravan-line p-4 text-sm"
+                  className="rounded-lg border border-caravan-line bg-caravan-black/40 p-4 text-sm"
                 >
                   <p className="text-caravan-ink">
                     {requirement.name}
@@ -324,7 +327,10 @@ export function ReadinessWorkspace(props: ReadinessWorkspaceProps) {
       </section>
 
       <section aria-labelledby="plan-heading">
-        <h2 id="plan-heading" className="text-lg font-semibold text-caravan-ink">
+        <h2
+          id="plan-heading"
+          className="border-t border-caravan-line/60 pt-6 text-lg font-semibold text-caravan-ink"
+        >
           Action plan
         </h2>
         {props.opportunityId ? (
@@ -351,7 +357,7 @@ export function ReadinessWorkspace(props: ReadinessWorkspaceProps) {
           {props.actions.map((action) => (
             <li
               key={action.id}
-              className="rounded border border-caravan-line p-4 text-sm"
+              className="rounded-lg border border-caravan-line bg-caravan-black/40 p-4 text-sm"
             >
               <p className="text-caravan-ink">
                 {action.title} ·{" "}

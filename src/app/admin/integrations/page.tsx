@@ -29,14 +29,14 @@ export const metadata = pageMetadata({
 export const dynamic = "force-dynamic";
 
 const STATUS_STYLES: Record<string, string> = {
-  CONNECTED: "text-emerald-300",
+  CONNECTED: "text-caravan-success",
   CONFIGURED: "text-caravan-gold",
   PENDING_VERIFICATION: "text-caravan-gold",
-  DEGRADED: "text-amber-300",
+  DEGRADED: "text-caravan-warning",
   NOT_CONFIGURED: "text-caravan-muted",
   DISCONNECTED: "text-caravan-muted",
   DISABLED: "text-caravan-muted",
-  BLOCKED: "text-red-300",
+  BLOCKED: "text-caravan-danger",
 };
 
 export default async function AdminIntegrationsPage({
@@ -163,7 +163,10 @@ export default async function AdminIntegrationsPage({
                   <ul className="mt-1 flex flex-wrap gap-2">
                     {entry.requiredEnv.length === 0 ? <li>none</li> : null}
                     {entry.requiredEnv.map((key) => (
-                      <li key={key.key} className={key.present ? "text-emerald-300" : ""}>
+                      <li
+                        key={key.key}
+                        className={key.present ? "text-caravan-success" : ""}
+                      >
                         {key.key}: {key.present ? "present" : "missing"}
                       </li>
                     ))}
@@ -177,7 +180,7 @@ export default async function AdminIntegrationsPage({
                 </div>
 
                 {entry.notes.length > 0 ? (
-                  <ul className="mt-3 space-y-1 text-xs text-amber-200">
+                  <ul className="mt-3 space-y-1 text-xs text-caravan-warning">
                     {entry.notes.map((note) => (
                       <li key={note}>{note}</li>
                     ))}
@@ -221,7 +224,7 @@ export default async function AdminIntegrationsPage({
                     ))}
                     <button
                       type="submit"
-                      className="rounded-md bg-caravan-gold px-3 py-1 text-xs font-semibold text-caravan-black"
+                      className="rounded-full bg-caravan-gold px-3 py-1 text-xs font-semibold text-caravan-black"
                     >
                       Save configuration
                     </button>

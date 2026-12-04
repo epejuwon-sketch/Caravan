@@ -290,7 +290,7 @@ export default async function OpportunityPage({ params }: RouteParams) {
             <dt className="text-xs tracking-wide text-caravan-muted uppercase">
               Funding
             </dt>
-            <dd className="mt-1 text-caravan-ink">
+            <dd className="mt-1 text-lg font-medium text-caravan-gold-bright">
               {formatFunding({
                 fundingMinMinor: detail.fundingMinMinor,
                 fundingMaxMinor: detail.fundingMaxMinor,

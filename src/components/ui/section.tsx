@@ -28,18 +28,18 @@ export function Section({
     <section
       id={id}
       aria-labelledby={labelledBy ?? headingId}
-      className={`border-b border-caravan-line/70 py-16 sm:py-20 ${className ?? ""}`}
+      className={`border-b border-caravan-line/70 py-16 sm:py-24 ${className ?? ""}`}
     >
       <div className="mx-auto w-full max-w-6xl px-6">
         {eyebrow ? (
-          <p className="text-xs tracking-[0.18em] text-caravan-gold uppercase">
+          <p className="text-[0.7rem] font-medium tracking-[0.24em] text-caravan-gold uppercase">
             {eyebrow}
           </p>
         ) : null}
         {title ? (
           <Heading
             id={headingId}
-            className={`text-2xl font-semibold tracking-tight text-balance sm:text-3xl ${
+            className={`text-3xl font-semibold tracking-tight text-balance sm:text-4xl ${
               eyebrow ? "mt-3" : ""
             }`}
           >
@@ -70,7 +70,7 @@ export function Card({
 }) {
   return (
     <As
-      className={`rounded-[var(--radius-card)] border border-caravan-line bg-caravan-charcoal p-6 ${className ?? ""}`}
+      className={`rounded-[var(--radius-card)] border border-caravan-line bg-caravan-charcoal p-6 sm:p-7 ${className ?? ""}`}
     >
       {children}
     </As>

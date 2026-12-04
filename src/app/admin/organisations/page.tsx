@@ -55,7 +55,7 @@ export default async function AdminOrganisationsPage() {
             description="Organisations appear here after an account creates one."
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-[var(--radius-card)] border border-caravan-line bg-caravan-charcoal [&_tbody_tr:hover]:bg-caravan-graphite/40 [&_td]:px-4 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th]:px-4 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5">
             <table className="w-full min-w-[40rem] text-left text-sm">
               <thead className="text-xs tracking-[0.12em] text-caravan-muted uppercase">
                 <tr>

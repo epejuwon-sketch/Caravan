@@ -156,7 +156,7 @@ export default async function StatusPage() {
       </div>
 
       {report.blocking.length > 0 ? (
-        <p className="mt-6 rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+        <p className="mt-6 rounded-md border border-caravan-danger/40 bg-caravan-danger/10 px-4 py-3 text-sm text-caravan-danger">
           Blocking checks: {report.blocking.join(", ")}. The readiness endpoint returns
           HTTP 503 while any of these remain.
         </p>

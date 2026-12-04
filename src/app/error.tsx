@@ -29,7 +29,7 @@ export default function ErrorPage({
       <button
         type="button"
         onClick={reset}
-        className="mt-8 rounded-md bg-caravan-gold px-5 py-2.5 text-sm font-semibold text-caravan-black"
+        className="mt-8 rounded-full bg-caravan-gold px-5 py-2.5 text-sm font-semibold text-caravan-black"
       >
         Try again
       </button>

@@ -137,7 +137,7 @@ export default async function AdminSecurityPage() {
       </Section>
 
       <Section eyebrow="Not assessed" title="Known gaps">
-        <ul className="space-y-2 text-sm text-amber-200">
+        <ul className="space-y-2 text-sm text-caravan-warning">
           {NOT_ASSESSED.map((item) => (
             <li key={item}>{item}</li>
           ))}

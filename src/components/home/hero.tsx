@@ -5,7 +5,11 @@ import { SITE } from "@/content/site";
 
 export function Hero() {
   return (
-    <section className="border-b border-caravan-line/70">
+    <section className="relative isolate overflow-hidden border-b border-caravan-line/70">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_60%_at_75%_0%,rgba(255,189,85,0.10),transparent_70%)]"
+      />
       <div className="mx-auto grid w-full max-w-6xl gap-14 px-6 py-16 sm:py-24 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
         <div>
           <p className="inline-flex items-center gap-2 rounded-full border border-caravan-line px-3 py-1 text-xs tracking-[0.16em] text-caravan-muted uppercase">
@@ -13,7 +17,7 @@ export function Hero() {
             {SITE.primaryMarket} first · International expansion planned
           </p>
 
-          <h1 className="mt-6 max-w-2xl text-4xl leading-[1.08] font-semibold tracking-tight text-balance sm:text-6xl">
+          <h1 className="mt-6 max-w-3xl text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-6xl">
             Funding opportunities, <span className="text-caravan-gold">verified</span>{" "}
             before they reach you.
           </h1>
@@ -40,9 +44,9 @@ export function Hero() {
 
         <aside
           aria-label="How a CARAVAN listing is verified"
-          className="rounded-[var(--radius-card)] border border-caravan-line bg-caravan-charcoal p-6"
+          className="rounded-[var(--radius-card)] border border-caravan-line bg-caravan-charcoal p-6 shadow-[0_24px_60px_-40px_rgba(0,0,0,0.9)] sm:p-7"
         >
-          <p className="text-xs tracking-[0.16em] text-caravan-gold uppercase">
+          <p className="text-[0.7rem] font-medium tracking-[0.24em] text-caravan-gold uppercase">
             Verification pipeline
           </p>
           <ol className="mt-5 space-y-4">

@@ -13,9 +13,9 @@ export default function OpengraphImage() {
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
-        background: "#08080a",
+        background: "#080808",
         padding: "72px",
-        color: "#f4f1e8",
+        color: "#ffffff",
         fontFamily: "sans-serif",
       }}
     >
@@ -25,7 +25,7 @@ export default function OpengraphImage() {
             width: 18,
             height: 18,
             borderRadius: 9999,
-            background: "#c9a227",
+            background: "#ffbd55",
           }}
         />
         <div style={{ fontSize: 34, letterSpacing: 12, fontWeight: 600 }}>CARAVAN</div>
@@ -35,7 +35,7 @@ export default function OpengraphImage() {
         <div style={{ fontSize: 74, lineHeight: 1.1, fontWeight: 700, maxWidth: 900 }}>
           Funding opportunities, verified first.
         </div>
-        <div style={{ fontSize: 30, color: "#a6a29a", maxWidth: 880 }}>
+        <div style={{ fontSize: 30, color: "#bdbdbd", maxWidth: 880 }}>
           Source-backed opportunity records for individuals, businesses and organisations.
           Nigeria first.
         </div>
@@ -46,13 +46,13 @@ export default function OpengraphImage() {
           display: "flex",
           justifyContent: "space-between",
           fontSize: 24,
-          color: "#a6a29a",
-          borderTop: "1px solid #2e2e38",
+          color: "#bdbdbd",
+          borderTop: "1px solid #2e2e2e",
           paddingTop: 28,
         }}
       >
         <div>Not a funder. No guaranteed funding.</div>
-        <div style={{ color: "#c9a227" }}>Foundation build</div>
+        <div style={{ color: "#ffbd55" }}>Foundation build</div>
       </div>
     </div>,
     size,

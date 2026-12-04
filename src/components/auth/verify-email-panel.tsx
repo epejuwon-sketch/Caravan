@@ -70,7 +70,7 @@ export function VerifyEmailPanel({ token }: { token?: string }) {
   return (
     <div
       role="alert"
-      className="rounded-md border border-red-400/40 bg-red-950/40 p-4 text-sm text-red-100"
+      className="rounded-md border border-caravan-danger/40 bg-caravan-danger/10 p-4 text-sm text-caravan-danger"
     >
       <p className="font-semibold">That link could not be used.</p>
       <p className="mt-2">
@@ -123,7 +123,7 @@ export function ResendVerificationForm() {
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-4">
       {status.kind === "error" ? (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="text-sm text-caravan-danger">
           {status.message}
         </p>
       ) : null}
