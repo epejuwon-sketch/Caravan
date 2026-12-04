@@ -6,6 +6,23 @@ It is being built to organise legitimate grants, competitions, accelerators and 
 programmes for individuals, entrepreneurs, NGOs, hospitals, schools and larger organisations,
 starting with Nigeria.
 
+## Product vision
+
+CARAVAN is funding and opportunity infrastructure, not a grant directory. It takes an applicant from
+"I need funding" to "I applied, and I know what happened":
+
+**DISCOVER → VERIFY → QUALIFY → PREPARE → APPLY → TRACK → GROW**
+
+Every published opportunity carries a source, a named reviewer, a checklist and a last-checked date,
+and every financial instrument is labelled for what it is: a grant is a grant, a loan is a loan, a
+tender is a contract. Machines discover; people verify. The verified catalogue is free to browse;
+paid tiers sell workflow — matching, documents, tracking, alerts and team access.
+
+The full specification is in [`docs/product/`](docs/product) and
+[`docs/architecture/COMPLETE_SYSTEM_SPECIFICATION.md`](docs/architecture/COMPLETE_SYSTEM_SPECIFICATION.md).
+All prices are recommendations awaiting owner approval, and nothing described there beyond the
+"What exists today" table is implemented.
+
 **Status: foundation build (v0.1.0), not deployed.** The site explains the platform, the seven
 applicant pathways and the verification standard, and it states plainly what does not exist. People
 can register, verify their email address, sign in, manage a basic profile and sign out. A catalogue,
@@ -96,6 +113,17 @@ change. Start with the baseline and the status ledger; they are the honest summa
 - [`docs/product/PRODUCT_VISION.md`](docs/product/PRODUCT_VISION.md) — vision, segments, stage plan
 - [`docs/engineering/DEVELOPMENT_STANDARDS.md`](docs/engineering/DEVELOPMENT_STANDARDS.md) — standards and status vocabulary
 - [`docs/operations/DEPLOYMENT_STRATEGY.md`](docs/operations/DEPLOYMENT_STRATEGY.md) — target deployment and blockers
+- [`docs/product/PRODUCT_REQUIREMENTS.md`](docs/product/PRODUCT_REQUIREMENTS.md) — requirements with status and traceability
+- [`docs/product/CUSTOMER_PERSONAS.md`](docs/product/CUSTOMER_PERSONAS.md) — nine personas across the applicant segments
+- [`docs/product/USER_JOURNEYS.md`](docs/product/USER_JOURNEYS.md) — five applicant journeys, step by step
+- [`docs/product/OPPORTUNITY_TAXONOMY.md`](docs/product/OPPORTUNITY_TAXONOMY.md) — 25 categories, instruments and schema gaps
+- [`docs/product/COMPETITIVE_LANDSCAPE.md`](docs/product/COMPETITIVE_LANDSCAPE.md) — competitors, cited sources, positioning
+- [`docs/product/BUSINESS_MODEL.md`](docs/product/BUSINESS_MODEL.md) — revenue streams, cost structure, moats
+- [`docs/product/PRICING_STRATEGY.md`](docs/product/PRICING_STRATEGY.md) — six tiers, entitlements, **prices unapproved**
+- [`docs/product/GLOBAL_EXPANSION_STRATEGY.md`](docs/product/GLOBAL_EXPANSION_STRATEGY.md) — country configuration and phase gates
+- [`docs/product/PRODUCT_ROADMAP.md`](docs/product/PRODUCT_ROADMAP.md) — milestones M1–M10 mapped to stages P09–P21
+- [`docs/product/SUCCESS_METRICS.md`](docs/product/SUCCESS_METRICS.md) — metric definitions; no fabricated values
+- [`docs/architecture/COMPLETE_SYSTEM_SPECIFICATION.md`](docs/architecture/COMPLETE_SYSTEM_SPECIFICATION.md) — modules, data, APIs, permissions, approval policy
 
 Existing technical documents:
 

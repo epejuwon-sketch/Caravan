@@ -1,5 +1,14 @@
 # Product vision
 
+> This is the short statement. The detailed specification set is
+> [`PRODUCT_REQUIREMENTS.md`](PRODUCT_REQUIREMENTS.md), [`CUSTOMER_PERSONAS.md`](CUSTOMER_PERSONAS.md),
+> [`USER_JOURNEYS.md`](USER_JOURNEYS.md), [`OPPORTUNITY_TAXONOMY.md`](OPPORTUNITY_TAXONOMY.md),
+> [`COMPETITIVE_LANDSCAPE.md`](COMPETITIVE_LANDSCAPE.md), [`BUSINESS_MODEL.md`](BUSINESS_MODEL.md),
+> [`PRICING_STRATEGY.md`](PRICING_STRATEGY.md),
+> [`GLOBAL_EXPANSION_STRATEGY.md`](GLOBAL_EXPANSION_STRATEGY.md),
+> [`PRODUCT_ROADMAP.md`](PRODUCT_ROADMAP.md), [`SUCCESS_METRICS.md`](SUCCESS_METRICS.md) and
+> [`docs/architecture/COMPLETE_SYSTEM_SPECIFICATION.md`](../architecture/COMPLETE_SYSTEM_SPECIFICATION.md).
+
 ## 1. The problem
 
 Funding information in Nigeria is fragmented, stale and frequently wrong. Opportunities are
@@ -69,11 +78,11 @@ and [`docs/REVIEW_WORKFLOW.md`](../REVIEW_WORKFLOW.md).
 
 ## 6. Commercial model (intended, not approved)
 
-A tiered subscription is the intended model: Free, and paid tiers at approximately $19, $49, $99
-and $249 per month, plus a custom tier for institutions. **These prices are placeholders from
-earlier discussion.** They are not approved, not implemented, and no payment provider is connected.
-Pricing must be validated against willingness to pay and unit economics before any billing code is
-written.
+A tiered subscription is the intended model. [`PRICING_STRATEGY.md`](PRICING_STRATEGY.md) refines the
+earlier placeholder figures into six tiers: Free, Starter, Pro, Business, Enterprise and Institutional
+(from $19, $49, $99 and $249 respectively, with a new $9-class entry tier). **Every price is a
+recommendation awaiting owner approval.** None is implemented, no payment provider is connected, and
+no customer has been charged.
 
 Payment providers named for the Nigerian market are Paystack and Flutterwave. Both are sandbox-only
 until legal, tax and operational readiness is confirmed.

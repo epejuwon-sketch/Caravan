@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: Prompt 01, branch `feat/caravan-foundation`, 2026-12-03.
+Last updated: Prompt 02, branch `feat/caravan-foundation`, 2026-12-03.
 
 Status vocabulary is defined in [`DEVELOPMENT_STANDARDS.md`](DEVELOPMENT_STANDARDS.md) §9.
 **Nothing in this repository is `VERIFIED`**: there is no deployed environment. `TESTED` means the
@@ -46,6 +46,36 @@ document is the prompt-level summary.
 | Health and readiness endpoints                                | TESTED |                                                      |
 | Structured logging with redaction                             | TESTED |                                                      |
 | Security headers and CSP                                      | TESTED | Nonce per request                                    |
+
+## 2a. Specified in Prompt 02, not implemented
+
+Prompt 02 produced the product and business specification. Nothing below exists in code; each row
+points at the document that specifies it and the stage that would build it.
+
+| Specified capability                                   | Specification                                       | Stage       | Status          |
+| ------------------------------------------------------ | --------------------------------------------------- | ----------- | --------------- |
+| Eligibility profiles and four-outcome assessment       | `docs/product/PRODUCT_REQUIREMENTS.md` FR-MAT-01…08 | M1 / P10    | NOT_IMPLEMENTED |
+| Weighted search with facets                            | FR-DIS, `PRODUCT_ROADMAP.md` M1                     | M1 / P09    | NOT_IMPLEMENTED |
+| Tender and procurement opportunity types               | `docs/product/OPPORTUNITY_TAXONOMY.md` §4           | M1 / P09    | NOT_IMPLEMENTED |
+| Organisation invitations and verification workflow     | FR-ORG-03…06                                        | M1 / P10    | NOT_IMPLEMENTED |
+| Document library with versions, expiry and signed URLs | FR-PRE-01…09                                        | M2 / P11    | NOT_IMPLEMENTED |
+| Application workspaces and stage tracking              | FR-APP-01…04                                        | M2 / P11    | NOT_IMPLEMENTED |
+| Notifications, reminders and saved-search alerts       | FR-INT-01                                           | M2 / P12    | NOT_IMPLEMENTED |
+| Plans, entitlements and subscription state             | FR-COM-01…03                                        | M3 / P13    | NOT_IMPLEMENTED |
+| Sandbox payment adapters with verified webhooks        | FR-COM-04…06                                        | M3 / P14    | NOT_IMPLEMENTED |
+| Admin console with separated duties                    | FR-ADM-01…06                                        | M4 / P15    | NOT_IMPLEMENTED |
+| Two-person approval for high-risk changes              | `COMPLETE_SYSTEM_SPECIFICATION.md` §5.1             | M4 / P15    | NOT_IMPLEMENTED |
+| Fraud reporting and triage                             | FR-VER-09                                           | M4 / P15    | NOT_IMPLEMENTED |
+| Consent-gated analytics                                | NFR-06, M5 / P16                                    | M5 / P16    | NOT_IMPLEMENTED |
+| Data export, erasure, retention enforcement, MFA       | M5 / P17                                            | M5 / P17    | NOT_IMPLEMENTED |
+| Scheduler, error tracking, alerting                    | M6 / P18                                            | M6 / P18    | NOT_IMPLEMENTED |
+| Country profiles and launch-state gating               | `GLOBAL_EXPANSION_STRATEGY.md` §2                   | M9 / P20    | NOT_IMPLEMENTED |
+| AI assistance of any kind                              | `COMPLETE_SYSTEM_SPECIFICATION.md` §8               | Post-launch | NOT_IMPLEMENTED |
+| ULTRON integration                                     | `COMPLETE_SYSTEM_SPECIFICATION.md` §9               | Post-launch | NOT_IMPLEMENTED |
+| Public API v1                                          | §3.2                                                | Post-launch | NOT_IMPLEMENTED |
+
+A specification is not a capability. None of the rows above may be described as available, and no
+interface may imply it exists.
 
 ## 3. Not implemented
 
@@ -94,6 +124,11 @@ These are recorded because the code currently implements one answer and the owne
 4. **Pricing.** Free, $19, $49, $99, $249 and custom are placeholders, not approved.
 5. **Hosting region.** Nigeria, EU or UK residency changes latency, cost and transfer obligations.
 6. **Reviewer staffing.** Who reviews, how many hours per week, and what service level?
+7. **Approval policy.** Two-person approval for high-risk changes is recommended
+   (`docs/architecture/COMPLETE_SYSTEM_SPECIFICATION.md` §5.1); current behaviour is single-approver
+   and unchanged.
+8. **Pricing.** Six tiers proposed in `docs/product/PRICING_STRATEGY.md`; all prices await approval.
+9. **ULTRON.** Whether the integration is wanted at all, and for which data.
 
 ## 6. Verification runs in this prompt
 
