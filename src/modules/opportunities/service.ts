@@ -39,6 +39,8 @@ import {
 } from "@/modules/database/repositories/providers";
 import type { Opportunity, OpportunityStatus } from "@/modules/database/schema";
 
+import { checkInstrumentConsistency, deriveInstrument } from "./instrument";
+
 import {
   classificationSchema,
   eligibilityCriteriaSchema,
@@ -168,10 +170,26 @@ export async function createOpportunityDraft(
   input: unknown,
 ): Promise<Opportunity> {
   const parsed = parseInput(opportunityDraftSchema, input, "Opportunity");
+
+  const instrumentError = checkInstrumentConsistency(
+    parsed.opportunityType,
+    parsed.financialInstrument,
+  );
+  if (instrumentError) {
+    throw new AppError(instrumentError, { code: "BAD_REQUEST" });
+  }
+
+  const instrument =
+    parsed.financialInstrument ??
+    deriveInstrument(parsed.opportunityType, parsed.fundingStructure ?? null);
+
   const opportunity = await createOpportunity(
     db,
     context,
-    compact<Parameters<typeof createOpportunity>[2]>(parsed),
+    compact<Parameters<typeof createOpportunity>[2]>({
+      ...parsed,
+      financialInstrument: instrument,
+    }),
   );
 
   await recordAuditEvent(db, {

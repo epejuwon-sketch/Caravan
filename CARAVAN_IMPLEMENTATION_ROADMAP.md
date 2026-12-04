@@ -499,6 +499,36 @@ configured — to anonymous callers, so decide whether that detail moves behind 
 
 ---
 
+## Delivery record — P09 and P10 (2026-12-03, branch `feat/caravan-foundation`)
+
+**Delivered against P09.** Full-text search over a weighted `search_vector` with
+a GIN index; keyword matching that filters rather than only ranks; category,
+instrument, country, applicant-type, sector, amount and closing-date filters;
+facets; explicit pagination metadata; a validated `GET /api/v1/opportunities`
+and `GET /api/v1/opportunities/[slug]`; one added instrument filter on the
+existing catalogue page. Saved searches and the detail-page enrichment were
+**not** delivered and remain in P09's scope for the frontend completion stage.
+
+**Delivered against P10.** Individual and organisation eligibility profiles with
+per-field provenance and immutable versions; a deterministic eligibility engine
+with four outcomes, per-criterion explanations, persisted results and an input
+hash; `GET|PUT /api/v1/profiles`, `POST /api/v1/assessments`,
+`GET /api/v1/assessments/[id]`; a reviewer inspection endpoint. The application
+readiness checklist and the document requirements a user must satisfy were
+**not** delivered — they depend on P11.
+
+**Not delivered, deliberately.** No application record, no document upload, no
+notification, no plan or payment, no admin console, no scheduler. Those remain
+P11–P18 in the order below.
+
+**Evidence.** `CARAVAN_VERIFICATION_LEDGER.md` § P (Q-1 … Q-27): 626 tests pass,
+build exit 0, seven v1 routes emitted. No browser verification was performed.
+
+**Next milestone — exact.** P11: application tracker and secure document
+management, starting with the application and document tables plus a storage
+abstraction that refuses to enable itself without a driver, credentials and a
+malware-scanning path.
+
 ## 4. Constraint compliance
 
 | Constraint from the brief | How this roadmap honours it |

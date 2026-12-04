@@ -4,6 +4,7 @@ import {
   boolean,
   char,
   check,
+  customType,
   index,
   pgTable,
   primaryKey,
@@ -17,6 +18,7 @@ import {
 
 import {
   actorType,
+  financialInstrument,
   fundingStructure,
   geographicScope,
   opportunityStatus,
@@ -41,6 +43,16 @@ import { users } from "./users";
 
 const SAFE_MINOR_UNITS = sql`1000000000000000`;
 
+/**
+ * Maintained by `opportunities_search_vector_refresh()` in migration 0012.
+ * Weighted: title and provider A, summary B, description C, instructions D.
+ */
+const searchVector = customType<{ data: string; driverData: string }>({
+  dataType() {
+    return "tsvector";
+  },
+});
+
 export const opportunities = pgTable(
   "opportunities",
   {
@@ -56,6 +68,11 @@ export const opportunities = pgTable(
         onUpdate: "cascade",
       }),
     opportunityType: opportunityType("opportunity_type").notNull(),
+    /**
+     * What the applicant receives, independent of the category. Nullable only
+     * for records created before the column existed; new records must supply it.
+     */
+    financialInstrument: financialInstrument("financial_instrument"),
     status: opportunityStatus("status").notNull().default("draft"),
     announcementAt: timestamp("announcement_at", { withTimezone: true }),
     opensAt: timestamp("opens_at", { withTimezone: true }),
@@ -100,11 +117,15 @@ export const opportunities = pgTable(
       (): AnyPgColumn => opportunities.id,
       { onDelete: "restrict", onUpdate: "cascade" },
     ),
+    searchVector: searchVector("search_vector")
+      .notNull()
+      .default(sql`''::tsvector`),
   },
   (table) => [
     uniqueIndex("opportunities_slug_unique_idx").on(table.slug),
     index("opportunities_status_closes_idx").on(table.status, table.closesAt),
     index("opportunities_provider_idx").on(table.providerId, table.status),
+    index("opportunities_instrument_idx").on(table.financialInstrument, table.status),
     index("opportunities_published_idx")
       .on(table.publishedAt)
       .where(sql`${table.status} = 'published'`),
@@ -136,6 +157,15 @@ export const opportunities = pgTable(
     check(
       "opportunities_fixed_award_excludes_range",
       sql`${table.fixedAwardMinor} is null or (${table.fundingMinMinor} is null and ${table.fundingMaxMinor} is null)`,
+    ),
+    check(
+      "opportunities_instrument_matches_category",
+      sql`(${table.opportunityType}::text <> 'tender' or ${table.financialInstrument} is null or ${table.financialInstrument} = 'procurement_contract')
+        and (${table.opportunityType}::text <> 'procurement_contract' or ${table.financialInstrument} is null or ${table.financialInstrument} = 'procurement_contract')
+        and (${table.opportunityType}::text <> 'scholarship' or ${table.financialInstrument} is null or ${table.financialInstrument} = 'scholarship_award')
+        and (${table.opportunityType}::text <> 'fellowship' or ${table.financialInstrument} is null or ${table.financialInstrument} = 'fellowship_award')
+        and (${table.opportunityType}::text <> 'loan' or ${table.financialInstrument} is null or ${table.financialInstrument} = 'loan')
+        and (${table.opportunityType}::text <> 'equity_investment' or ${table.financialInstrument} is null or ${table.financialInstrument} = 'equity_investment')`,
     ),
     check(
       "opportunities_programme_dates_ordered",

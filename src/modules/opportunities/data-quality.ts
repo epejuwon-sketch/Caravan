@@ -37,7 +37,10 @@ export type DataQualityCode =
   | "unpublished_without_source"
   | "provider_without_source"
   | "duplicate_provider"
-  | "conflicting_evidence";
+  | "conflicting_evidence"
+  | "published_without_instrument"
+  | "legacy_generic_category"
+  | "duplicate_source_url";
 
 export interface DataQualityIssue {
   readonly code: DataQualityCode;
@@ -71,6 +74,9 @@ const SEVERITY: Readonly<Record<DataQualityCode, DataQualitySeverity>> = {
   provider_without_source: "low",
   duplicate_provider: "medium",
   conflicting_evidence: "high",
+  published_without_instrument: "high",
+  legacy_generic_category: "low",
+  duplicate_source_url: "medium",
 };
 
 function issue(
@@ -102,6 +108,8 @@ export async function buildDataQualityReport(
       lastSourceCheckedAt: opportunities.lastSourceCheckedAt,
       applicationUrl: opportunities.applicationUrl,
       informationUrl: opportunities.informationUrl,
+      opportunityType: opportunities.opportunityType,
+      financialInstrument: opportunities.financialInstrument,
       hasAcceptedSource: sql<boolean>`exists (
         select 1 from ${opportunitySources} s
         where s.opportunity_id = ${opportunities.id} and s.status = 'accepted'
@@ -195,6 +203,28 @@ export async function buildDataQualityReport(
         ),
       );
     }
+    if (!row.financialInstrument) {
+      issues.push(
+        issue(
+          "published_without_instrument",
+          "opportunity",
+          row.id,
+          row.slug,
+          "The financial instrument is not recorded, so a reader cannot tell whether this is repayable.",
+        ),
+      );
+    }
+    if (row.opportunityType === "grant") {
+      issues.push(
+        issue(
+          "legacy_generic_category",
+          "opportunity",
+          row.id,
+          row.slug,
+          'Uses the generic "grant" category; reclassify as a government or private grant.',
+        ),
+      );
+    }
   }
 
   const unpublished = await db
@@ -274,6 +304,36 @@ export async function buildDataQualityReport(
         firstId,
         row.slugs.join(", "),
         "More than one provider shares this normalised name; review before merging.",
+      ),
+    );
+  }
+
+  // The same source URL attached to different records is a strong duplicate
+  // signal. Canonical matching (tracking parameters, trailing slash) happens in
+  // the discovery pipeline; this check reports exact repeats that survived.
+  const duplicateUrls = await db
+    .select({
+      url: sql<string>`coalesce(${opportunitySources.canonicalUrl}, ${opportunitySources.sourceUrl})`,
+      opportunityIds: sql<
+        string[]
+      >`array_agg(distinct ${opportunitySources.opportunityId}::text)`,
+    })
+    .from(opportunitySources)
+    .groupBy(
+      sql`coalesce(${opportunitySources.canonicalUrl}, ${opportunitySources.sourceUrl})`,
+    )
+    .having(sql`count(distinct ${opportunitySources.opportunityId}) > 1`);
+
+  for (const row of duplicateUrls) {
+    const firstId = row.opportunityIds[0];
+    if (!firstId) continue;
+    issues.push(
+      issue(
+        "duplicate_source_url",
+        "opportunity",
+        firstId,
+        row.url.slice(0, 120),
+        `The same source URL is attached to ${row.opportunityIds.length} records.`,
       ),
     );
   }

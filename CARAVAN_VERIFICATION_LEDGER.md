@@ -518,3 +518,55 @@ contacted a funder, a payment provider or any external service. Every fixture is
 | P-5 | The review screen is functional, not designed | Frontend consolidation and responsive verification belong to the designated frontend stage | P19 |
 | P-6 | `expired` is a state with no scheduled job | The public catalogue already hides closed records; the job needs a scheduler | P18 |
 | P-7 | No bulk review tools | Deliberate: bulk approval is the behaviour this stage exists to prevent | Not planned |
+
+## P. P09/P10 opportunity intelligence, search and eligibility (branch `feat/caravan-foundation`, 2026-12-03)
+
+Baseline for this section: `786a48a`. Every command below was executed in this
+session against the local PostgreSQL 17 test database; no live payment or
+external network call was made.
+
+| ID | Claim | Command / evidence | Observation | Status |
+|---|---|---|---|---|
+| Q-1 | The schema inventory still matches the migration output after two new migrations | `npm run test:db -- tests/db/migrations.test.ts tests/db/schema.test.ts` | 28 tests pass; the expected table lists were regenerated in alphabetical order to match `information_schema` ordering | TESTED |
+| Q-2 | Search returns only `published` records and excludes drafts | `tests/db/search.test.ts` › "returns only published records" | 2 published returned, 1 draft excluded | TESTED |
+| Q-3 | Keyword matching filters as well as ranks | same file › "ranks an exact title match first…", "matches on funder name", "treats a SQL metacharacter query as text…", "treats LIKE wildcards in the query as literal characters" | exact title ranks first with `titleExact`; funder-name query matches via provider; a `'; drop table …` query returns 0 and the table survives; a `%` query returns 0 | TESTED |
+| Q-4 | Category, instrument, country, applicant-type, closing-date and amount filters each narrow the set | same file › filter tests | each filter returns the expected single record; `facets.instruments` reports `[{ value: "loan", count: 1 }]` | TESTED |
+| Q-5 | Pagination metadata is internally consistent and past-the-end pages are safe | same file › "paginates with explicit metadata", "returns an empty page past the end without error" | `pageCount`, `hasNext`, `hasPrevious` correct; page 9 returns `items: []`, `total: 2` | TESTED |
+| Q-6 | The public catalogue can filter by financial instrument | same file › "filters the public catalogue by financial instrument" | `getCatalogue({ financialInstrument: "loan" })` returns one record | TESTED |
+| Q-7 | Eligibility rules are deterministic and cover all four outcomes | `tests/unit/assessment-rules.test.ts` | 16 tests: eligible, ineligible, insufficient information, potentially eligible, exclusion inversion, preference-vs-mandatory precedence, stable hashing | TESTED |
+| Q-8 | Search query validation rejects unknown categories and oversized pages | `tests/api/v1.test.ts` › search validation | HTTP 400 for `category=bribes` and `pageSize=1000` | TESTED |
+| Q-9 | A profile is versioned and every version keeps an immutable snapshot | `tests/db/eligibility.test.ts` › "increments the version and keeps the previous snapshot" | version 2 after the second save; version 1 snapshot still reports the old country | TESTED |
+| Q-10 | A field cannot be marked confirmed without a value | same file › "refuses a confirmed field with no value" | rejected with "confirmed but has no value" | TESTED |
+| Q-11 | Profiles are scoped to the owner | same file › "does not expose one user's profile to another" | stranger reads `null` | TESTED |
+| Q-12 | An organisation profile requires membership, and a viewer cannot write | same file › "refuses an organisation profile for a non-member", "allows an owner … refuses a viewer" | non-member receives `NOT_FOUND`; viewer receives a permission refusal | TESTED |
+| Q-13 | Assessments persist one row per criterion with an explanation and an input hash | same file › "records an eligible outcome with a per-criterion explanation" | 2 criteria, `counts.satisfied = 2`, `inputHash` is 64 hex characters | TESTED |
+| Q-14 | Identical inputs deduplicate to one stored assessment | same file › "is reproducible" | same `id` and `inputHash`; one row listed | TESTED |
+| Q-15 | A historical profile version can be assessed separately | same file › "creates a new assessment for an older profile version" | version 1 → `ineligible`, version 2 → `eligible`, two distinct rows | TESTED |
+| Q-16 | An unpublished opportunity cannot be assessed | same file › "refuses an unpublished opportunity" | `NOT_FOUND` | TESTED |
+| Q-17 | An assessment is not readable by another user | same file › "does not expose an assessment to another user" | `getAssessment` refuses; `listAssessments` returns `[]` | TESTED |
+| Q-18 | Unauthenticated v1 requests are refused before the database is touched | `tests/api/v1.test.ts` › authorisation boundary | 401 `UNAUTHORIZED`; the injected database getter is never called | TESTED |
+| Q-19 | Cross-site writes are refused | same file › "refuses a cross-site write" | `origin: https://evil.example.com` with `host: localhost` → 403 | TESTED |
+| Q-20 | An invalid assessment payload is rejected before any database work | same file › "rejects an invalid assessment payload" | 400 `BAD_REQUEST` | TESTED |
+| Q-21 | The Nigerian source seed is https-only, Nigeria-scoped and unique | `tests/db/nigeria-sources.test.ts` | 10 sources, all `https://`, distinct slugs | TESTED |
+| Q-22 | Seeded sources are inert: `paused` and `reliability: unknown` | same file › "registers every source as paused, never active" | every row `status = paused`, `reliability = unknown`, `countryCode = NG` | TESTED |
+| Q-23 | Re-running the seed changes nothing and preserves operator edits | same file › "is idempotent…" | second run registers 0, skips 10; row count unchanged | TESTED |
+| Q-24 | A non-system caller cannot seed sources | same file › "refuses a non-system caller" | refusal before any insert | TESTED |
+| Q-25 | The whole suite passes together | `npm run test` | 51 files, 626 tests pass | TESTED |
+| Q-26 | Type, lint and format gates are clean | `npx tsc --noEmit`; `npm run lint`; `npm run format` | all exit 0 | VERIFIED |
+| Q-27 | The production build includes the v1 API | `npm run build` | `ƒ /api/v1/{assessments,assessments/[id],opportunities,opportunities/[slug],profiles,reference,review/opportunities/[id]/inspection}` | VERIFIED |
+
+### Defects found and fixed during this stage
+
+| ID | Defect | Evidence | Fix |
+|---|---|---|---|
+| Q-D1 | The keyword parameter was used for ranking only, so `?q=` returned every published record and `total` was wrong | `tests/db/search.test.ts` "treats a SQL metacharacter query…" failed with `expected 2 to be 0` | added an explicit keyword predicate (FTS, title ILIKE, provider ILIKE, trigram) to the filter builder |
+| Q-D2 | A `Date` bound into a raw `db.execute` template crashed the driver | `TypeError: The "string" argument must be of type string … Received an instance of Date` | bind `toISOString()` and let PostgreSQL cast |
+| Q-D3 | `sql`${col} = any(${array})`` expanded to a tuple, not an array | `Failed query … = any(($1, $2, …))` | replaced with `inArray` |
+| Q-D4 | `fieldStates` required every profile field | `TS2740` on a single-key fixture | `z.partialRecord` |
+
+### Not verified at this stage
+
+- No browser test was run for the new instrument filter; visual and responsive
+  behaviour is unverified until P19.
+- No crawl was executed against the seeded sources; they remain `paused`.
+- No funding opportunity was created, verified or published as part of this stage.

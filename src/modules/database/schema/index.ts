@@ -14,3 +14,5 @@ export * from "./audit";
 export * from "./auth";
 export * from "./discovery";
 export * from "./review";
+export * from "./profiles";
+export * from "./assessments";

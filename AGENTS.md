@@ -269,3 +269,14 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Gotchas learned in P09/P10
+
+- Drizzle's raw `sql` template does not serialise `Date` for `db.execute`; bind
+  `date.toISOString()` and let PostgreSQL cast.
+- `sql`${col} = any(${array})`` expands to a tuple (`any(($1, $2))`); use
+  `inArray(col, array)` instead.
+- Zod 4 `z.record(z.enum(...), ...)` demands every key; use `z.partialRecord`
+  for a sparse map.
+- The eligibility profile country is a foreign key: tests must use a seeded
+  country (`NG`, `GB`), not an arbitrary ISO code.

@@ -83,7 +83,67 @@ export const opportunityType = pgEnum("opportunity_type", [
   "technical_assistance",
   "training_programme",
   "equipment_support",
+  "government_grant",
+  "private_grant",
+  "tender",
+  "procurement_contract",
+  "development_programme",
   "other",
+]);
+
+/**
+ * The financial form of an opportunity, independent of its category.
+ *
+ * `opportunity_type` says what the programme is for (an SME grant, a tender,
+ * a fellowship); `financial_instrument` says what the applicant receives
+ * (non-repayable money, repayable capital, equity, a contract, a prize). The
+ * two must never be conflated: a loan presented as a grant is a factual error.
+ */
+export const financialInstrument = pgEnum("financial_instrument", [
+  "grant",
+  "loan",
+  "equity_investment",
+  "prize",
+  "procurement_contract",
+  "fellowship_award",
+  "scholarship_award",
+  "in_kind",
+  "technical_assistance",
+  "other",
+]);
+
+/** Outcome of an eligibility assessment. Exactly one value per assessment. */
+export const eligibilityOutcome = pgEnum("eligibility_outcome", [
+  "eligible",
+  "potentially_eligible",
+  "ineligible",
+  "insufficient_information",
+]);
+
+/** Result of evaluating a single criterion against a profile. */
+export const eligibilityCriterionResult = pgEnum("eligibility_criterion_result", [
+  "satisfied",
+  "not_satisfied",
+  "unknown",
+  "not_applicable",
+]);
+
+/** Whether a profile describes a person or an organisation. */
+export const profileOwnerType = pgEnum("profile_owner_type", [
+  "individual",
+  "organisation",
+]);
+
+/**
+ * Per-field state for a profile. A null column with no state row means the
+ * applicant has not provided the value; `not_applicable` and `unknown` are
+ * deliberate answers and must never be read as a confirmed value.
+ */
+export const profileFieldState = pgEnum("profile_field_state", [
+  "unknown",
+  "not_provided",
+  "not_applicable",
+  "confirmed",
 ]);
 
 /** How the support is delivered. `in_kind` and `none` are not cash awards. */
@@ -342,6 +402,12 @@ export type SourceCheckOutcome = (typeof sourceCheckOutcome.enumValues)[number];
 export type EligibilityCriterionType =
   (typeof eligibilityCriterionType.enumValues)[number];
 export type EligibilityRequirement = (typeof eligibilityRequirement.enumValues)[number];
+export type FinancialInstrument = (typeof financialInstrument.enumValues)[number];
+export type EligibilityOutcome = (typeof eligibilityOutcome.enumValues)[number];
+export type EligibilityCriterionResult =
+  (typeof eligibilityCriterionResult.enumValues)[number];
+export type ProfileOwnerType = (typeof profileOwnerType.enumValues)[number];
+export type ProfileFieldState = (typeof profileFieldState.enumValues)[number];
 export type ActorType = (typeof actorType.enumValues)[number];
 export type DocumentUploadStatus = (typeof documentUploadStatus.enumValues)[number];
 export type DocumentVerificationStatus =

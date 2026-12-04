@@ -110,6 +110,12 @@ export interface DraftOptions {
   readonly beneficiaryTypeSlugs?: readonly string[];
   readonly requiredDocumentSlugs?: readonly string[];
   readonly applicationUrl?: string | null;
+  readonly opportunityType?: Opportunity["opportunityType"];
+  readonly financialInstrument?: Opportunity["financialInstrument"];
+  readonly fundingMinMinor?: number | null;
+  readonly fundingMaxMinor?: number | null;
+  readonly currencyCode?: string | null;
+  readonly fundingStructure?: Opportunity["fundingStructure"];
 }
 
 export async function makeDraft(options: DraftOptions): Promise<Opportunity> {
@@ -119,8 +125,15 @@ export async function makeDraft(options: DraftOptions): Promise<Opportunity> {
     summary: options.summary ?? "A test grant summary.",
     description: options.description ?? "A test grant description.",
     providerId: options.providerId,
-    opportunityType: "grant",
+    opportunityType: options.opportunityType ?? "grant",
+    financialInstrument:
+      options.financialInstrument ??
+      (options.opportunityType && options.opportunityType !== "grant" ? null : "grant"),
     opensAt: options.opensAt ?? null,
+    fundingMinMinor: options.fundingMinMinor ?? null,
+    fundingMaxMinor: options.fundingMaxMinor ?? null,
+    currencyCode: options.currencyCode ?? null,
+    fundingStructure: options.fundingStructure ?? "grant",
     closesAt: options.closesAt ?? new Date("2099-01-31T23:59:59Z"),
     ...(options.rollingDeadline ? { rollingDeadline: true } : {}),
     categorySlugs: options.categorySlugs ?? ["grants"],

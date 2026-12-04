@@ -20,6 +20,7 @@ import {
   opportunitySources,
   opportunityStatusHistory,
   opportunities,
+  type FinancialInstrument,
   type FundingStructure,
   type GeographicScope,
   type Opportunity,
@@ -35,6 +36,7 @@ export interface CreateOpportunityInput {
   readonly description: string;
   readonly providerId: string;
   readonly opportunityType: OpportunityType;
+  readonly financialInstrument?: FinancialInstrument | null;
   readonly announcementAt?: Date | null;
   readonly opensAt?: Date | null;
   readonly closesAt?: Date | null;
@@ -125,6 +127,7 @@ export async function createOpportunity(
         description: input.description.trim(),
         providerId: input.providerId,
         opportunityType: input.opportunityType,
+        financialInstrument: input.financialInstrument ?? null,
         status: "draft",
         announcementAt: input.announcementAt ?? null,
         opensAt: input.opensAt ?? null,
@@ -454,6 +457,7 @@ export interface SearchPublishedOptions {
   readonly countryCode?: string;
   readonly beneficiaryTypeSlug?: string;
   readonly fundingStructure?: FundingStructure;
+  readonly financialInstrument?: FinancialInstrument;
   readonly limit?: number;
   readonly offset?: number;
   readonly closingAfter?: Date;
@@ -512,6 +516,9 @@ export async function searchPublishedOpportunities(
   }
   if (options.fundingStructure) {
     conditions.push(eq(opportunities.fundingStructure, options.fundingStructure));
+  }
+  if (options.financialInstrument) {
+    conditions.push(eq(opportunities.financialInstrument, options.financialInstrument));
   }
 
   const where = and(...conditions);

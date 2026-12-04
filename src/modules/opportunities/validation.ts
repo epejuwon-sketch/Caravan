@@ -4,6 +4,7 @@ import { isPresent } from "./availability";
 import {
   evidenceClaim,
   evidenceSourceType,
+  financialInstrument,
   fundingStructure,
   geographicScope,
   opportunityType,
@@ -205,6 +206,7 @@ const opportunityFields = {
   description: longText,
   providerId: z.uuid(),
   opportunityType: z.enum(opportunityType.enumValues),
+  financialInstrument: z.enum(financialInstrument.enumValues).optional(),
   ...dateFields,
   ...moneyFields,
   ...applicationFields,

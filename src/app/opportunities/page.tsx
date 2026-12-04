@@ -6,6 +6,7 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { Callout, EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, Section } from "@/components/ui/section";
+import { FINANCIAL_INSTRUMENTS } from "@/content/financial-instruments";
 import { FUNDING_CATEGORIES, findFundingCategory } from "@/content/funding-categories";
 import { getPublicPage } from "@/content/pages";
 import { logger } from "@/lib/logger";
@@ -13,7 +14,11 @@ import { pageMetadata } from "@/lib/seo";
 import { getDatabase } from "@/modules/database/client";
 import { listCountries } from "@/modules/database/repositories/geography";
 import { listApplicantTypes } from "@/modules/database/repositories/reference";
-import type { ApplicantType, Country } from "@/modules/database/schema";
+import type {
+  ApplicantType,
+  Country,
+  FinancialInstrument,
+} from "@/modules/database/schema";
 import { computeAvailability, formatFunding } from "@/modules/opportunities/availability";
 import { getCatalogue, type CataloguePage } from "@/modules/opportunities/service";
 
@@ -58,6 +63,7 @@ function buildHref(filters: {
   category?: string | undefined;
   country?: string | undefined;
   beneficiary?: string | undefined;
+  instrument?: string | undefined;
   page?: number | undefined;
 }): string {
   const search = new URLSearchParams();
@@ -65,6 +71,7 @@ function buildHref(filters: {
   if (filters.category) search.set("category", filters.category);
   if (filters.country) search.set("country", filters.country);
   if (filters.beneficiary) search.set("beneficiary", filters.beneficiary);
+  if (filters.instrument) search.set("instrument", filters.instrument);
   if (filters.page && filters.page > 1) search.set("page", String(filters.page));
   const query = search.toString();
   return query ? `/opportunities?${query}` : "/opportunities";
@@ -75,6 +82,7 @@ async function loadCatalogue(filters: {
   category?: string | undefined;
   country?: string | undefined;
   beneficiary?: string | undefined;
+  instrument?: FinancialInstrument | undefined;
   page?: number | undefined;
 }): Promise<CatalogueData> {
   try {
@@ -85,6 +93,7 @@ async function loadCatalogue(filters: {
         ...(filters.category ? { categorySlug: filters.category } : {}),
         ...(filters.country ? { countryCode: filters.country } : {}),
         ...(filters.beneficiary ? { beneficiaryTypeSlug: filters.beneficiary } : {}),
+        ...(filters.instrument ? { financialInstrument: filters.instrument } : {}),
         ...(filters.page ? { page: filters.page } : {}),
       }),
       listCountries(db),
@@ -118,6 +127,10 @@ export default async function OpportunitiesPage({
   const categorySlug = readParam(params.category);
   const countryCode = readParam(params.country);
   const beneficiarySlug = readParam(params.beneficiary);
+  const instrumentParam = readParam(params.instrument);
+  const instrument = FINANCIAL_INSTRUMENTS.find(
+    (entry) => entry.value === instrumentParam,
+  )?.value;
   const pageNumber = Number(readParam(params.page) ?? "1");
   const requestedPage = Number.isFinite(pageNumber) && pageNumber > 0 ? pageNumber : 1;
 
@@ -127,10 +140,13 @@ export default async function OpportunitiesPage({
     category: categorySlug,
     country: countryCode,
     beneficiary: beneficiarySlug,
+    instrument,
     page: requestedPage,
   });
 
-  const filtersActive = Boolean(q || categorySlug || countryCode || beneficiarySlug);
+  const filtersActive = Boolean(
+    q || categorySlug || countryCode || beneficiarySlug || instrument,
+  );
   const opportunities = catalogue.result.items;
 
   return (
@@ -227,6 +243,22 @@ export default async function OpportunitiesPage({
               ))}
             </select>
           </div>
+          <div className="flex flex-col gap-2 text-sm text-caravan-muted lg:col-span-2">
+            <label htmlFor="catalogue-instrument">What you receive</label>
+            <select
+              id="catalogue-instrument"
+              name="instrument"
+              defaultValue={instrument ?? ""}
+              className="rounded-md border border-caravan-line bg-caravan-charcoal px-3 py-2 text-caravan-ink"
+            >
+              <option value="">Any instrument</option>
+              {FINANCIAL_INSTRUMENTS.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {entry.label}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="flex items-end gap-3 lg:col-span-2">
             <button
               type="submit"
@@ -253,6 +285,7 @@ export default async function OpportunitiesPage({
                   q,
                   country: countryCode,
                   beneficiary: beneficiarySlug,
+                  instrument,
                 })}
                 aria-current={categorySlug ? undefined : "page"}
                 className={`inline-block rounded-full border px-4 py-2 text-sm no-underline transition-colors ${
@@ -274,6 +307,7 @@ export default async function OpportunitiesPage({
                       category: entry.slug,
                       country: countryCode,
                       beneficiary: beneficiarySlug,
+                      instrument,
                     })}
                     aria-current={active ? "page" : undefined}
                     className={`inline-block rounded-full border px-4 py-2 text-sm no-underline transition-colors ${

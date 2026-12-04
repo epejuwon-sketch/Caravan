@@ -869,3 +869,82 @@ without evidence and refuses to publish without freshness and a separate permiss
 prove that any real funder page will pass review, that reviewers will agree with the checklist, or
 that the queue is usable under real volume. The first live source remains a pilot with a person
 reading every candidate.
+
+## 19. P09/P10 update — opportunity intelligence, search and eligibility (2026-12-03, branch `feat/caravan-foundation`)
+
+Base commit `786a48a`. This section records only what changed and what the change
+proves; sections 1–18 remain the description of everything before it.
+
+### 19.1 What this stage added
+
+| Area | Artefact | Status |
+|---|---|---|
+| Opportunity intelligence | `financial_instrument` column, `funding_structure` on the opportunity, instrument derivation and consistency checks (`src/modules/opportunities/instrument.ts`) | IMPLEMENTED, TESTED |
+| Search | `src/modules/search/{schema,service}.ts` — weighted `search_vector`, keyword/trigram matching, category, instrument, country, applicant-type, sector, amount and closing-date filters, facets, explicit pagination metadata | IMPLEMENTED, TESTED |
+| Profiles | `src/modules/profiles/{schema,service}.ts` — individual and organisation profiles, field provenance states (`unknown`/`declared`/`confirmed`/`stale`), immutable version snapshots, completeness | IMPLEMENTED, TESTED |
+| Eligibility | `src/modules/assessment/{rules,engine}.ts` — pure rule evaluation, persisted per-criterion results, input hashing, deduplication, `ENGINE_VERSION` | IMPLEMENTED, TESTED |
+| Review support | reviewer authorisation (`requireReviewer`) and `src/modules/review/inspection.ts` for a read-only inspection view | IMPLEMENTED, TESTED |
+| v1 API | `src/app/api/v1/lib.ts` plus `opportunities`, `opportunities/[slug]`, `reference`, `profiles`, `assessments`, `assessments/[id]`, `review/opportunities/[id]/inspection` | IMPLEMENTED, TESTED |
+| Data quality | new codes `published_without_instrument`, `legacy_generic_category`, `duplicate_source_url`; duplicate detection over `coalesce(canonical_url, source_url)` | IMPLEMENTED, TESTED |
+| Nigerian funding data | `src/modules/discovery/nigeria-sources.ts` — 10 institutions registered as discovery sources, all `paused`, `reliability: unknown` | IMPLEMENTED, TESTED |
+| Catalogue UI | one added filter (`instrument`) on `/opportunities`; no redesign | IMPLEMENTED, NOT browser-verified |
+| Migrations | `0011_enum_extensions.sql`, `0012_opportunity_intelligence.sql` | IMPLEMENTED, TESTED |
+
+### 19.2 Data integrity rules now enforced
+
+- An assessment outcome is one of `eligible`, `ineligible`,
+  `insufficient_information`, `potentially_eligible`. A mandatory criterion that
+  fails cannot be rescued by a preference, and an exclusion inverts a match into
+  a failure.
+- An assessment stores the profile version it used, so a later profile edit does
+  not silently change a past result.
+- An opportunity cannot be assessed unless it is `published`; a draft is
+  reported as `NOT_FOUND`, not as an empty result.
+- `verified` and `published` still require a human actor; the assessment engine
+  cannot publish anything. A machine assessment is a *readiness signal*, never a
+  verification of the opportunity itself.
+- Nigerian sources are seeded inert. Seeding a URL is not verification: no
+  crawler runs, no candidate is created, and no opportunity exists as a result of
+  this seed.
+
+### 19.3 What remains simulated or absent (unchanged by this stage)
+
+| Capability | Reality | Status |
+|---|---|---|
+| Subscriptions and plans | No plan table, no entitlement check, no checkout. `src/modules/config/payments.ts` only classifies key prefixes into `TEST`/`LIVE`/`MIXED`. No Paystack or Flutterwave key is present in this environment. | NOT_IMPLEMENTED (mode detection only) |
+| Payments | No initialisation call, no webhook endpoint, no reconciliation, no refunds. | NOT_IMPLEMENTED |
+| Application workflow | No application record, no stage tracker, no submission. | NOT_IMPLEMENTED |
+| Document management | `accounts` lists document rows with an `uploadStatus`, but no upload endpoint, no storage driver and no malware scan. `/status` reports "Document storage is not enabled in this stage." | PARTIALLY_IMPLEMENTED |
+| Notifications | No notification module, no email for review work or deadlines. | NOT_IMPLEMENTED |
+| Analytics | No product analytics, no consent-gated instrumentation. | NOT_IMPLEMENTED |
+| Admin console | Review queue at `/review` exists; there is no `/admin` surface for opportunities, users, sources or configuration. Reviewer provisioning is a CLI. | PARTIALLY_IMPLEMENTED |
+| Scheduler | Discovery runs and change sweeps exist as callable functions; nothing schedules them. | PARTIALLY_IMPLEMENTED |
+| Marketing/SEO | Public pages, `sitemap.ts`, `robots.ts`, Open Graph image exist. | IMPLEMENTED, not measured |
+| Deployment | `.github/workflows/{ci,security}.yml` exist. No Dockerfile, no platform configuration, no staging environment. | PARTIALLY_IMPLEMENTED |
+
+### 19.4 Security findings for this stage
+
+No new high-severity issue was introduced, and the following were checked by test:
+
+- Every v1 write path authenticates before touching the database; the test
+  injects a database getter that throws and the request still returns 401.
+- Cross-site writes are refused by origin/host comparison.
+- Profiles and assessments are scoped to the actor: another user's record is
+  reported as `NOT_FOUND`, not `FORBIDDEN`, so existence does not leak.
+- Organisation profiles require `organisation:edit`; a `viewer` is refused.
+- Search binds every value; a `%` and a quote-based injection attempt are both
+  treated as literal text (tested).
+
+Residual issues (unchanged, tracked in the risk register): rate limiting is
+process-local, there is no audit event for profile or assessment reads, and the
+assessment engine reads criteria that an administrator wrote — a wrong criterion
+produces a confidently wrong answer.
+
+### 19.5 Test and build evidence
+
+- `npm run test` → 51 files, 626 tests, all passing.
+- `npx tsc --noEmit`, `npm run lint`, `npm run format` → clean.
+- `npm run build` → exit 0, seven `/api/v1/*` routes emitted.
+- No browser test was run for the new filter; that belongs to P19.
+
+Full evidence rows are in `CARAVAN_VERIFICATION_LEDGER.md` § P (Q-1 … Q-27).
