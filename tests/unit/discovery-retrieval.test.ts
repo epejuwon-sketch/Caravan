@@ -232,9 +232,38 @@ describe("robots policy", () => {
       Disallow: /private
       Disallow: /tmp
     `);
-    expect(rules).toEqual(["/private", "/tmp"]);
+    expect(rules.disallow).toEqual(["/private", "/tmp"]);
     expect(isPathAllowed(rules, "/grants")).toBe(true);
     expect(isPathAllowed(rules, "/private/page")).toBe(false);
+  });
+
+  it("lets an allow rule of the same length win", () => {
+    const rules = parseRobots(`
+      User-agent: *
+      Disallow: /misc/
+      Allow: /misc/logo.png
+    `);
+    expect(isPathAllowed(rules, "/misc/logo.png")).toBe(true);
+    expect(isPathAllowed(rules, "/misc/other.png")).toBe(false);
+  });
+
+  it("reads a crawl delay for every crawler", () => {
+    const rules = parseRobots(`
+      User-agent: *
+      Crawl-delay: 10
+      Disallow: /admin/
+    `);
+    expect(rules.crawlDelayMs).toBe(10_000);
+  });
+
+  it("ignores a crawl delay declared for another crawler", () => {
+    const rules = parseRobots(`
+      User-agent: Googlebot
+      Crawl-delay: 30
+      User-agent: *
+      Disallow: /admin/
+    `);
+    expect(rules.crawlDelayMs).toBeNull();
   });
 });
 

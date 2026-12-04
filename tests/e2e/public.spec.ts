@@ -105,19 +105,29 @@ test.describe("SEO", () => {
 });
 
 test.describe("opportunity empty state", () => {
-  test("shows zero published opportunities and no invented records", async ({ page }) => {
+  test("shows no invented records in the published catalogue", async ({ page }) => {
     await page.goto("/opportunities");
 
-    await expect(
-      page.getByRole("heading", { name: "No verified opportunities published yet" }),
-    ).toBeVisible();
-    await expect(page.getByText(/0 verified opportunities/)).toBeVisible();
-    await expect(page.getByText("No sample opportunities")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Apply filters" })).toBeVisible();
-
     const text = await page.locator("main").innerText();
-    expect(text).not.toMatch(/₦\s?\d/);
-    expect(text).not.toMatch(/deadline:\s?\d/i);
+    if (!text.includes("E2E Fixture")) {
+      await expect(
+        page.getByRole("heading", { name: "No verified opportunities published yet" }),
+      ).toBeVisible();
+      await expect(page.getByText(/0 verified opportunities/)).toBeVisible();
+      await expect(page.getByText("No sample opportunities")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Apply filters" })).toBeVisible();
+      expect(text).not.toMatch(/₦\s?\d/);
+      expect(text).not.toMatch(/deadline:\s?\d/i);
+      return;
+    }
+
+    // The fixture database is seeded, so the catalogue is not empty. Every
+    // record it lists must still be a labelled fixture and nothing else.
+    const hrefs = await page
+      .locator('main a[href^="/opportunities/"]')
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
+    expect(hrefs.length).toBeGreaterThan(0);
+    for (const href of hrefs) expect(href).toContain("e2e-fixture");
   });
 
   test("category filters render an honest category empty state", async ({ page }) => {

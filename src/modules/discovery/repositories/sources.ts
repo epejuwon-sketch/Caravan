@@ -5,7 +5,14 @@ import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { AppError } from "@/lib/errors";
 import { requireSystemContext, type AccessContext } from "@/modules/auth/access";
 import type { Database } from "@/modules/database/client";
-import { discoverySources, type DiscoverySource } from "@/modules/database/schema";
+import {
+  discoverySources,
+  discoverySourceReviews,
+  type DiscoverySource,
+  type SourceComplianceStatus,
+} from "@/modules/database/schema";
+import { recordAuditEvent } from "@/modules/database/repositories/audit";
+import { actorIdOf } from "@/modules/auth/access";
 
 import { hostMatchesDomain } from "../retrieval/url-safety";
 import { discoverySourceInputSchema, type DiscoverySourceInput } from "../schemas";
@@ -175,4 +182,85 @@ export async function setSourceStatus(
     .returning();
   if (!row) throw new AppError("Discovery source not found.", { code: "NOT_FOUND" });
   return row;
+}
+
+/**
+ * Records the outcome of a terms and robots review. This is the only way a
+ * source's compliance columns change: activation depends on them, so the change
+ * is written with a reason, an evidence URL and an audit event.
+ */
+export async function recordComplianceReview(
+  db: Database,
+  context: AccessContext,
+  input: {
+    readonly sourceId: string;
+    readonly termsReviewStatus?: SourceComplianceStatus;
+    readonly robotsReviewStatus?: SourceComplianceStatus;
+    readonly reason: string;
+    readonly evidenceUrl: string | null;
+    readonly evidenceNotes?: string | null;
+  },
+): Promise<DiscoverySource> {
+  requireSystemContext(context, ["admin_console"]);
+  const reason = input.reason.trim();
+  if (reason.length < 10) {
+    throw new AppError("A compliance review needs a reason of at least 10 characters.", {
+      code: "BAD_REQUEST",
+    });
+  }
+
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(discoverySources)
+      .where(eq(discoverySources.id, input.sourceId))
+      .limit(1)
+      .for("update");
+    if (!current)
+      throw new AppError("Discovery source not found.", { code: "NOT_FOUND" });
+
+    const [updated] = await tx
+      .update(discoverySources)
+      .set({
+        ...(input.termsReviewStatus
+          ? { termsReviewStatus: input.termsReviewStatus }
+          : {}),
+        ...(input.robotsReviewStatus
+          ? { robotsReviewStatus: input.robotsReviewStatus }
+          : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(discoverySources.id, current.id))
+      .returning();
+    if (!updated)
+      throw new AppError("Source update returned no row.", { code: "INTERNAL" });
+
+    await tx.insert(discoverySourceReviews).values({
+      sourceId: current.id,
+      reviewerUserId: actorIdOf(context),
+      decision: "review",
+      reason,
+      evidenceUrl: input.evidenceUrl,
+      evidenceNotes: input.evidenceNotes ?? null,
+      previousStatus: current.status,
+      resultingStatus: updated.status,
+    });
+
+    await recordAuditEvent(tx, {
+      eventType: "discovery.source.compliance_reviewed",
+      entityType: "discovery_source",
+      entityId: current.id,
+      entityRef: current.slug,
+      actorType: actorIdOf(context) ? "user" : "system",
+      actorUserId: actorIdOf(context),
+      metadata: {
+        terms: updated.termsReviewStatus,
+        robots: updated.robotsReviewStatus,
+        previousTerms: current.termsReviewStatus,
+        previousRobots: current.robotsReviewStatus,
+      },
+    });
+
+    return updated;
+  });
 }

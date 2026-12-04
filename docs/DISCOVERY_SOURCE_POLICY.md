@@ -60,6 +60,9 @@ an admin console exists.
 - HTTPS only, one registered origin at a time, no recursive crawling.
 - `robots.txt` is respected by default. If a publisher disallows a path, the
   source is not registered for that path.
+- A `Crawl-delay` directive is read from `robots.txt` and applied as a floor on
+  the time between requests to that origin, in addition to the per-source poll
+  interval. A directive the parser cannot read is ignored, never guessed.
 - Requests identify themselves with `DISCOVERY_USER_AGENT` and a contact URL.
 - Bodies are capped and timeouts are short. A slow or oversized source fails; it
   is not retried indefinitely.

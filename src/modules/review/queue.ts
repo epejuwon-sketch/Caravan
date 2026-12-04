@@ -95,6 +95,7 @@ export async function getOpportunityDetail(
     assignment,
     decisions,
     history,
+    provenance,
   ] = await Promise.all([
     repo.listSourcesForOpportunity(db, INTERNAL, opportunityId),
     repo.listEvidenceForOpportunity(db, INTERNAL, opportunityId),
@@ -106,6 +107,7 @@ export async function getOpportunityDetail(
     repo.findActiveAssignment(db, INTERNAL, "opportunity", opportunityId),
     repo.listReviewDecisions(db, INTERNAL, "opportunity", opportunityId),
     listOpportunityStatusHistory(db, INTERNAL, opportunityId),
+    repo.findDiscoveryProvenance(db, INTERNAL, opportunityId),
   ]);
 
   const latestDecisionByEvidence = new Map<string, (typeof evidenceDecisions)[number]>();
@@ -128,5 +130,6 @@ export async function getOpportunityDetail(
     assignment,
     decisions,
     history,
+    provenance,
   };
 }

@@ -126,6 +126,8 @@ function toInput(seed: NigeriaSourceSeed): DiscoverySourceInput {
 export interface SeedResult {
   readonly registered: readonly string[];
   readonly skipped: readonly string[];
+  /** Why a seed could not be registered, so a failure is never silent. */
+  readonly failures: readonly { readonly slug: string; readonly error: string }[];
 }
 
 /**
@@ -140,6 +142,7 @@ export async function seedNigerianFundingSources(
 
   const registered: string[] = [];
   const skipped: string[] = [];
+  const failures: { slug: string; error: string }[] = [];
 
   for (const seed of NIGERIAN_FUNDING_SOURCES) {
     try {
@@ -148,12 +151,20 @@ export async function seedNigerianFundingSources(
         sql`update ${discoverySources} set status = 'paused' where id = ${row.id}`,
       );
       registered.push(seed.slug);
-    } catch {
-      skipped.push(seed.slug);
+    } catch (error) {
+      const cause = (error as { cause?: { message?: string } }).cause;
+      const message = (
+        cause?.message ?? (error instanceof Error ? error.message : String(error))
+      ).slice(0, 400);
+      if (/duplicate key|already exists|unique/i.test(message)) {
+        skipped.push(seed.slug);
+      } else {
+        failures.push({ slug: seed.slug, error: message });
+      }
     }
   }
 
-  return { registered, skipped };
+  return { registered, skipped, failures };
 }
 
 /** Every seeded source, with its live status, for the admin surface. */

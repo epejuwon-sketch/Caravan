@@ -9,6 +9,7 @@
 
 const SYMBOLS: Readonly<Record<string, string>> = {
   "₦": "NGN",
+  N: "NGN",
   $: "USD",
   "£": "GBP",
   "€": "EUR",
@@ -87,8 +88,13 @@ interface RawMatch {
   readonly raw: string;
 }
 
+/**
+ * Naira is commonly written as `N50,000`, `=N=500,000` or `N5M`. A bare `N`
+ * only counts as a currency marker when a digit follows it and it is not the
+ * tail of a word, so `IN2015` or `N1` inside prose cannot become an amount.
+ */
 const AMOUNT_PATTERN =
-  /(₦|\$|£|€|\bNGN\b|\bUSD\b|\bGBP\b|\bEUR\b)\s?([0-9][0-9,]*(?:\.[0-9]+)?)\s*(thousand|million|billion|mn|bn|k|m)?|([0-9][0-9,]*(?:\.[0-9]+)?)\s*(thousand|million|billion)\s+(naira|dollars?|pounds?|euros?)/gi;
+  /(₦|\$|£|€|(?<![A-Za-z])N=?(?=[0-9])|\bNGN\b|\bUSD\b|\bGBP\b|\bEUR\b)\s?([0-9][0-9,]*(?:\.[0-9]+)?)\s*(thousand|million|billion|mn|bn|k|m)?|([0-9][0-9,]*(?:\.[0-9]+)?)\s*(thousand|million|billion)\s+(naira|dollars?|pounds?|euros?)/gi;
 
 function currencyFromWord(word: string): string | null {
   const lower = word.toLowerCase();
@@ -108,7 +114,8 @@ export function extractMoney(text: string): MoneyExtraction {
 
     let currencyCode: string | null = null;
     if (symbol) {
-      currencyCode = SYMBOLS[symbol] ?? symbol.toUpperCase();
+      const normalised = symbol.replace(/^=/, "").replace(/=$/, "");
+      currencyCode = SYMBOLS[normalised] ?? normalised.toUpperCase();
     } else if (word) {
       currencyCode = currencyFromWord(word);
     }
@@ -117,6 +124,15 @@ export function extractMoney(text: string): MoneyExtraction {
 
     const numberText = numberA ?? numberB ?? "";
     const scaleWord = (scaleA ?? scaleB ?? "").toLowerCase();
+    const bareNaira = symbol === "N" || symbol === "N=";
+    if (
+      bareNaira &&
+      scaleWord.length === 0 &&
+      !numberText.includes(",") &&
+      numberText.replace(/\./g, "").length < 4
+    ) {
+      continue;
+    }
     const scale = scaleWord ? (SCALES[scaleWord] ?? 1n) : 1n;
 
     const minorUnits = toMinorUnits(numberText, currencyCode, scale);
@@ -149,9 +165,9 @@ export function extractMoney(text: string): MoneyExtraction {
     const between = text.slice(Math.max(first.index - 30, 0), first.index);
     const gap = text.slice(first.index + first.raw.length, second.index);
     if (
-      /\bbetween\b/i.test(between) &&
       /\b(and|to)\b|[-–—]/i.test(gap) &&
-      first.currencyCode === second.currencyCode
+      first.currencyCode === second.currencyCode &&
+      (/\bbetween\b/i.test(between) || /^\s*[-–—]\s*$/.test(gap))
     ) {
       const minMinor = Math.min(first.minorUnits, second.minorUnits);
       const maxMinor = Math.max(first.minorUnits, second.minorUnits);

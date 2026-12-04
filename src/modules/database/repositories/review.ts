@@ -18,6 +18,8 @@ import {
   discoveryCandidateMatches,
   discoveryCandidates,
   discoveryChangeAssessments,
+  discoveryRuns,
+  discoverySources,
   duplicateResolutions,
   evidenceDecisions,
   opportunities,
@@ -2196,6 +2198,7 @@ export async function findOpportunityForReview(
     fixed_award_minor: number | null;
     currency_code: string | null;
     funding_structure: string | null;
+    financial_instrument: string | null;
     geographic_scope: string;
     geographic_restrictions: string | null;
     application_url: string | null;
@@ -2210,7 +2213,8 @@ export async function findOpportunityForReview(
            o.closes_at, o.opens_at, o.rolling_deadline, o.last_source_checked_at,
            o.published_at, o.merged_into_opportunity_id, o.funding_min_minor,
            o.funding_max_minor, o.fixed_award_minor, o.currency_code, o.funding_structure,
-           o.geographic_scope, o.geographic_restrictions, o.application_url,
+           o.financial_instrument, o.geographic_scope, o.geographic_restrictions,
+           o.application_url,
            o.information_url, o.application_instructions, o.created_at, o.updated_at
       from opportunities o
       join funding_providers p on p.id = o.provider_id
@@ -2499,4 +2503,44 @@ export async function findMatchById(
     .from(discoveryCandidateMatches)
     .where(eq(discoveryCandidateMatches.id, matchId));
   return row;
+}
+
+/**
+ * Where a draft came from. Returns the most recent candidate that produced this
+ * record, with the run and connector that retrieved it, so a reviewer can trace
+ * a value back to a specific execution rather than to "the crawler".
+ */
+export async function findDiscoveryProvenance(
+  db: Database,
+  context: AccessContext,
+  opportunityId: string,
+) {
+  requireSystemContext(context, ADMIN_OR_JOB);
+
+  const rows = await db
+    .select({
+      candidateId: discoveryCandidates.id,
+      originalUrl: discoveryCandidates.originalUrl,
+      canonicalUrl: discoveryCandidates.canonicalUrl,
+      retrievedAt: discoveryCandidates.retrievedAt,
+      httpStatus: discoveryCandidates.httpStatus,
+      contentSha256: discoveryCandidates.contentSha256,
+      runId: discoveryRuns.id,
+      trigger: discoveryRuns.trigger,
+      status: discoveryRuns.status,
+      startedAt: discoveryRuns.startedAt,
+      connectorId: discoveryRuns.connectorId,
+      connectorVersion: discoveryRuns.connectorVersion,
+      sourceId: discoverySources.id,
+      sourceName: discoverySources.name,
+      sourceSlug: discoverySources.slug,
+    })
+    .from(discoveryCandidates)
+    .innerJoin(discoveryRuns, eq(discoveryCandidates.runId, discoveryRuns.id))
+    .innerJoin(discoverySources, eq(discoveryCandidates.sourceId, discoverySources.id))
+    .where(eq(discoveryCandidates.opportunityId, opportunityId))
+    .orderBy(desc(discoveryCandidates.lastSeenAt))
+    .limit(5);
+
+  return rows;
 }

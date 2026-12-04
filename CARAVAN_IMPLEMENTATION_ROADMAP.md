@@ -608,3 +608,48 @@ fixtures with `npm run e2e:fixtures` before running Playwright.
 
 **Not delivered, deliberately.** No live crawl, no partner connector, no
 scheduler, no admin UI for sources. Those are P12 and P15 work.
+
+## Delivery record — P12 discovery source governance and review coverage (2026-12-04, branch `feat/caravan-foundation`)
+
+**Objective.** Make it possible to review a publisher's compliance, record the
+decision, activate the source, retrieve it for real, and let a reviewer see how
+well the evidence supports the resulting draft.
+
+**Delivered.**
+
+- `recordComplianceReview` — one transaction that locks the source row, validates
+  the evidence URL is HTTPS, writes the compliance columns, appends a
+  `discovery_source_reviews` row and an audit event.
+- `scripts/source-govern.ts` (`npm run source:govern -- list | seed | review |
+  activate | deactivate`) as the only CLI path that moves a source in or out of
+  `active`.
+- `robots.txt` `Crawl-delay` parsed and returned alongside the rules.
+- Review detail page: provenance (run, connector, version, URL, retrieval time,
+  HTTP status, content hash), field coverage, and evidence age now appear before
+  the evidence list.
+- Naira amount extraction (`N50,000`, `=N=500,000`) and a `failures[]` report
+  from source seeding.
+
+**First live retrieval.** `lagos-state-employment-trust-fund`, reviewed and
+activated, retrieved once: HTTP 200, 34,852 bytes, one draft ("MSME Loan
+Programme") with 8 pending claims and no invented amount. Fixing this required
+repairing the SSRF-safe client's pinned `lookup`, which Node's dual-stack
+address request rejected (P12-D1).
+
+**Tests.** 669 unit and database tests across 55 files; 55 browser tests against
+a seeded fixture database; type, lint and Prettier clean.
+
+**Carried forward (in order).**
+
+1. **P12.3 — tiered and structured funding amounts.** A programme that states
+   several figures (`N50,000 - N500,000` per beneficiary plus a `=N=500,000`
+   maximum) must be recorded as a structure, not left blank. Needs a schema
+   decision (a tier table or a JSON structure column) and reviewer UI.
+2. **P12.4 — sentence-level claim text.** Claims currently carry the whole
+   retrieved document; a window around the matched sentence is what a reviewer
+   can actually check.
+3. **P12.5 — permanent browser test for the reviewer detail page**, including
+   the provenance/coverage/freshness order, replacing the throwaway check
+   recorded as P12-N1.
+4. **P12.6 — review the remaining nine seeded sources** through the same
+   compliance path, one at a time, before any scheduler exists.

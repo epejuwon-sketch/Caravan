@@ -281,6 +281,25 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - The eligibility profile country is a foreign key: tests must use a seeded
   country (`NG`, `GB`), not an arbitrary ISO code.
 
+## Gotchas learned in P12
+
+- The SSRF-safe client pins DNS by supplying a `lookup`. Node asks that lookup
+  for a single address _and_ for the whole list (`all: true`) depending on
+  dual-stack selection; answering only the single shape fails every real request
+  with `ERR_INVALID_IP_ADDRESS`. Answer both.
+- `npm run discovery:run` needs `--conditions=react-server`; the npm script now
+  carries it, so run the script rather than `npx tsx scripts/discovery-run.ts`.
+- A source is only runnable after a recorded compliance review
+  (`npm run source:govern -- review … --terms permitted --robots permitted
+--evidence <https url>`) followed by `activate`. Seeding leaves sources
+  `paused`.
+- `opportunities.last_source_checked_at` moves only on a human source check or
+  source acceptance, never on an automated fetch. Freshness questions about a
+  machine run must read `opportunity_sources.last_success_at`.
+- Browser tests run against `DATABASE_URL`; the auth browser config instead uses
+  `TEST_DATABASE_URL`, so point both at the same scratch database when a
+  reviewer-session test needs the seeded data.
+
 ## Gotchas learned in P11
 
 - `server-only` modules throw under plain `tsx`. Scripts that import the

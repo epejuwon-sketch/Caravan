@@ -21,11 +21,32 @@ const INTERNAL = systemContext("admin_console");
 export const ITEM_CLAIMS: Record<VerificationItem, readonly EvidenceClaim[]> = {
   provider_identity: ["provider_identity"],
   programme_identity: ["programme_purpose"],
+  official_evidence: ["programme_purpose", "provider_identity"],
+  instrument: ["financial_instrument"],
   funding: ["award_amount"],
-  eligibility: ["eligible_countries", "applicant_category", "business_registration"],
+  eligibility: ["applicant_category", "business_registration", "eligible_countries"],
+  geography: ["eligible_countries", "geographic_scope"],
   dates: ["deadline", "opening_date"],
   application: ["application_url"],
+  application_method: ["application_method"],
   availability: ["availability"],
+  freshness: ["availability"],
+};
+
+/** Human labels. The wording states what was checked, never that it is true. */
+export const ITEM_LABELS: Record<VerificationItem, string> = {
+  provider_identity: "Publisher identity",
+  programme_identity: "Programme identity",
+  official_evidence: "Official programme evidence",
+  instrument: "Financial instrument",
+  funding: "Funding amount and currency",
+  eligibility: "Applicant eligibility",
+  geography: "Geographic scope",
+  dates: "Opening and closing dates",
+  application: "Application destination",
+  application_method: "Required application method",
+  availability: "Current programme status",
+  freshness: "Evidence freshness",
 };
 
 /** Items that cannot be waived: a record without these is not verifiable. */
@@ -37,6 +58,23 @@ export const REQUIRED_ITEMS: readonly VerificationItem[] = [
 
 export const CHECKLIST_KEYS = Object.keys(ITEM_CLAIMS) as VerificationItem[];
 
+/**
+ * Keys a verification must assess. This is the mandatory set from P08 and is
+ * deliberately unchanged: widening it mid-programme would alter the agreed
+ * verification policy. The newer checks are recorded when a reviewer assesses
+ * them, and a `satisfied` verdict still needs accepted evidence of the right
+ * kind.
+ */
+export const REQUIRED_CHECKLIST_KEYS: readonly VerificationItem[] = [
+  "provider_identity",
+  "programme_identity",
+  "funding",
+  "eligibility",
+  "dates",
+  "application",
+  "availability",
+];
+
 export const checklistSchema = z.object({
   items: z
     .array(
@@ -44,11 +82,16 @@ export const checklistSchema = z.object({
         key: z.enum([
           "provider_identity",
           "programme_identity",
+          "official_evidence",
+          "instrument",
           "funding",
           "eligibility",
+          "geography",
           "dates",
           "application",
+          "application_method",
           "availability",
+          "freshness",
         ]),
         status: z.enum(["satisfied", "not_applicable", "failed"]),
         evidenceId: z.string().uuid().nullish(),
@@ -90,7 +133,7 @@ export function evaluateChecklist(
     if (seen.has(item.key)) problems.push(`${item.key} appears more than once.`);
     seen.add(item.key);
   }
-  for (const key of CHECKLIST_KEYS) {
+  for (const key of REQUIRED_CHECKLIST_KEYS) {
     if (!seen.has(key)) problems.push(`${key} has not been assessed.`);
   }
 

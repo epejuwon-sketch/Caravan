@@ -131,8 +131,12 @@ export async function transitionSource(
       }
     }
 
+    // A source that has never been activated is being approved, not reinstated,
+    // even though the seed state it starts from is `paused`.
     const decision: SourceReviewDecision =
-      input.to === "active" && (from === "paused" || from === "degraded")
+      input.to === "active" &&
+      (from === "paused" || from === "degraded") &&
+      current.activatedAt !== null
         ? "reinstate"
         : DECISION_FOR[input.to];
 

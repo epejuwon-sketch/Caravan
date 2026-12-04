@@ -297,6 +297,10 @@ been exercised against a live funder page.
 | F-08 | Reviewer APIs for sources, health, executions, duplicates, evidence and changes | PARTIALLY_IMPLEMENTED | Routes exist and the unauthenticated refusal is tested (R-25); reviewer-authorised browser tests are absent | P11 |
 | F-09 | Scheduled crawling of active sources | PARTIALLY_IMPLEMENTED | `listDueSources` works and its date-binding defect is fixed (R-D1); no scheduler is deployed | P11, P18 |
 | F-10 | Partner API / private feed connectors | NOT_IMPLEMENTED | Declared `planned` in the registry and refused by validation (R-21) | P12 |
-| F-11 | Live crawl of Nigerian institutions | NOT_IMPLEMENTED | No source activated; no network retrieval has been run | P12 |
+| F-11 | Live crawl of Nigerian institutions | PARTIALLY_IMPLEMENTED | One source (`lagos-state-employment-trust-fund`) reviewed, activated and retrieved once from the live web, producing a draft (P12-06 … P12-09). Nine further sources are seeded and `paused`; no scheduler runs | P12 |
 | F-12 | Instrument filter verified in a browser | VERIFIED | `tests/e2e/opportunities-instrument.spec.ts`, 8 tests; R-26 | P11 |
 | F-13 | Change history surfaced to reviewers | PARTIALLY_IMPLEMENTED | `/review/opportunities/[id]/changes` returns status history and source checks; no UI consumes it yet | P11, P15 |
+| F-14 | Compliance review recorded from the command line | VERIFIED | `scripts/source-govern.ts` (`list`, `seed`, `review`, `activate`, `deactivate`) calls `recordComplianceReview`; one transaction writes the finding, evidence URL, reviewer, review row and audit event (P12-03) | P12 |
+| F-15 | `robots.txt` crawl-delay honoured | TESTED | `parseRobots` returns `{ rules, crawlDelayMs }`; P12-05 | P12 |
+| F-16 | Reviewer sees provenance, field coverage and evidence age on one screen | VERIFIED | review detail page renders the three sections ahead of the evidence list (P12-10, P12-11); permanent browser test still owed | P12 |
+| F-17 | SSRF-safe client reaches real publishers | VERIFIED | pinned-address `lookup` fixed for Node's dual-stack address request; live HTTPS retrieval returned HTTP 200 with a 34,852-byte body (P12-06, P12-D1) | P12 |

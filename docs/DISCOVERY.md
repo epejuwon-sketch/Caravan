@@ -223,6 +223,13 @@ reaches the public internet: the pipeline takes an injected fetcher.
 ## 14. Commands
 
 ```bash
+npm run source:govern -- list
+npm run source:govern -- seed
+npm run source:govern -- review --source example-foundation --terms permitted \
+  --robots permitted --evidence https://example.org/terms --reason "Robots allows /programmes"
+npm run source:govern -- activate --source example-foundation
+npm run source:govern -- deactivate --source example-foundation --reason "Publisher asked us to stop"
+
 npm run discovery:run -- --source example-foundation --dry-run
 npm run discovery:run -- --source example-foundation --max-documents 5
 npm run discovery:run -- --due --limit 5
@@ -231,6 +238,30 @@ npm run discovery:run -- --source curated-2027 --import file.csv --format csv
 
 The command prints JSON with the run status and counts, and exits non-zero when
 the run failed or was refused.
+
+`source:govern` is the only way a source moves in or out of `active`. A review
+records the terms and `robots.txt` findings, the evidence URL that was read and
+the reviewer's reason, in one transaction with an audit event. Activation then
+refuses unless both findings are `permitted`. `seed` registers the Nigerian
+source registry as `paused` sources; it never activates them.
+
+### Live retrieval pilot (2026-12-04)
+
+One source, `lagos-state-employment-trust-fund`, was reviewed, activated and
+retrieved once from the live web:
+
+```
+{"event":"discovery_source","source":"lagos-state-employment-trust-fund",
+ "status":"succeeded","counts":{"retrievedCount":1,"extractedCount":1,
+ "failedCount":0,"duplicateCount":0,"draftCount":1,"changedCount":0}}
+```
+
+The run produced a `draft` for "MSME Loan Programme" with the provider, loan
+instrument and application URL stated by the page. Amounts were left empty on
+purpose: the page states several tiers (`N50,000 - N500,000`, `=N=500,000`,
+`=N=250,000`), and the extractor refuses to pick one. Tiered programmes
+therefore need a reviewer to choose the figure or to record the structure by
+hand until multi-tier amounts are modelled.
 
 ## 15. Deliberately absent
 

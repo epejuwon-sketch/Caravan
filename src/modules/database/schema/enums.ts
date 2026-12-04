@@ -178,6 +178,10 @@ export const evidenceClaim = pgEnum("evidence_claim", [
   "programme_purpose",
   "application_url",
   "availability",
+  "financial_instrument",
+  "geographic_scope",
+  "application_method",
+  "programme_status",
   "other",
 ]);
 
@@ -366,11 +370,16 @@ export const verificationOutcome = pgEnum("verification_outcome", [
 export const verificationItem = pgEnum("verification_item", [
   "provider_identity",
   "programme_identity",
+  "official_evidence",
+  "instrument",
   "funding",
   "eligibility",
+  "geography",
   "dates",
   "application",
+  "application_method",
   "availability",
+  "freshness",
 ]);
 
 export const checklistItemStatus = pgEnum("checklist_item_status", [

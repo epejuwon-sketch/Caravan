@@ -77,6 +77,42 @@ export interface RunSourceResult {
 
 const HARD_MAX_DOCUMENTS = 25;
 
+/**
+ * The financial instrument is a separate column from the funding structure.
+ * A loan stays a loan here even though its structure is "loan"; a competition
+ * is a prize award, never a grant.
+ */
+const TYPE_TO_INSTRUMENT: Readonly<
+  Record<
+    string,
+    | "grant"
+    | "loan"
+    | "equity_investment"
+    | "prize"
+    | "fellowship_award"
+    | "scholarship_award"
+    | "in_kind"
+    | "technical_assistance"
+    | "other"
+  >
+> = {
+  grant: "grant",
+  fellowship: "fellowship_award",
+  scholarship: "scholarship_award",
+  loan: "loan",
+  equity_investment: "equity_investment",
+  prize: "prize",
+  award: "prize",
+  competition: "prize",
+  equipment_support: "in_kind",
+  technical_assistance: "technical_assistance",
+  support_programme: "technical_assistance",
+  accelerator: "technical_assistance",
+  incubator: "technical_assistance",
+  training_programme: "other",
+  other: "other",
+};
+
 const TYPE_TO_STRUCTURE: Readonly<
   Record<string, "grant" | "loan" | "equity" | "prize" | "in_kind" | "none">
 > = {
@@ -358,6 +394,7 @@ export async function createDraftFromCandidate(
     description,
     providerId,
     opportunityType,
+    financialInstrument: TYPE_TO_INSTRUMENT[opportunityType] ?? "other",
     opensAt: validOpensAt,
     closesAt,
     rollingDeadline: rolling,
@@ -434,6 +471,24 @@ export async function createDraftFromCandidate(
     claims.push({
       claim: "programme_purpose",
       text: truncate(extraction.description.value, 500),
+    });
+  }
+  if (providerName.trim().length > 0) {
+    claims.push({ claim: "provider_identity", text: providerName });
+  }
+  claims.push({
+    claim: "financial_instrument",
+    text: `Classified as ${opportunityType} from the wording on the page.`,
+  });
+  if (countryCodes.length > 0) {
+    claims.push({ claim: "geographic_scope", text: countryCodes.join(", ") });
+  } else if (global) {
+    claims.push({ claim: "geographic_scope", text: "International" });
+  }
+  if (applicationUrl) {
+    claims.push({
+      claim: "application_method",
+      text: `Applications are made through the link published on the page: ${applicationUrl}`,
     });
   }
 

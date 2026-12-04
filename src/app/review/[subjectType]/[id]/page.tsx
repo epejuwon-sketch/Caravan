@@ -9,6 +9,8 @@ import { getActor } from "@/modules/auth/actor";
 import { getDatabase } from "@/modules/database/client";
 import { getReviewerAccess } from "@/modules/review/authorisation";
 import { ITEM_CLAIMS, REQUIRED_ITEMS } from "@/modules/review/verification";
+import { evaluateFieldCoverage } from "@/modules/review/field-coverage";
+import { summariseEvidenceAge } from "@/modules/review/evidence-freshness";
 import { getCandidateDetail, getOpportunityDetail } from "@/modules/review/queue";
 import type { ReviewerPermission } from "@/modules/database/schema";
 
@@ -464,12 +466,36 @@ export default async function ReviewDetailPage({
     assignment,
     decisions,
     history,
+    provenance,
   } = detail;
 
   const acceptedEvidence = evidence.filter((row) => row.status === "accepted");
   const openConflicts = conflicts.filter((row) => row.status === "open");
   const openMaterialChange = tasks.some((task) => task.taskType === "material_change");
   const expectedUpdatedAt = opportunity.updated_at.toISOString();
+  const coverage = evaluateFieldCoverage(
+    {
+      providerName: opportunity.provider_name ?? null,
+      financialInstrument: opportunity.financial_instrument ?? null,
+      fundingMinMinor: opportunity.funding_min_minor ?? null,
+      fundingMaxMinor: opportunity.funding_max_minor ?? null,
+      fixedAwardMinor: opportunity.fixed_award_minor ?? null,
+      currencyCode: opportunity.currency_code ?? null,
+      geographicScope: opportunity.geographic_scope,
+      geographicRestrictions: opportunity.geographic_restrictions ?? null,
+      rollingDeadline: opportunity.rolling_deadline,
+      opensAt: opportunity.opens_at ?? null,
+      closesAt: opportunity.closes_at ?? null,
+      applicationUrl: opportunity.application_url ?? null,
+      applicationInstructions: opportunity.application_instructions ?? null,
+      lastSourceCheckedAt: opportunity.last_source_checked_at ?? null,
+    },
+    evidence,
+    conflicts,
+  );
+  const freshness = summariseEvidenceAge(
+    evidence.map((row) => ({ claim: row.claim, capturedAt: row.capturedAt })),
+  );
 
   return (
     <>
@@ -508,8 +534,11 @@ export default async function ReviewDetailPage({
           <div>
             <dt className="text-caravan-muted">Last successful source check</dt>
             <dd>
-              {formatDate(opportunity.last_source_checked_at)} (
-              {daysSince(opportunity.last_source_checked_at)} ago)
+              {opportunity.last_source_checked_at
+                ? `${formatDate(opportunity.last_source_checked_at)} (${daysSince(
+                    opportunity.last_source_checked_at,
+                  )} ago)`
+                : "Never — a reviewer has not confirmed a source yet"}
             </dd>
           </div>
           <div>
@@ -563,6 +592,81 @@ export default async function ReviewDetailPage({
           </form>
         ) : (
           <p className="text-sm text-caravan-muted">Unassigned.</p>
+        )}
+      </Section>
+
+      <Section eyebrow="Provenance" title="Where this record came from">
+        {provenance.length === 0 ? (
+          <p className="text-sm text-caravan-muted">
+            No discovery execution is linked to this record. It was created outside
+            discovery, so provenance has to be established by hand.
+          </p>
+        ) : (
+          <ul className="space-y-3 text-sm">
+            {provenance.map((row) => (
+              <li key={row.candidateId}>
+                <p>
+                  {row.sourceName} ({row.sourceSlug}) · run{" "}
+                  <span className="font-mono">{row.runId.slice(0, 8)}</span> ·{" "}
+                  {row.trigger} · connector {row.connectorId ?? "unknown"}
+                  {row.connectorVersion ? ` v${row.connectorVersion}` : ""}
+                </p>
+                <p className="mt-1 break-all text-caravan-muted">
+                  <a href={row.canonicalUrl} target="_blank" rel="noreferrer noopener">
+                    {row.canonicalUrl}
+                  </a>
+                </p>
+                <p className="mt-1 text-caravan-muted">
+                  retrieved {formatDate(row.retrievedAt)} · HTTP {row.httpStatus ?? "n/a"}{" "}
+                  · sha256{" "}
+                  <span className="font-mono">{row.contentSha256.slice(0, 12)}…</span>
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section eyebrow="Field coverage" title="What the evidence supports">
+        <p className="mb-4 text-sm text-caravan-muted">
+          Each row asks whether an accepted claim of the right kind supports the stored
+          value. Nothing here is a decision.
+        </p>
+        <ul className="space-y-2 text-sm">
+          {coverage.map((row) => (
+            <li key={row.field} className="flex flex-wrap items-baseline gap-2">
+              <span className="font-semibold">{row.label}</span>
+              <span
+                className={
+                  row.state === "confirmed"
+                    ? "rounded bg-emerald-900/40 px-2 py-0.5 text-emerald-200"
+                    : row.state === "conflicting"
+                      ? "rounded bg-red-900/40 px-2 py-0.5 text-red-200"
+                      : row.state === "not_confirmed"
+                        ? "rounded bg-amber-900/40 px-2 py-0.5 text-amber-200"
+                        : "rounded bg-caravan-charcoal px-2 py-0.5 text-caravan-muted"
+                }
+              >
+                {row.state}
+              </span>
+              <span className="text-caravan-muted">{row.detail}</span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section eyebrow="Evidence freshness" title="How old the claims are">
+        {freshness.length === 0 ? (
+          <p className="text-sm text-caravan-muted">No claims recorded.</p>
+        ) : (
+          <ul className="space-y-2 text-sm">
+            {freshness.map((row, index) => (
+              <li key={`${row.claim}-${index}`}>
+                <span className="font-semibold">{row.claim}</span> · {row.result.state} ·{" "}
+                <span className="text-caravan-muted">{row.result.detail}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </Section>
 

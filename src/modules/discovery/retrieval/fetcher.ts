@@ -68,10 +68,19 @@ function isAllowedContentType(contentType: string | null): boolean {
   return ALLOWED_CONTENT_TYPE_PATTERNS.some((pattern) => pattern.test(value));
 }
 
-/** Extracts the `Disallow` rules that apply to every crawler (`User-agent: *`). */
-export function parseRobots(text: string): string[] {
-  const rules: string[] = [];
+export interface RobotsPolicy {
+  readonly disallow: readonly string[];
+  readonly allow: readonly string[];
+  /** `Crawl-delay` for every crawler, in milliseconds, when one is declared. */
+  readonly crawlDelayMs: number | null;
+}
+
+/** Extracts the rules that apply to every crawler (`User-agent: *`). */
+export function parseRobots(text: string): RobotsPolicy {
+  const disallow: string[] = [];
+  const allow: string[] = [];
   let applies = false;
+  let crawlDelayMs: number | null = null;
 
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.replace(/#.*$/, "").trim();
@@ -84,17 +93,44 @@ export function parseRobots(text: string): string[] {
       applies = value === "*";
       continue;
     }
-    if (key === "disallow" && applies && value.length > 0) {
-      rules.push(value);
+    if (!applies) continue;
+    if (key === "disallow" && value.length > 0) {
+      disallow.push(value);
+    }
+    if (key === "allow" && value.length > 0) {
+      allow.push(value);
+    }
+    if (key === "crawl-delay") {
+      const seconds = Number(value);
+      if (Number.isFinite(seconds) && seconds >= 0) {
+        crawlDelayMs = Math.min(Math.round(seconds * 1000), MAX_CRAWL_DELAY_MS);
+      }
     }
   }
 
-  return rules;
+  return { disallow, allow, crawlDelayMs };
 }
 
-export function isPathAllowed(rules: readonly string[], path: string): boolean {
-  return !rules.some((rule) => path.startsWith(rule));
+/**
+ * Longest match wins, and an `Allow` rule of the same length beats `Disallow`
+ * (RFC 9309 §2.2.2). Without the `Allow` half, a site that permits an asset
+ * path inside a disallowed directory would be read as forbidding it.
+ */
+export function isPathAllowed(rules: RobotsPolicy, path: string): boolean {
+  const longest = (patterns: readonly string[]) =>
+    patterns.reduce(
+      (best, pattern) =>
+        path.startsWith(pattern) && pattern.length > best ? pattern.length : best,
+      0,
+    );
+  const disallowLength = longest(rules.disallow);
+  if (disallowLength === 0) return true;
+  const allowLength = longest(rules.allow);
+  return allowLength >= disallowLength;
 }
+
+/** A crawl-delay above this is treated as a refusal to be crawled politely. */
+const MAX_CRAWL_DELAY_MS = 60_000;
 
 function shouldRetry(error: unknown): boolean {
   return (
@@ -109,14 +145,15 @@ export function createFetcher(dependencies: FetcherDependencies = {}): Fetcher {
   const userAgent = dependencies.userAgent ?? discoveryUserAgent();
   const sleep = dependencies.sleep ?? defaultSleep;
   const respectRobots = dependencies.respectRobots ?? true;
-  const robotsCache = new Map<string, string[]>();
+  const robotsCache = new Map<string, RobotsPolicy>();
+  const lastRequestAt = new Map<string, number>();
 
-  async function robotsFor(origin: string, policy: FetchPolicy): Promise<string[]> {
-    if (!respectRobots) return [];
+  async function robotsFor(origin: string, policy: FetchPolicy): Promise<RobotsPolicy> {
+    if (!respectRobots) return { disallow: [], allow: [], crawlDelayMs: null };
     const cached = robotsCache.get(origin);
     if (cached) return cached;
 
-    let rules: string[] = [];
+    let rules: RobotsPolicy = { disallow: [], allow: [], crawlDelayMs: null };
     try {
       const response = await client.get(`${origin}/robots.txt`, {
         allowedDomains: policy.allowedDomains,
@@ -127,12 +164,14 @@ export function createFetcher(dependencies: FetcherDependencies = {}): Fetcher {
         userAgent,
       });
       rules =
-        response.status >= 200 && response.status < 300 ? parseRobots(response.body) : [];
+        response.status >= 200 && response.status < 300
+          ? parseRobots(response.body)
+          : { disallow: [], allow: [], crawlDelayMs: null };
     } catch {
       // An unreachable robots file is not a licence to crawl; it is also not a
       // reason to fail the run. The retrieval proceeds and the check is logged
       // as absent by the caller's run record.
-      rules = [];
+      rules = { disallow: [], allow: [], crawlDelayMs: null };
     }
 
     robotsCache.set(origin, rules);
@@ -145,6 +184,15 @@ export function createFetcher(dependencies: FetcherDependencies = {}): Fetcher {
       const rules = await robotsFor(url.origin, policy);
       if (!isPathAllowed(rules, `${url.pathname}${url.search}`)) {
         throw new RetrievalError("unsafe_url", "robots.txt disallows this path.", rawUrl);
+      }
+
+      if (rules.crawlDelayMs !== null) {
+        const previous = lastRequestAt.get(url.origin);
+        if (previous !== undefined) {
+          const wait = rules.crawlDelayMs - (Date.now() - previous);
+          if (wait > 0) await sleep(wait);
+        }
+        lastRequestAt.set(url.origin, Date.now());
       }
 
       let attempt = 0;

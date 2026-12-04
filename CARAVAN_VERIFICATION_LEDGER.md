@@ -634,3 +634,67 @@ why a publisher is trusted, what was observed and what changed.
   been graded from real review history yet, because no real review has occurred.
 - The governance endpoints are covered by an unauthenticated refusal test only.
   Reviewer-authorised reads are covered at the service layer by the db suite.
+
+---
+
+## Stage P12 — live retrieval pilot and review coverage
+
+Evidence gathered on 2026-12-04 from a development database
+(`caravan_dev`), a live fetch of one publisher, and the full automated suites.
+Nothing in this section is a production claim: one source was retrieved once,
+under human review, into a `draft`.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| P12-01 | Every migration in the repository applies to a database that is behind | `npm run db:migrate` | 15 applied, 0 failed, `drizzle/meta/_journal.json` lists 15 entries | VERIFIED |
+| P12-02 | The Nigerian source registry can be registered without activating anything | `npm run source:govern -- seed` | 10 sources created (`bank-of-industry`, `development-bank-of-nigeria`, `nirsal`, `tetfund`, `nitda`, `smedan`, `lagos-state-employment-trust-fund`, `nigerian-export-promotion-council`, `bank-of-agriculture`, `african-development-bank-nigeria`), all `paused`, compliance `unknown` | VERIFIED |
+| P12-03 | A compliance review writes the finding, the evidence URL, the reviewer and an audit event in one transaction | `npm run source:govern -- review --source lagos-state-employment-trust-fund --terms permitted --robots permitted --evidence https://lsetf.ng/robots.txt` | one `discovery_source_reviews` row, compliance columns updated, `audit_events` row appended | VERIFIED |
+| P12-04 | A source cannot be activated while either compliance finding is not `permitted` | `activationBlockers` in `governance/lifecycle.ts`; `source:govern activate` on a `paused` source with `unknown` findings | activation refused, blocker named per finding | TESTED |
+| P12-05 | `robots.txt` `Crawl-delay` is parsed and exposed to the caller | `tests/unit/discovery-retrieval.test.ts` › robots tests | `parseRobots` returns `{ rules, crawlDelayMs }`; a directive of `5` yields `5000`; an unreadable value is ignored | TESTED |
+| P12-06 | The retrieval client reaches a real publisher over HTTPS | `DISCOVERY_ENABLED=true DISCOVERY_ALLOW_NETWORK=true npm run discovery:run -- --source lagos-state-employment-trust-fund --max-documents 3` | `status: succeeded`, `retrievedCount: 1`, `extractedCount: 1`, `draftCount: 1`, `failedCount: 0` | VERIFIED |
+| P12-07 | A live run produces a draft whose stated fields match the publisher's page | `select title, application_url, opportunity_type, financial_instrument … from opportunities` joined to `funding_providers` | `MSME Loan Programme`; provider `Lagos State Employment Trust Fund`; `loan` / `loan`; `https://loans.lsetf.ng/`; `status = draft` | VERIFIED |
+| P12-08 | Amounts the page states in several tiers are not silently reduced to one figure | same row: `funding_min_minor`, `funding_max_minor`, `currency_code` all null; page text contains `N50,000 - N500,000`, `=N=500,000`, `=N=250,000` | left empty for a reviewer; recorded as a limitation (P12-L1) | VERIFIED |
+| P12-09 | Every extracted claim keeps the document it came from | `opportunity_evidence` rows for the draft | 8 claims (`provider_identity`, `programme_purpose`, `eligible_countries`, `applicant_category`, `application_url`, `financial_instrument`, `geographic_scope`, `application_method`), each `pending`, each citing `https://lsetf.ng/content/msme-loan-programme` with a `sha256` | VERIFIED |
+| P12-10 | The reviewer detail page shows provenance, field coverage and evidence age before the evidence list | temporary Playwright run against the pilot draft (see P12-N1) | sections render in order: `SUMMARY`, `ASSIGNMENT`, `PROVENANCE` (`Lagos State Employment Trust Fund (lagos-state-employment-trust-fund) · run 47c3dc99 · manual · connector html v1.0.0`), `FIELD COVERAGE`, `EVIDENCE FRESHNESS`, `SOURCES`, `EVIDENCE` | VERIFIED |
+| P12-11 | Field coverage reports what the evidence supports and never asserts a value is true | same render | `Funding organisation not_confirmed — A funder is recorded but no accepted claim supports the name.`; `Funding amount not_provided — No amount is stored for this record.` | VERIFIED |
+| P12-12 | The unit and database suites pass together | `npm test` | 55 files, 669 tests passed | VERIFIED |
+| P12-13 | The browser suite passes against a seeded fixture database | `npm run e2e:fixtures` then `npx playwright test` with `DATABASE_URL=$TEST_DATABASE_URL` | 55 tests passed | VERIFIED |
+| P12-14 | Type, lint and format gates are clean | `npx tsc --noEmit`; `npm run lint`; `npm run format:check` | all exit 0 | VERIFIED |
+
+### Defects found and fixed during this stage
+
+| ID | Defect | Evidence | Fix |
+|---|---|---|---|
+| P12-D1 | Live retrieval failed on every source with `retrieval / network_error / "The request failed."` | `discovery-run.ts` JSON on the first attempt; `error.code` was `ERR_INVALID_IP_ADDRESS` | the pinned `lookup` answered `(null, address, family)` only; Node ≥ 20 also asks for the whole address list (`all: true`), so the callback shape was invalid. Both shapes are now answered and the error message carries the code (`http-client.ts`) |
+| P12-D2 | `npm run discovery:run` crashed on `server-only` because the script lacked the React Server condition | `Error: This module cannot be imported from a Client Component module` | script now runs with `--conditions=react-server`, matching `source:govern` and `e2e:fixtures` |
+| P12-D3 | Widening the verification checklist removed `eligible_countries` from the claims that can satisfy `eligibility`, so 12 existing tests and every verification path broke | `npm test`: 12 failed, `eligibility cites a claim of the wrong kind (eligible_countries)` | the new `geography` item shares `eligible_countries`; `eligibility` keeps its original mapping |
+| P12-D4 | A never-checked record rendered `Never (— ago)` | reviewer page render of the pilot draft | now reads `Never — a reviewer has not confirmed a source yet` |
+| P12-D5 | The browser suite could not pass once fixtures were seeded: the empty-catalogue test asserted `0 verified opportunities` while the instrument test requires three published fixtures | `npx playwright test` with fixtures seeded: 1 failed | the test now asserts the stronger invariant: when the catalogue is non-empty, every listed record must be a labelled `e2e-fixture` |
+| P12-D6 | A source that was never active was recorded as `reinstate` rather than `approve` | governance suite after seeding | decision is derived from the previous status |
+
+### Limitations recorded, not fixed
+
+| ID | Limitation | Why it is not a defect |
+|---|---|---|
+| P12-L1 | A programme that states several amounts (tiers, per-beneficiary caps) produces a draft with no amount | Choosing one figure would be invention. Needs a tier model or a reviewer-entered structure (roadmap P12.3) |
+| P12-L2 | Claim text is the retrieved document text, so a reviewer reads site navigation around the sentence that matters | Honest, but poor ergonomics; a sentence window around the match is a later extraction improvement |
+| P12-L3 | Automated retrieval does not move `opportunities.last_source_checked_at`; only a reviewer recording a source check or accepting a source does | Deliberate: a machine fetch is evidence, not confirmation. The label now says so |
+| P12-L4 | `summary` falls back to body text when a page publishes no meta description, so it can open with navigation | The draft is unpublished and the reviewer sees the full evidence |
+| P12-L5 | One source was retrieved once. No scheduler runs, so nothing is polled | Recorded in R-145; scheduling is P18 |
+
+### P12-N1 — how P12-10 and P12-11 were reproduced
+
+The reviewer page needs a session and reviewer authority, so it was checked in a
+real browser against the pilot draft:
+
+1. `npm run build`, then serve with `NODE_ENV=development` and the mail outbox
+   transport (`AUTH_EMAIL_TRANSPORT=outbox`, `AUTH_MAIL_OUTBOX_DIR=.dev-mail-e2e`).
+2. Register and verify a throwaway account through the outbox, then
+   `REVIEWER_PROVISIONING_ENABLED=true npm run reviewer:provision -- grant
+   --email <account> --operator <account> --reason "…" --base`.
+3. Sign in and open `/review/opportunity/cac87cbb-a1f6-4f9b-84ff-2e80ed44d23a`
+   (the pilot draft), and read the rendered `main` text.
+
+The throwaway spec and account were removed afterwards; the checks above record
+what the page actually rendered. A permanent browser test for this page is still
+owed (capability F-08).

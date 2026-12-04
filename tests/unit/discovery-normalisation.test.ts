@@ -12,6 +12,50 @@ import {
 } from "@/modules/discovery/normalisation/vocabulary";
 import { normaliseTitle, slugify } from "@/modules/discovery/normalisation/text";
 
+describe("naira amount extraction", () => {
+  it("reads the N prefix used on Nigerian programme pages", () => {
+    const result = extractMoney("LSETF Micro Enterprise Loan (N50,000 - N500,000)");
+    expect(result.amounts.map((amount) => amount.minorUnits)).toEqual([
+      5_000_000, 50_000_000,
+    ]);
+    expect(result.amounts.every((amount) => amount.currencyCode === "NGN")).toBe(true);
+    expect(result.range).toEqual({
+      minMinor: 5_000_000,
+      maxMinor: 50_000_000,
+      currencyCode: "NGN",
+    });
+  });
+
+  it("reads the =N= notation", () => {
+    const result = extractMoney("MAXIMUM LOAN AMOUNT =N=500,000");
+    expect(result.amounts[0]).toMatchObject({
+      currencyCode: "NGN",
+      minorUnits: 50_000_000,
+      kind: "max",
+    });
+  });
+
+  it("reads a scaled naira amount", () => {
+    const result = extractMoney("MAXIMUM LOAN SIZE =N=5M");
+    expect(result.amounts[0]).toMatchObject({
+      currencyCode: "NGN",
+      minorUnits: 500_000_000,
+    });
+  });
+
+  it("does not read a bare letter N followed by a small number", () => {
+    expect(extractMoney("The N1 highway runs north.").amounts).toEqual([]);
+    expect(extractMoney("IN2015 the fund was created.").amounts).toEqual([]);
+  });
+
+  it("keeps a multi-amount page ambiguous rather than guessing", () => {
+    const result = extractMoney(
+      "Micro loan N50,000 to N500,000. SME loan N500,000 to N5,000,000.",
+    );
+    expect(result.ambiguous).toBe(true);
+  });
+});
+
 describe("money extraction", () => {
   it("parses a naira amount with thousands separators into minor units", () => {
     const result = extractMoney("Award: ₦5,000,000 for the winner.");

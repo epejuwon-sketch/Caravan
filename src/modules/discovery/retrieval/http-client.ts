@@ -157,9 +157,24 @@ function singleRequest(
             "text/html,application/xhtml+xml,application/xml,application/rss+xml,application/atom+xml,application/json,text/plain;q=0.8",
           "accept-encoding": "identity",
         },
-        // Pin the connection to the address that was validated above.
-        lookup: (_hostname, _opts, callback) => {
-          callback(null, hop.address, hop.family);
+        // Pin the connection to the address that was validated above. Node asks
+        // for every address when it is choosing between families, and a single
+        // address when it is not, so both shapes have to be answered.
+        lookup: (_hostname, opts, callback) => {
+          if ((opts as { all?: boolean }).all) {
+            (
+              callback as unknown as (
+                error: null,
+                addresses: { address: string; family: number }[],
+              ) => void
+            )(null, [{ address: hop.address, family: hop.family }]);
+            return;
+          }
+          (callback as unknown as (error: null, address: string, family: number) => void)(
+            null,
+            hop.address,
+            hop.family,
+          );
         },
         agent: false,
       },
@@ -215,7 +230,11 @@ function singleRequest(
         return;
       }
       reject(
-        new RetrievalError("network_error", "The request failed.", hop.url.toString()),
+        new RetrievalError(
+          "network_error",
+          `The request failed (${(error as { code?: string }).code ?? error.message}).`,
+          hop.url.toString(),
+        ),
       );
     });
 
