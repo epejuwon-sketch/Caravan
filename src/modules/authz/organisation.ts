@@ -182,6 +182,7 @@ export async function changeMemberRole(
     eventType: "organisation.role_changed",
     entityType: "organisation",
     entityId: input.organisationId,
+    organisationId: input.organisationId,
     actorType: "user",
     actorUserId: actor.userId,
     metadata: { targetUserId: input.targetUserId, from: membership.role, to: input.role },
@@ -232,6 +233,7 @@ export async function removeMember(
     eventType: "organisation.member_removed",
     entityType: "organisation",
     entityId: input.organisationId,
+    organisationId: input.organisationId,
     actorType: "user",
     actorUserId: actor.userId,
     metadata: { targetUserId: input.targetUserId, role: membership.role },
@@ -272,6 +274,7 @@ export async function transferOwnership(
     eventType: "organisation.ownership_transferred",
     entityType: "organisation",
     entityId: input.organisationId,
+    organisationId: input.organisationId,
     actorType: "user",
     actorUserId: actor.userId,
     metadata: {
@@ -295,6 +298,7 @@ export async function archiveOrganisationForActor(
     eventType: "organisation.archived",
     entityType: "organisation",
     entityId: organisationId,
+    organisationId,
     actorType: "user",
     actorUserId: actor.userId,
   });

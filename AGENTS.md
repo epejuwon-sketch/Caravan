@@ -44,12 +44,31 @@ publication as a separate permission gated on source freshness, material-change 
 `suspended`, `withdrawn` as a first-class state, source recheck tasks, and a `/review` queue and
 record screen. Reviewer provisioning is a CLI action; nothing in the UI can grant authority.
 
+Also exists: the application tracker — per-opportunity applications for an individual or an
+organisation, 13 statuses with disjoint applicant and reviewer transitions, explicit confirmed
+submission, versioned question responses, budget and funding request in integer minor units,
+tasks with honest deadlines, applicant/internal notes, awards and disbursements kept apart from
+plan, and a reviewer queue with a decision trail.
+
+Also exists: the commercial catalogue — six proposed plans (Free, $19, $49, $99, $249, Custom),
+price approval and retirement with independence rules, subscriptions with checkout, activation on
+matching amount and currency, cancel/suspend/reinstate/plan-change, invoices in minor units, and
+Paystack/Flutterwave adapters with signature verification. Nothing is on sale; no charge can be
+made; adapters are exercised only with an injected fetch.
+
+Also exists: the enterprise console — `/admin` overview with stored-row counts, application and
+readiness review, organisation support list, commercial operations, integration registry with
+connection tests and production approval, audit reading with redaction and CSV export, security
+and data-governance fact pages, plus organisation self-service (`/organisation/**`) with
+invitations (hashed tokens, expiry, rotation), members, reports, audit and settings.
+
 Does not exist: transactional email delivery to real inboxes (outbox only), MFA/passkeys/SSO,
-organisation invitations, email change, account deletion or export, an admin console,
-search ranking, application submission, file storage, notifications, billing, background jobs,
-a deployed cron for discovery, partner API adapters, contact delivery, any deployment. There is no
-opportunity record in any environment: every published record ever rendered was a test fixture, and
-every discovery draft so far was produced by a test fixture. Never describe these as working.
+email change, account deletion or export, search ranking, file storage, notifications, background
+jobs, a deployed cron for discovery, partner API adapters, contact delivery, any deployment, any
+live or sandbox payment transaction, any browser test of `/admin/**` or `/organisation/**`, and any
+retention job. Prices remain proposals; no plan is on sale. There is no opportunity record in any
+environment: every published record ever rendered was a test fixture, and every discovery draft so
+far was produced by a test fixture. Never describe these as working.
 
 Sources of truth:
 
@@ -247,11 +266,12 @@ tests/{unit,api,db,e2e,e2e-auth}/ Vitest and Playwright suites
 
 ## Next milestone
 
-P09 — search, filtering and the discovery experience: weighted Postgres full-text search over
-published records, facets (country, region, sector, entity type, funding range, currency, deadline
-window, funder), sorting, pagination and honest zero-result states. Open owner decisions: hosting,
-managed PostgreSQL provider, transactional email provider, licence, AI-assisted discovery scope,
-reviewer staffing, and the location of the Freebuff programme specification.
+P10 — hardening and launch readiness (roadmap P17–P19): browser coverage for the administrative
+and organisation surfaces, MFA for operator accounts, shared rate limiting, read-access auditing,
+a retention job that acts on the documented policy, and the responsive/accessibility sweep. Open
+owner decisions: hosting, managed PostgreSQL provider, transactional email provider, licence,
+AI-assisted discovery scope, reviewer staffing, and the location of the Freebuff programme
+specification.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
@@ -342,3 +362,19 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Browser tests for the catalogue need `npm run e2e:fixtures` (with
   `E2E_FIXTURES_ALLOWED=1` and a scratch `DATABASE_URL`) before the server is
   started on that database. CI does this in the browser job.
+
+## Gotchas learned in Prompt 08/09
+
+- `getEnvReport()` memoises per process. Any test that changes `process.env` must call
+  `resetEnvCache()` afterwards, or the next test sees the previous value.
+- `tests/db/schema.test.ts` compares the full sorted table list. A new table needs the
+  inventory updated in the same change, or the suite fails.
+- A check constraint added to a Drizzle schema is not applied until a migration exists.
+  `integration_records_connected_requires_success` lives in `drizzle/0024`; inserting
+  `CONNECTED` without `last_success_at` fails at the database until it is applied.
+- `createOrganisationForActor` writes its own audit event, so an organisation audit test
+  must select by `eventType` rather than assume a single row.
+- Integration adapters and connection tests take an injected `FetchLike`; the default path
+  is the only one that touches a network, and no test does.
+- Administrative routes follow the `createXRoute(deps)` pattern so authorisation can be
+  tested without a session or a database.

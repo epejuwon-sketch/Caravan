@@ -29,6 +29,12 @@ export const REVIEWER_PERMISSIONS = [
   "discovery.run",
   "application.review",
   "commercial.manage",
+  "readiness.review",
+  "audit.read",
+  "data.export",
+  "security.oversight",
+  "platform.operate",
+  "data.governance",
 ] as const satisfies readonly ReviewerPermission[];
 
 export const PERMISSION_DESCRIPTIONS: Record<ReviewerPermission, string> = {
@@ -54,6 +60,14 @@ export const PERMISSION_DESCRIPTIONS: Record<ReviewerPermission, string> = {
     "Read an application's preparation records and record a funder decision against it.",
   "commercial.manage":
     "Create plan drafts, submit prices for approval, approve or activate prices, and grant complimentary access.",
+  "readiness.review":
+    "Review an applicant's readiness claims and record a verification decision.",
+  "audit.read": "Read audit events within the organisation or platform scope granted.",
+  "data.export": "Export records the holder is already permitted to read.",
+  "security.oversight": "See security posture, integration health and security events.",
+  "platform.operate": "Operate platform configuration and support tooling.",
+  "data.governance":
+    "Record data-governance decisions. Never deletes audit or financial records.",
 };
 
 /** What a new reviewer receives unless an operator withholds it. */

@@ -8,6 +8,7 @@ import { pageMetadata } from "@/lib/seo";
 import { getAccountOverview } from "@/modules/accounts/service";
 import { getActor } from "@/modules/auth/actor";
 import { getDatabase } from "@/modules/database/client";
+import { getReviewerAccess } from "@/modules/review/authorisation";
 
 export const metadata = pageMetadata({
   title: "Your account",
@@ -20,7 +21,9 @@ export default async function AccountPage() {
   const actor = await getActor();
   if (!actor) redirect("/login?next=/account");
 
-  const overview = await getAccountOverview(getDatabase(), actor);
+  const db = getDatabase();
+  const overview = await getAccountOverview(db, actor);
+  const reviewer = await getReviewerAccess(db, actor);
 
   return (
     <>
@@ -117,6 +120,18 @@ export default async function AccountPage() {
                   ))}
                 </ul>
               )}
+              <p className="mt-3">
+                <Link href="/organisation" className="text-caravan-gold underline">
+                  Manage your organisations
+                </Link>
+              </p>
+              {reviewer && reviewer.status === "active" ? (
+                <p className="mt-2">
+                  <Link href="/admin" className="text-caravan-gold underline">
+                    Open administration
+                  </Link>
+                </p>
+              ) : null}
             </div>
 
             <p>

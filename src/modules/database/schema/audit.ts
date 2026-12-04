@@ -9,7 +9,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 
-import { actorType } from "./enums";
+import { actorType, auditResult } from "./enums";
 import { users } from "./users";
 
 /**
@@ -22,6 +22,10 @@ import { users } from "./users";
  * Metadata is size-limited and must never contain passwords, tokens or document
  * contents; the audit repository rejects those keys, the database enforces the
  * size and shape.
+ *
+ * `organisationId` is also not a foreign key: an organisation-scoped event must
+ * remain readable after the organisation is archived or removed. The audit
+ * viewer filters on it, and every organisation-scoped write records it.
  */
 
 export const auditEvents = pgTable(
@@ -38,6 +42,8 @@ export const auditEvents = pgTable(
     entityType: varchar("entity_type", { length: 60 }).notNull(),
     entityId: uuid("entity_id"),
     entityRef: varchar("entity_ref", { length: 120 }),
+    organisationId: uuid("organisation_id"),
+    result: auditResult("result").notNull().default("success"),
     requestId: varchar("request_id", { length: 100 }),
     metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -50,6 +56,7 @@ export const auditEvents = pgTable(
     ),
     index("audit_events_actor_idx").on(table.actorUserId, table.createdAt),
     index("audit_events_created_at_idx").on(table.createdAt),
+    index("audit_events_organisation_idx").on(table.organisationId, table.createdAt),
     check(
       "audit_events_entity_present",
       sql`${table.entityId} is not null or ${table.entityRef} is not null`,

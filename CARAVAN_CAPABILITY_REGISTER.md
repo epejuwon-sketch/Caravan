@@ -29,7 +29,7 @@
 
 Total capability rows: 151. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities. Counts last recomputed at P08 by parsing every capability row in this file.
 
-Last updated: P12.5 applicant readiness (branch `feat/caravan-foundation`, 2026-12-03); rows A-03, A-04, A-04a, A-04b, V-09a, V-09b, C-07 and C-09 changed and the summary counts above are therefore stale from P09 onwards. Prior update: P08 human verification (branch `p08-human-verification`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I, P05 in §J, P05-1 in §K, P06 in §L, P06-1 in §M, P07 in §N and P08 in §O. VERIFIED still means "exercised locally against a production build", not "deployed": nothing is deployed and no transactional email provider is connected.
+Last updated: Prompt 08/09 enterprise administration and commercial governance (branch `feat/caravan-foundation`, 2026-12-04); rows C-01…C-09, AD-01…AD-13, G-10 and the commercial/admin sections changed, so the summary counts above are stale from P09 onwards. Evidence is in `CARAVAN_VERIFICATION_LEDGER.md` §U. Prior update: P08 human verification (branch `p08-human-verification`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I, P05 in §J, P05-1 in §K, P06 in §L, P06-1 in §M, P07 in §N and P08 in §O. VERIFIED still means "exercised locally against a production build", not "deployed": nothing is deployed and no transactional email provider is connected.
 
 ## Platform foundation
 
@@ -142,31 +142,33 @@ Last updated: P12.5 applicant readiness (branch `feat/caravan-foundation`, 2026-
 
 | ID | Capability | Status | Evidence | Milestone |
 |---|---|---|---|---|
-| C-01 | Plan catalogue (Free, $19, $49, $99, $249, Custom) | NOT_IMPLEMENTED | No plan model; prices are unconfirmed intentions | P13 |
-| C-02 | Entitlements and feature gating | NOT_IMPLEMENTED | No code | P13 |
-| C-03 | Subscription lifecycle (trial, active, past-due, cancelled) | NOT_IMPLEMENTED | No code | P13 |
-| C-04 | Paystack integration (sandbox) | NOT_IMPLEMENTED | No SDK, keys, routes or webhooks | P14 |
-| C-05 | Flutterwave integration (sandbox) | NOT_IMPLEMENTED | No SDK, keys, routes or webhooks | P14 |
-| C-06 | Webhook signature verification and idempotency | NOT_IMPLEMENTED | No webhook endpoints | P14 |
-| C-07 | Payment mode guard (test vs live) | TESTED | `src/modules/config/payments.ts` classifies Paystack and Flutterwave keys by prefix into `TEST`/`LIVE`/`MIXED`/`UNKNOWN`, flags live keys as unsafe without an explicit approval flag, and never echoes key material; 15 unit tests (S-13) | P14 |
-| C-08 | Invoices / receipts / reconciliation | NOT_IMPLEMENTED | No billing records | P14 |
-| C-09 | Live billing activation gate | PARTIALLY_IMPLEMENTED | The safety flag exists in `payments.ts` (`BILLING_LIVE_ENABLED`, plus `assertPaymentSafety()`); there is no approval record, no operator surface and no gate on a real charge, because no charging code exists | P21 |
+| C-01 | Plan catalogue (Free, $19, $49, $99, $249, Custom) | TESTED | Six plans seeded as proposals; paid plans and every price stay `proposed` until an operator activates them; only the free plan's application limit is live (`tests/db/commercial-plans.test.ts`, 4 tests) | P13 |
+| C-02 | Entitlements and feature gating | TESTED | Entitlement resolution and gating covered by `tests/unit/commercial-entitlements.test.ts` and `tests/db/commercial-entitlements.test.ts` | P13 |
+| C-03 | Subscription lifecycle (trial, active, past-due, cancelled) | TESTED | Checkout, activation on matching amount/currency, one live subscription per account, cancel-at-period-end, suspend/reinstate, complimentary revocation, scheduled plan change (`tests/db/commercial-subscriptions.test.ts`, 11 tests) | P13 |
+| C-04 | Paystack integration (sandbox) | SIMULATED | Adapter in `src/modules/commercial/providers/paystack.ts` converts major to minor units, refuses live checkout even with a live key, and sends the amount to the provider; exercised only with an injected fetch, never against a Paystack sandbox account (`tests/unit/commercial-providers.test.ts`) | P14 |
+| C-05 | Flutterwave integration (sandbox) | SIMULATED | Adapter verifies the static `verif-hash` header and shares the amount conversion; no sandbox account contacted (`tests/unit/commercial-providers.test.ts`) | P14 |
+| C-06 | Webhook signature verification and idempotency | TESTED | Paystack HMAC verified and a tampered body rejected; a repeated event settles its invoice once; a failed signature is recorded as a failed event (`tests/unit/commercial-providers.test.ts`, `tests/db/commercial-billing.test.ts`) | P14 |
+| C-07 | Payment mode guard (test vs live) | TESTED | `src/modules/config/payments.ts` classifies keys into `TEST`/`LIVE`/`MIXED`/`UNKNOWN`, flags live keys as unsafe without an approval flag, and never echoes key material; 15 unit tests (S-13) | P14 |
+| C-08 | Invoices / receipts / reconciliation | TESTED | Invoices computed from integer minor units, partial payment tracked, overpayment refused, privacy scoped to the subject (`tests/db/commercial-billing.test.ts`, 5 invoice tests); no PDF or email delivery | P14 |
+| C-09 | Live billing activation gate | PARTIALLY_IMPLEMENTED | The safety flag exists (`BILLING_LIVE_ENABLED`, `assertPaymentSafety()`), and provider adapters refuse live checkout; there is no approval record tied to a charge, no operator gate on a real transaction and no charging code to gate | P21 |
 
 ## Administration
 
 | ID | Capability | Status | Evidence | Milestone |
 |---|---|---|---|---|
-| AD-01 | Admin authentication and MFA | NOT_IMPLEMENTED | No admin surface | P15 |
-| AD-02 | Opportunity management UI | NOT_IMPLEMENTED | No UI | P15 |
-| AD-03 | Source verification console | NOT_IMPLEMENTED | No UI | P15 |
-| AD-04 | User & organisation management | NOT_IMPLEMENTED | No UI | P15 |
-| AD-05 | Application readiness oversight | NOT_IMPLEMENTED | No UI | P15 |
-| AD-06 | Subscription management | NOT_IMPLEMENTED | No UI | P15 |
-| AD-07 | Marketing oversight | NOT_IMPLEMENTED | No UI | P16 |
-| AD-08 | Audit log viewer | NOT_IMPLEMENTED | No audit log | P15 |
+| AD-01 | Admin authentication and MFA | PARTIALLY_IMPLEMENTED | Operator entry requires an active reviewer grant covering an administrative area and is refused otherwise (`tests/db/admin-overview.test.ts`); no MFA and no separate administrative session policy | P15/P17 |
+| AD-02 | Opportunity management UI | IMPLEMENTED | `/review` lists candidates by subject type and links to `/review/[subjectType]/[id]`; no browser test covers it | P15 |
+| AD-03 | Source verification console | IMPLEMENTED | Source review and governance remain CLI (`npm run source:govern`) plus the review detail page; no dedicated source console | P15 |
+| AD-04 | User & organisation management | IMPLEMENTED | `/admin/organisations` support list (no member personal data) and `/organisation/**` self-service with invitations, members, reports, audit and settings; no user impersonation or edit path | P15 |
+| AD-05 | Application readiness oversight | TESTED | `/admin/readiness` + `POST /api/v1/admin/readiness/[claimId]/decision`; reason required, self-review refused, one decision per claim, audited (`tests/db/readiness-review.test.ts`, 6 tests) | P15 |
+| AD-06 | Subscription management | TESTED | `/admin/commercial` + `/api/v1/admin/prices*` and `/api/v1/admin/subscriptions`; price approval, retirement and subscription lifecycle covered by commercial tests | P15 |
+| AD-07 | Marketing oversight | NOT_IMPLEMENTED | No marketing tools | P16 |
+| AD-08 | Audit log viewer | TESTED | `/admin/audit` and `/api/v1/admin/audit` with filters, cursor pagination and CSV export; organisation and platform trails are separate gates, export needs `data.export`, metadata redacted (`tests/db/audit-read.test.ts`, `tests/unit/audit-filters.test.ts`) | P15 |
 | AD-09 | Geographic expansion controls | NOT_IMPLEMENTED | No code | P20 |
-| AD-10 | Platform configuration / feature flags | NOT_IMPLEMENTED | No code | P15 |
-| AD-11 | Security monitoring dashboard | NOT_IMPLEMENTED | No code | P15/P17 |
+| AD-10 | Platform configuration / feature flags | PARTIALLY_IMPLEMENTED | `/admin/integrations` records provider state, tests and production approval; no general feature-flag system | P15 |
+| AD-11 | Security monitoring dashboard | PARTIALLY_IMPLEMENTED | `/admin/security` reports posture facts and integration health from stored state; no event feed, alerting or anomaly detection | P15/P17 |
+| AD-12 | Organisation invitations with hashed tokens | TESTED | SHA-256 token hash with expiry and rotation; single-use acceptance; owner invitations refused; `organisation:manage_members` required (`tests/db/organisation-invitations.test.ts`, 9 tests) | P15 |
+| AD-13 | Integration registry and connection tests | TESTED | Catalogue in code, recorded state in `integration_records`; saved configuration is `PENDING_VERIFICATION`, `CONNECTED` only after a passing test, failure recorded as `DEGRADED` with a category, missing credential downgrades, production approval recorded (`tests/db/integration-registry.test.ts`, 11 tests) | P15 |
 
 ## Growth, quality and operations
 
@@ -181,7 +183,7 @@ Last updated: P12.5 applicant readiness (branch `feat/caravan-foundation`, 2026-
 | G-07 | Automated unit/integration test suite | TESTED | 132 unit/API tests and 26 database tests pass locally (H-07, H-08) | P02 onward |
 | G-08 | Browser end-to-end tests | TESTED | 41 Playwright tests against a production build (H-09) | P03 onward |
 | G-09 | Rate limiting and abuse protection | PARTIALLY_IMPLEMENTED | `POST /api/contact` uses the in-memory limiter (5 per 10 minutes per address, tested); other routes are unprotected and the store is per-process | P17 |
-| G-10 | Audit logging infrastructure | NOT_IMPLEMENTED | No code | P04 |
+| G-10 | Audit logging infrastructure | TESTED | Append-only `audit_events` written in the same transaction as each change, with metadata minimisation on read; organisation and platform read gates are separate (`tests/db/audit-read.test.ts`, `tests/db/repositories.test.ts`) | P04 |
 | G-11 | Data protection compliance (NDPA, UK GDPR) | PARTIALLY_IMPLEMENTED | Published preliminary privacy, cookie and terms drafts with a draft date and explicit "not legal advice" label; no DPIA, no registration, no retention policy (H-09) | P17/P20 |
 | G-12 | Deployment environments and release process | NOT_IMPLEMENTED | No CI/CD, no hosting config | P02 |
 | G-13 | Runbooks and incident response | NOT_IMPLEMENTED | No docs | P18 |

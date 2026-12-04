@@ -148,7 +148,72 @@ export const organisationMemberships = pgTable(
   ],
 );
 
+/**
+ * Invitations to join an organisation.
+ *
+ * Only a SHA-256 hash of the token is stored, so a database reader cannot
+ * reconstruct a usable link. A token is single-use, expires, and can be
+ * revoked. `role` is limited to non-owner roles: ownership moves only through
+ * `transferOwnership`, which is audited.
+ */
+export const organisationInvitations = pgTable(
+  "organisation_invitations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    email: varchar("email", { length: 320 }).notNull(),
+    role: membershipRole("role").notNull(),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    invitedByUserId: uuid("invited_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptedByUserId: uuid("accepted_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("organisation_invitations_token_hash_unique_idx").on(table.tokenHash),
+    uniqueIndex("organisation_invitations_pending_email_unique_idx")
+      .on(table.organisationId, sql`lower(${table.email})`)
+      .where(sql`${table.acceptedAt} is null and ${table.revokedAt} is null`),
+    index("organisation_invitations_email_idx").on(sql`lower(${table.email})`),
+    index("organisation_invitations_org_idx").on(table.organisationId, table.createdAt),
+    check(
+      "organisation_invitations_token_hash_hex",
+      sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      "organisation_invitations_email_shape",
+      sql`${table.email} ~ '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'`,
+    ),
+    check("organisation_invitations_role_not_owner", sql`${table.role} <> 'owner'`),
+    check(
+      "organisation_invitations_expiry_after_creation",
+      sql`${table.expiresAt} > ${table.createdAt}`,
+    ),
+    check(
+      "organisation_invitations_settled_once",
+      sql`not (${table.acceptedAt} is not null and ${table.revokedAt} is not null)`,
+    ),
+    check(
+      "organisation_invitations_acceptance_complete",
+      sql`(${table.acceptedAt} is null) = (${table.acceptedByUserId} is null)`,
+    ),
+  ],
+);
+
 export type Organisation = typeof organisations.$inferSelect;
 export type NewOrganisation = typeof organisations.$inferInsert;
 export type OrganisationMembership = typeof organisationMemberships.$inferSelect;
 export type NewOrganisationMembership = typeof organisationMemberships.$inferInsert;
+export type OrganisationInvitation = typeof organisationInvitations.$inferSelect;
+export type NewOrganisationInvitation = typeof organisationInvitations.$inferInsert;

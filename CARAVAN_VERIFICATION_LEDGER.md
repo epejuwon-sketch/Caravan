@@ -791,3 +791,54 @@ human did not record.
   no browser test covers an organisation member starting one.
 - Document requirements stay `blocked` in the checklist because storage does not exist yet.
 - Reviewer screens for applications are API-only; there is no `/review` UI for the application queue.
+
+## §U — Prompt 08: enterprise administration, integrations and governance (2026-12-04, branch `feat/caravan-foundation`)
+
+Scope: give operators a governed administrative surface — application and readiness
+review, organisation support and invitations, commercial catalogue operations, an
+integration registry that separates recorded state from runtime truth, and audit reading
+and export with two independent gates.
+
+### Claims verified at this stage
+
+| ID | Claim | Evidence | Observed result | Status |
+|---|---|---|---|---|
+| U-01 | Administrative entry requires an active operator grant that covers an administrative area | `tests/db/admin-overview.test.ts` › "refuses an account without an operator grant", "refuses a grant that covers no administrative area" | `FORBIDDEN` in both cases; a `platform.operate` grant sees only its own permission in `permissions` | TESTED |
+| U-02 | Administrative counts are stored-row counts, not estimates | same file › "counts stored rows rather than estimating" | 3 users and 1 organisation after seeding exactly that; opportunity and claim counts 0 | TESTED |
+| U-03 | Support staff see organisations without member personal data | same file › "returns membership counts without member personal data" | returned keys are exactly `id`, `legalName`, `displayName`, `typeName`, `countryCode`, `status`, `activeMembers`, `createdAt`; `activeMembers = 1` | TESTED |
+| U-04 | Data-governance facts require `data.governance` and report zero documents while uploads are disabled | same file › "requires data.governance", "reports zero documents while uploads are disabled" | `FORBIDDEN` without the permission; `documents = 0` | TESTED |
+| U-05 | An organisation's audit trail is readable by owner and administrator only, and a foreign organisation is `NOT_FOUND` | `tests/db/audit-read.test.ts` › "refuses a plain member and hides another organisation" | member `FORBIDDEN`; outsider `NOT_FOUND` | TESTED |
+| U-06 | Audit metadata is minimised before it leaves the server | same file › "shows the organisation's own events with metadata minimised" | `metadata.email = "[redacted]"`, `metadata.field` preserved | TESTED |
+| U-07 | Organisation audit export is CSV and does not leak metadata | same file › "exports the organisation trail as CSV" | body contains `organisation.profile_updated` and not the seeded email address | TESTED |
+| U-08 | The platform trail needs `audit.read`, and export needs `data.export` as well | same file › "requires audit.read", "returns events across organisations", "requires data.export in addition to audit.read for an export" | `FORBIDDEN` without `audit.read`; `FORBIDDEN` with only `audit.read` on export; export filename `caravan-audit-platform.csv` | TESTED |
+| U-09 | Audit query parsing rejects malformed filters instead of ignoring them | `tests/unit/audit-filters.test.ts` (7 tests) | unknown `result`, limit outside 1–100, half a cursor and an over-long search each throw `BAD_REQUEST` | TESTED |
+| U-10 | A readiness claim is reviewed once, with a reason, and never rewrites the applicant's status | `tests/db/readiness-review.test.ts` (6 tests) | short note → `BAD_REQUEST`; second decision → `CONFLICT`; `status` stays `provided`; decision and note stored | TESTED |
+| U-11 | Nobody reviews their own readiness claim | same file › "refuses a reviewer who is the applicant" | `FORBIDDEN` | TESTED |
+| U-12 | The pending queue excludes decided claims, and the decision is audited | same file › "records the decision once…", "audits the decision" | pending list 0, all-claims list 1, one `readiness.claim_decided` event with the claim id | TESTED |
+| U-13 | A saved integration is pending verification, never connected | `tests/db/integration-registry.test.ts` › "saves non-secret configuration as pending verification, never connected" | recorded status `PENDING_VERIFICATION`; effective status `PENDING_VERIFICATION` with "No connection test has passed" | TESTED |
+| U-14 | A provider becomes connected only after a passing test, and a failure is recorded as degraded with a category | same file › "promotes to connected only after a passing test", "records a rejection as degraded with an error category" | `CONNECTED` after `ok`; `DEGRADED` with category `unauthorized` after 401 | TESTED |
+| U-15 | A connected provider whose credential disappears is downgraded | same file › "downgrades a connected provider when the credential disappears" | effective status `DEGRADED` with a note naming the missing variable | TESTED |
+| U-16 | Production use is approved explicitly after a passed test and the approval is recorded | same file › "approves production use after a passed test and records it" | approval recorded with reason; audit event written | TESTED |
+| U-17 | An expired or revoked invitation cannot be accepted | `tests/db/organisation-invitations.test.ts` (9 tests) | expired token `NOT_FOUND`; rotated token: first token `NOT_FOUND`, second accepted | TESTED |
+| U-18 | Administrative API routes refuse an unauthenticated caller before the database is touched, and refuse a cross-site write | `tests/api/admin.test.ts` (6 tests) | 401 `UNAUTHORIZED` on audit, integration test, readiness decision and organisation list; cross-site integration test 403 `FORBIDDEN`; short note 400 `BAD_REQUEST` | TESTED |
+| U-19 | New tables and migrations are present and the schema inventory matches | `tests/db/schema.test.ts`, `tests/db/migrations.test.ts` | 88 public tables including `integration_records` and `organisation_invitations`; 25 migrations applied to the test database by the suite; `npm run db:check` reports 2 migrations not yet applied to the local development database (`0023`, `0024`) | TESTED |
+| U-20 | The full suites, typecheck, lint, formatting and production build pass together | `npx vitest run --project unit`; `--project db`; `npx tsc --noEmit`; `npm run lint`; `npm run format:check`; `npm run build` | unit + API 471/471 (46 files); db 409/409 (34 files); all gates exit 0; build lists `/admin/**`, `/organisation/**` and `/api/v1/admin/**` routes | VERIFIED (local production build) |
+
+### Defects found and fixed during this stage
+
+| ID | Defect | Evidence | Fix |
+|---|---|---|---|
+| U-D1 | The integration registry could store `CONNECTED` without a successful test, because the check constraint was missing from the applied migration | `integration_records` insert failed with `PostgresError: new row violates check constraint` after the constraint was added to the schema | migration `drizzle/0024_regular_miss_america.sql` re-adds `integration_records_connected_requires_success`; U-13/U-14 now pass |
+| U-D2 | Integration tests read a stale memoised environment, so a deleted key still looked present | U-15 failed until the cache was reset; `getEnvReport()` memoises per process | tests call `resetEnvCache()` after mutating `process.env`; the exported test-only reset is documented in `src/modules/config/env.ts` |
+| U-D3 | The schema inventory test would have silently accepted a missing table | `tests/db/schema.test.ts` expected 86 tables after two were added | inventory updated to 88; the test compares the full sorted list |
+| U-D4 | Readiness decisions could be attempted twice | design review of `recordReadinessClaimDecision` | the update is conditional on `decision is null`; a second attempt is `CONFLICT` (U-10) |
+
+### Not verified at this stage
+
+- No browser test exercises `/admin/**` or `/organisation/**`; the pages are covered by
+  build and authorisation tests only.
+- No MFA, no read-access auditing, no retention job, no scheduled connection test.
+- Integration tests reach no provider: `FetchLike` is injected in tests and the live
+  path calls the provider only when an operator triggers it with keys present.
+- The commercial catalogue is seeded with proposals; nothing is on sale and no charge is
+  possible.

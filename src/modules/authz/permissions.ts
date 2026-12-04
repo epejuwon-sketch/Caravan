@@ -22,6 +22,8 @@ export type OrganisationPermission =
   | "organisation:archive"
   | "organisation:billing_view"
   | "organisation:billing_manage"
+  | "organisation:view_reports"
+  | "organisation:view_audit"
   | "application:view"
   | "application:modify"
   | "application:submit"
@@ -36,6 +38,10 @@ const MATRIX: Record<OrganisationPermission, readonly OrganisationRole[]> = {
   "organisation:archive": ["owner"],
   "organisation:billing_view": ["owner", "administrator"],
   "organisation:billing_manage": ["owner", "administrator"],
+  // Operational reports exclude finances for `member`; financial figures are
+  // returned only to roles that may see billing.
+  "organisation:view_reports": ["owner", "administrator", "member"],
+  "organisation:view_audit": ["owner", "administrator"],
   "application:view": ["owner", "administrator", "member"],
   "application:modify": ["owner", "administrator"],
   "application:submit": ["owner", "administrator"],

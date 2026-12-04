@@ -18,6 +18,7 @@ import {
   actionSource,
   actionStatus,
   profileOwnerType,
+  readinessClaimDecision,
   readinessClaimStatus,
   readinessOutcome,
   readinessRequirementStatus,
@@ -128,6 +129,14 @@ export const readinessRequirementClaims = pgTable(
     requirementCode: varchar("requirement_code", { length: 60 }).notNull(),
     status: readinessClaimStatus("status").notNull(),
     note: text("note"),
+    /** Set only by an independent reviewer, never by the applicant. */
+    decision: readinessClaimDecision("decision"),
+    decidedByUserId: uuid("decided_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionNote: text("decision_note"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -136,9 +145,21 @@ export const readinessRequirementClaims = pgTable(
       table.profileId,
       table.requirementCode,
     ),
+    index("readiness_requirement_claims_decision_idx").on(
+      table.decision,
+      table.decidedAt,
+    ),
     check(
       "readiness_requirement_claims_note_not_blank",
       sql`${table.note} is null or length(btrim(${table.note})) > 0`,
+    ),
+    check(
+      "readiness_requirement_claims_decision_complete",
+      sql`(${table.decision} is null) = (${table.decidedAt} is null) and (${table.decision} is null) = (${table.decidedByUserId} is null)`,
+    ),
+    check(
+      "readiness_requirement_claims_decision_note",
+      sql`${table.decisionNote} is null or length(btrim(${table.decisionNote})) > 0`,
     ),
   ],
 );

@@ -671,3 +671,82 @@ a seeded fixture database; type, lint and Prettier clean.
    recorded as P12-N1.
 4. **P12.6 — review the remaining nine seeded sources** through the same
    compliance path, one at a time, before any scheduler exists.
+
+## Delivery record — Prompt 08 commercial catalogue, billing and provider adapters (2026-12-04, branch `feat/caravan-foundation`)
+
+**Objective.** Make pricing and payments governable before any money moves: a catalogue
+that can hold the intended tiers as proposals, an approval path for prices, subscriptions
+with an auditable lifecycle, invoices in integer minor units, and provider adapters that
+refuse live charges.
+
+**Delivered.**
+
+- Plan catalogue seeded with six proposals (Free, $19, $49, $99, $249, Custom). Paid plans
+  and every price stay `proposed` until an operator activates them; only the free plan's
+  application limit is live.
+- Price approval lifecycle: activation before approval is refused, a submitter cannot
+  approve their own price, retiring a live price needs a reason, and every step writes an
+  audit event.
+- Subscriptions: checkout refuses a plan not on sale or a market without an active price,
+  one live subscription per account, activation only when amount and currency match the
+  price, cancellation at period end, suspension and reinstatement, complimentary
+  revocation, and scheduled plan changes applied at renewal.
+- Invoices: totals computed from integer minor units, partial payment tracked, overpayment
+  refused, invoices private to their subject, creation gated by `commercial.manage`.
+- Provider adapters (Paystack, Flutterwave): amount conversion, HMAC and `verif-hash`
+  verification, live checkout refused even with a live key, and a failure recorded when a
+  signature does not match.
+- Administrative surface `/admin/commercial` plus `/api/v1/admin/prices`,
+  `/api/v1/admin/prices/[priceId]` and `/api/v1/admin/subscriptions`.
+
+**Tests.** `tests/unit/commercial-{plans,providers,money,lifecycle,entitlements}.test.ts`;
+`tests/db/commercial-{plans,subscriptions,billing,entitlements}.test.ts`. All pass in the
+suite totals recorded in ledger §U (U-20).
+
+**Not delivered, deliberately.** No live charge, no provider account, no webhook endpoint
+deployed, no invoices emailed, no dunning job. Prices remain proposals.
+
+## Delivery record — Prompt 09 enterprise administration, integrations and governance (2026-12-04, branch `feat/caravan-foundation`)
+
+**Objective.** Give operators a governed console: application and readiness review,
+organisation support and invitations, integration state that cannot lie, and audit
+reading with independent gates.
+
+**Delivered.**
+
+- `/admin` overview with stored-row counts and permission-derived navigation; entry
+  refused when a grant covers no administrative area.
+- `/admin/applications` and `/admin/applications/[applicationId]` for the reviewer queue
+  and decision workspace; `/admin/readiness` for claim review with a required reason and
+  self-review refusal.
+- `/admin/organisations` support list (no member personal data) and
+  `/admin/security`, `/admin/data-governance` fact pages.
+- Organisation self-service: `/organisation`, `/organisation/[organisationId]` with
+  members, reports, audit and settings; invitations with hashed tokens, expiry, rotation
+  and a single-use acceptance.
+- `/admin/integrations` and `/api/v1/admin/integrations*`: catalogue in code, recorded
+  state in `integration_records`, connection tests with error categories, production
+  approval recorded separately, and downgrade to `DEGRADED` when a credential disappears.
+- `/admin/audit` with filters, cursor pagination and CSV export; organisation audit and
+  platform audit are separate gates; export additionally requires `data.export`.
+- `docs/ENTERPRISE_GOVERNANCE.md` records the permission matrix, independence rules,
+  integration rules, audit minimisation and the deliberate gaps.
+
+**Migration.** `drizzle/0023` (integration records, organisation invitations, audit
+columns, readiness decision columns, new enum values) and `drizzle/0024`
+(`integration_records_connected_requires_success`). Both are applied by the database test
+suite; the local development database still reports them as pending until
+`npm run db:migrate` is run there.
+
+**Tests.** `tests/db/{admin-overview,audit-read,readiness-review,integration-registry,organisation-invitations}.test.ts`,
+`tests/api/admin.test.ts` and `tests/unit/audit-filters.test.ts`. Suite totals: unit + API
+471/471 (46 files), database 409/409 (34 files); type, lint, format and build clean.
+
+**Carried forward.**
+
+1. Browser coverage for `/admin/**` and `/organisation/**` (P19 owns the sweep; add at
+   least one authenticated admin journey before launch).
+2. MFA for operator accounts and read-access auditing (P17).
+3. Rate limiting shared across instances (P18).
+4. Scheduled provider health checks and credential-expiry warnings (P18).
+5. Retention job that acts on the documented policy (P17).

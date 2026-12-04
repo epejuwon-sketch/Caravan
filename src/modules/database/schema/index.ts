@@ -1,4 +1,5 @@
 export * from "./infrastructure";
+export * from "./integrations";
 export * from "./enums";
 export * from "./geography";
 export * from "./reference";

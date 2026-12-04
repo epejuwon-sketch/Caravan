@@ -42,6 +42,8 @@ export interface RecordAuditEventInput {
   readonly entityType: string;
   readonly entityId?: string | null;
   readonly entityRef?: string | null;
+  readonly organisationId?: string | null;
+  readonly result?: "success" | "failure";
   readonly actorType?: "user" | "system" | "automation";
   readonly actorUserId?: string | null;
   readonly requestId?: string | null;
@@ -71,6 +73,8 @@ export function auditValues(input: RecordAuditEventInput) {
     entityType: input.entityType,
     entityId: input.entityId ?? null,
     entityRef: input.entityRef ?? null,
+    organisationId: input.organisationId ?? null,
+    result: input.result ?? "success",
     actorType: input.actorType ?? "system",
     actorUserId: input.actorUserId ?? null,
     requestId: input.requestId ?? null,

@@ -93,6 +93,7 @@ export async function recordReviewDecision(
       eventType: "application.review_decision",
       entityType: "application",
       entityId: input.applicationId,
+      organisationId: application.ownerOrganisationId,
       actorType: "user",
       actorUserId: actor.userId,
       metadata: { decision: input.decision, from: application.status, to: target },
@@ -144,6 +145,12 @@ export async function reviewAward(
     throw new AppError("This award has already been reviewed.", { code: "CONFLICT" });
   }
 
+  const [awardApplication] = await db
+    .select({ ownerOrganisationId: applications.ownerOrganisationId })
+    .from(applications)
+    .where(eq(applications.id, input.applicationId))
+    .limit(1);
+
   await db
     .update(applicationAwards)
     .set({
@@ -159,6 +166,7 @@ export async function reviewAward(
     eventType: "application.award_reviewed",
     entityType: "application",
     entityId: input.applicationId,
+    organisationId: awardApplication?.ownerOrganisationId ?? null,
     actorType: "user",
     actorUserId: actor.userId,
     metadata: { awardId: award.id },

@@ -262,6 +262,18 @@ export const reviewerPermission = pgEnum("reviewer_permission", [
   "discovery.run",
   "application.review",
   "commercial.manage",
+  /** Independent verification of an applicant's readiness claim. */
+  "readiness.review",
+  /** Read the audit trail within the scope the grant describes. */
+  "audit.read",
+  /** Export records the holder is already permitted to read. */
+  "data.export",
+  /** See security posture and operational security events. */
+  "security.oversight",
+  /** Operate platform configuration and support tooling. */
+  "platform.operate",
+  /** Record data-governance decisions; never deletes audit or financial records. */
+  "data.governance",
 ]);
 
 /**
@@ -443,6 +455,40 @@ export const readinessRequirementStatus = pgEnum("readiness_requirement_status",
 export const readinessClaimStatus = pgEnum("readiness_claim_status", [
   "provided",
   "not_applicable",
+]);
+
+/** Outcome recorded on an audit event. A refused action is still history. */
+export const auditResult = pgEnum("audit_result", ["success", "failure"]);
+
+/** Reviewer decision on an applicant's readiness claim. Never automatic. */
+export const readinessClaimDecision = pgEnum("readiness_claim_decision", [
+  "approved",
+  "rejected",
+  "clarification_requested",
+]);
+
+/**
+ * Integration lifecycle. `CONNECTED` is only reachable after a connection test
+ * actually passed; a saved credential is `CONFIGURED`, not `CONNECTED`.
+ */
+export const integrationStatus = pgEnum("integration_status", [
+  "NOT_CONFIGURED",
+  "CONFIGURED",
+  "PENDING_VERIFICATION",
+  "CONNECTED",
+  "DEGRADED",
+  "DISCONNECTED",
+  "DISABLED",
+  "BLOCKED",
+]);
+
+export const integrationCategory = pgEnum("integration_category", [
+  "identity",
+  "funding_source",
+  "payments",
+  "communications",
+  "infrastructure",
+  "productivity",
 ]);
 
 export const actionPriority = pgEnum("action_priority", ["high", "medium", "low"]);
@@ -631,6 +677,10 @@ export type ReadinessRequirementStatus =
   (typeof readinessRequirementStatus.enumValues)[number];
 export type ReadinessClaimStatus = (typeof readinessClaimStatus.enumValues)[number];
 export type ActionPriority = (typeof actionPriority.enumValues)[number];
+export type AuditResult = (typeof auditResult.enumValues)[number];
+export type ReadinessClaimDecision = (typeof readinessClaimDecision.enumValues)[number];
+export type IntegrationStatus = (typeof integrationStatus.enumValues)[number];
+export type IntegrationCategory = (typeof integrationCategory.enumValues)[number];
 export type ActionStatus = (typeof actionStatus.enumValues)[number];
 export type ActionSource = (typeof actionSource.enumValues)[number];
 export type DocumentPrivacyClass = (typeof documentPrivacyClass.enumValues)[number];

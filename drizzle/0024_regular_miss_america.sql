@@ -1,0 +1,2 @@
+ALTER TABLE "integration_records" DROP CONSTRAINT "integration_records_connected_requires_success";--> statement-breakpoint
+ALTER TABLE "integration_records" ADD CONSTRAINT "integration_records_connected_requires_success" CHECK ("integration_records"."status" <> 'CONNECTED' or "integration_records"."last_success_at" is not null);
