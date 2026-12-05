@@ -66,11 +66,11 @@ connection tests and production approval, audit reading with redaction and CSV e
 and data-governance fact pages, plus organisation self-service (`/organisation/**`) with
 invitations (hashed tokens, expiry, rotation), members, reports, audit and settings.
 
-Does not exist: transactional email delivery to real inboxes (outbox only), MFA/passkeys/SSO,
+Does not exist: transactional email delivery to real inboxes (outbox only), passkeys/SSO,
 email change, account deletion or export, search ranking, file storage, notifications, background
-jobs, a deployed cron for discovery, partner API adapters, contact delivery, any deployment, any
-live or sandbox payment transaction, any browser test of `/admin/**` or `/organisation/**`, and any
-retention job. Prices remain proposals; no plan is on sale. There is no opportunity record in any
+jobs, a deployed scheduler (the endpoint `/api/cron/discovery` exists but nothing calls it in any
+environment), partner API adapters, contact delivery, any deployment, any live or sandbox payment
+transaction, any browser test of `/admin/**` or `/organisation/**`, and any retention job. Prices remain proposals; no plan is on sale. There is no opportunity record in any
 environment: every published record ever rendered was a test fixture, and every discovery draft so
 far was produced by a test fixture. Never describe these as working.
 
