@@ -135,6 +135,11 @@ export default async function AccountPage({
                 </ul>
               )}
               <p className="mt-3">
+                <Link href="/account/privacy" className="text-caravan-gold underline">
+                  Export or erase your data
+                </Link>
+              </p>
+              <p className="mt-3">
                 <Link href="/organisation" className="text-caravan-gold underline">
                   Manage your organisations
                 </Link>

@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { createAssessmentRoute } from "@/app/api/v1/assessments/route";
 import { GET as searchGET } from "@/app/api/v1/opportunities/route";
 import { createSourcesRoute } from "@/app/api/v1/sources/route";
+import { createDeleteRoute } from "@/app/api/v1/privacy/delete/route";
+import { createExportRoute } from "@/app/api/v1/privacy/export/route";
 import { createProfileRoute } from "@/app/api/v1/profiles/route";
 import type { Database } from "@/modules/database/client";
 
@@ -101,6 +103,92 @@ describe("v1 API authorisation boundary", () => {
     const body = (await response.json()) as FailureBody;
     expect(response.status).toBe(400);
     expect(body.error.code).toBe("BAD_REQUEST");
+  });
+});
+
+describe("privacy endpoints", () => {
+  const actor = async () => ({
+    userId: "11111111-1111-4111-8111-111111111111",
+    email: "a@example.com",
+    displayName: null,
+    status: "active" as const,
+    emailVerified: true as const,
+    sessionId: "22222222-2222-4222-8222-222222222222",
+    sessionExpiresAt: new Date(Date.now() + 60_000),
+  });
+
+  it("refuses an export without a session, before touching the database", async () => {
+    const route = createExportRoute({ actor: NO_ACTOR, db: UNREACHABLE_DB });
+    const response = await route(new Request("http://localhost/api/v1/privacy/export"));
+    const body = (await response.json()) as FailureBody;
+    expect(response.status).toBe(401);
+    expect(body.error.code).toBe("UNAUTHORIZED");
+  });
+
+  it("refuses erasure without a session", async () => {
+    const route = createDeleteRoute({ actor: NO_ACTOR, db: UNREACHABLE_DB });
+    const response = await route(
+      new Request("http://localhost/api/v1/privacy/delete", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({ confirm: "DELETE", reason: "I no longer need it." }),
+      }),
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("refuses erasure without the typed confirmation", async () => {
+    const route = createDeleteRoute({ actor, db: UNREACHABLE_DB });
+    const response = await route(
+      new Request("http://localhost/api/v1/privacy/delete", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({ confirm: "delete", reason: "I no longer need it." }),
+      }),
+    );
+    const body = (await response.json()) as FailureBody;
+    expect(response.status).toBe(400);
+    expect(body.error.message).toContain("DELETE");
+  });
+
+  it("refuses erasure with a too-short reason", async () => {
+    const route = createDeleteRoute({ actor, db: UNREACHABLE_DB });
+    const response = await route(
+      new Request("http://localhost/api/v1/privacy/delete", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({ confirm: "DELETE", reason: "bye" }),
+      }),
+    );
+    expect(response.status).toBe(400);
+  });
+
+  it("refuses a cross-site erasure", async () => {
+    const route = createDeleteRoute({ actor, db: UNREACHABLE_DB });
+    const response = await route(
+      new Request("http://localhost/api/v1/privacy/delete", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://evil.example.com",
+          host: "localhost",
+        },
+        body: JSON.stringify({ confirm: "DELETE", reason: "I no longer need it." }),
+      }),
+    );
+    expect(response.status).toBeGreaterThanOrEqual(400);
   });
 });
 

@@ -26,11 +26,17 @@ const CATEGORIES = [
   "Documents: none. Upload is not enabled, so no applicant file is stored.",
 ] as const;
 
+const IMPLEMENTED = [
+  "Self-service export: an account holder can download their own records as JSON at /account/privacy. Secrets and other people's records are excluded.",
+  "Self-service erasure: an account holder can erase their own account. Accounts holding an application, a document or an organisation they own are refused and sent to the operator.",
+  "Retention job: expired sign-in tokens and expired sessions are deleted automatically. Protected categories are never deleted by code.",
+  "Every erasure writes a privacy.erasure_completed audit event with the reason and the counts.",
+] as const;
+
 const GAPS = [
   "No consent record is captured at registration; acceptance of terms is not stored.",
-  "No retention schedule is enforced by the application. Audit rows are append-only and are never deleted by code.",
-  "No self-service subject access export exists. The only export is the audit CSV for authorised staff.",
-  "No erasure workflow exists. Account deletion is not exposed in this build.",
+  "No self-service rectification for account-level fields; support handles them.",
+  "No cooling-off period before erasure completes.",
   "No backup or restore procedure is configured in the repository.",
 ] as const;
 
@@ -91,6 +97,14 @@ export default async function AdminDataGovernancePage() {
         <ul className="space-y-2 text-sm text-caravan-muted">
           {CATEGORIES.map((category) => (
             <li key={category}>{category}</li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section eyebrow="Obligations" title="Implemented">
+        <ul className="space-y-2 text-sm text-caravan-muted">
+          {IMPLEMENTED.map((item) => (
+            <li key={item}>{item}</li>
           ))}
         </ul>
       </Section>
