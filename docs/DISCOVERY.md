@@ -252,6 +252,22 @@ the reviewer's reason, in one transaction with an audit event. Activation then
 refuses unless both findings are `permitted`. `seed` registers the Nigerian
 source registry as `paused` sources; it never activates them.
 
+### Re-deriving existing drafts (2026-12-05)
+
+`npm run drafts:remediate` re-reads a draft's own page and prints the fields the
+extractor now derives, so a fix in extraction can be applied to drafts that were
+created before it. It is a dry run unless `--apply` is passed, it only touches
+`draft` rows, and it refuses an opening date that is not before the closing date.
+
+```
+npm run drafts:remediate -- --source find-a-grant-uk
+npm run drafts:remediate -- --source find-a-grant-uk --apply
+npm run drafts:remediate -- --archive <draft-id> --reason "Not an opportunity" --apply
+```
+
+It requires `DISCOVERY_ALLOW_NETWORK=true`, because it fetches the page it
+re-derives from.
+
 ### Live retrieval pilot (2026-12-04)
 
 One source, `lagos-state-employment-trust-fund`, was reviewed, activated and
@@ -270,21 +286,73 @@ purpose: the page states several tiers (`N50,000 - N500,000`, `=N=500,000`,
 therefore need a reviewer to choose the figure or to record the structure by
 hand until multi-tier amounts are modelled.
 
-### Re-deriving existing drafts (2026-12-05)
+### Governance manifest (2026-12-05)
 
-`npm run drafts:remediate` re-reads a draft's own page and prints the fields the
-extractor now derives, so a fix in extraction can be applied to drafts that were
-created before it. It is a dry run unless `--apply` is passed, it only touches
-`draft` rows, and it refuses an opening date that is not before the closing date.
+Every activation decision is also written to a committed manifest,
+`governance/source-governance.manifest.json`. The database remains the source of
+truth at runtime; the manifest is how the same decisions come back after a
+rebuild, a reseed or a new environment.
 
+```bash
+npm run source:manifest -- validate
+npm run source:manifest -- plan          # exits 2 when an entry is refused
+npm run source:manifest -- apply --confirm
+npm run source:manifest -- apply --confirm --allow-partial
 ```
-npm run drafts:remediate -- --source find-a-grant-uk
-npm run drafts:remediate -- --source find-a-grant-uk --apply
-npm run drafts:remediate -- --archive <draft-id> --reason "Not an opportunity" --apply
-```
 
-It requires `DISCOVERY_ALLOW_NETWORK=true`, because it fetches the page it
-re-derives from.
+Each entry carries the publisher, the country, the domain allow-list, the
+approved listing URL, the retrieval settings, the terms and `robots.txt`
+findings with the URL that was read, the decision, and the review that justifies
+it. `plan` writes nothing; it prints, per source, the current state, the target
+state, the lifecycle path and the blockers.
+
+`apply` is idempotent and safe to re-run: a second run reports every entry as
+`unchanged` and writes nothing. It refuses to proceed when:
+
+- the entry's `reviewedAt` is older than a review already recorded in the
+  database, so a stale file cannot undo a newer decision;
+- the review is older than `evidenceMaxAgeDays`, so activation is never based on
+  evidence the file itself calls stale;
+- the entry's domains differ from the source's registered allow-list, so the
+  file cannot widen what may be fetched without a separate review;
+- the source is not registered, or the lifecycle has no path to the target
+  state;
+- an entry would be approved on `prohibited` or `restricted` terms, or on a
+  `robots.txt` that is not a robots file.
+
+A refusal fails the run (`apply` exits non-zero) unless `--allow-partial` is
+passed, which applies the safe entries and reports the refused ones. Approved
+entries record a compliance review, an audit event and, when the retrieval
+settings change, a retrieval-review row, so the database holds the same trail as
+a CLI review.
+
+The manifest never stores a credential: a key that looks like a secret is
+refused, and unknown fields are rejected rather than silently dropped.
+
+### Retrieval target
+
+A run fetches `opportunities_url` when the source has one, and `base_url`
+otherwise. `base_url` stays the publisher's identity; `opportunities_url` is the
+page a reviewer approved. The URL is checked against the source's allow-list
+before it is fetched, so a manifest cannot point a run at another host.
+
+### Live retrieval pilots (2026-12-05)
+
+| Source                              | Retrieved | Extracted | Drafts | Failed | Rejected |
+| ----------------------------------- | --------- | --------- | ------ | ------ | -------- |
+| `bank-of-industry`                  | 3         | 3         | 3      | 0      | 0        |
+| `lagos-state-employment-trust-fund` | 1         | 1         | 1      | 0      | 0        |
+
+Both runs were preceded by a governance review recorded through the manifest.
+LSETF produced the "MSME Loan Programme" draft from the programme page itself;
+its amounts stay empty because the page states several tiers, which is the
+documented behaviour for a tiered programme.
+
+BOI is active but its drafts are not publishable yet: the listing filter picks
+news and navigation links (`Awards and Recognition`, a conference report) rather
+than the product pages under `/sector/`, and one of them carries a spurious EUR
+currency. The manifest therefore holds BOI at a weekly interval with that
+restriction written down, and P19.2 adds the product-page rule.
 
 ## 15. Deliberately absent
 

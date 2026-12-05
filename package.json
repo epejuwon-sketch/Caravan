@@ -34,6 +34,7 @@
     "review:sweep": "tsx scripts/review-sweep.ts",
     "e2e:fixtures": "tsx --conditions=react-server scripts/e2e-fixtures.ts",
     "source:govern": "tsx --conditions=react-server scripts/source-govern.ts",
+    "source:manifest": "tsx --conditions=react-server scripts/source-manifest.ts",
     "retention:run": "tsx scripts/retention-run.ts",
     "mfa:reset": "tsx scripts/mfa-reset.ts",
     "db:seed:global": "tsx --conditions=react-server scripts/seed-global-sources.ts",

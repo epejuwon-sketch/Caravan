@@ -584,16 +584,29 @@ export async function runSource(
   };
 
   try {
+    // The reviewer approves a specific page, so a run fetches that page and not
+    // the publisher's home page. `baseUrl` remains the source's identity.
+    const listingUrl = source.opportunitiesUrl ?? source.baseUrl;
+    if (!isHostAllowed(hostOf(listingUrl), source.allowedDomains)) {
+      await recordError(
+        "retrieval",
+        "unsafe_url",
+        "The listing URL is outside the source's domain allow-list.",
+        listingUrl,
+      );
+      return finish("failed", "The listing URL is outside the allow-list.");
+    }
+
     let listing;
     try {
-      listing = await dependencies.fetcher.fetch(source.baseUrl, policy);
+      listing = await dependencies.fetcher.fetch(listingUrl, policy);
     } catch (error) {
       const code = error instanceof RetrievalError ? error.code : "retrieval_failed";
       await recordError(
         "retrieval",
         code,
         error instanceof Error ? error.message : "Retrieval failed.",
-        source.baseUrl,
+        listingUrl,
       );
       return finish("failed", "The source could not be retrieved.");
     }

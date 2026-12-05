@@ -29,10 +29,12 @@ export type SourceStatus = (typeof discoverySourceStatus)[number];
  * before a write happens.
  */
 export const SOURCE_TRANSITIONS: Record<SourceStatus, readonly SourceStatus[]> = {
-  discovered: ["under_review", "retired"],
-  under_review: ["active", "paused", "retired"],
+  // A reviewer's first decision on a registered source can be a refusal, so
+  // `blocked` is reachable from both pre-activation states.
+  discovered: ["under_review", "blocked", "retired"],
+  under_review: ["active", "paused", "blocked", "retired"],
   active: ["paused", "degraded", "blocked", "retired"],
-  paused: ["active", "under_review", "retired"],
+  paused: ["active", "under_review", "blocked", "retired"],
   degraded: ["active", "paused", "blocked", "retired"],
   blocked: ["under_review", "retired"],
   failed: ["under_review", "paused", "retired"],

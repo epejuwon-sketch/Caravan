@@ -827,6 +827,42 @@ reports `UP_TO_DATE`.
 unit + API 509/509 (50 files); database 435/435 (38 files); typecheck, lint and format clean.
 Live pilot: `find-a-grant-uk` — 5 retrieved, 5 extracted, 3 drafts, 0 failed.
 
+**P19.1 — Nigerian source governance, reproducible activation and live pilot (2026-12-05).**
+Six Nigerian sources were reviewed against their live sites and each decision was written to a
+committed manifest, `governance/source-governance.manifest.json`, so the state survives a
+rebuild instead of living only in the database (R-185). A source is activated only on
+`permitted` terms *and* `permitted` robots findings, both with the URL that was read:
+
+| Source | Decision | Evidence |
+|---|---|---|
+| `lagos-state-employment-trust-fund` | `active` (restricted: public MSME page only, daily, crawl-delay 10) | privacy policy, no reuse restriction; Drupal robots.txt allows content, disallows admin/search |
+| `bank-of-industry` | `active` (restricted: public product pages, weekly) | privacy policy, no reuse clause; WordPress robots.txt allows content |
+| `nigerian-export-promotion-council` | `retired` | terms of use prohibit republishing without written permission |
+| `smedan` | `blocked` | `robots.txt` returns defacement text instead of directives; site integrity unknown |
+| `nitda` | `under_review` | intervention pages describe standing programmes, not dated calls; reuse terms unstated |
+| `tetfund` | `under_review` | statutory interventions and the 2019 NRF cycle; applications run through the TERAS portal |
+
+`npm run source:manifest -- plan|apply` replaces manual `source:govern` replay. `plan` writes
+nothing and exits non-zero on a refusal; `apply` is idempotent, refuses a stale review, a review
+older than `evidenceMaxAgeDays`, a domain allow-list mismatch, an unregistered source and an
+approval on prohibited terms, and records the compliance review, retrieval review and audit
+event per source. A run now fetches `opportunities_url` rather than `base_url`, so the page a
+reviewer approved is the page that is retrieved (W-D13).
+
+Live pilots: `bank-of-industry` 3 retrieved / 3 extracted / 3 drafts, `lagos-state-employment-trust-fund`
+1/1/1, no failures, no rejections. The drafts are not usable yet: LSETF's summary is its page
+chrome and its tiered amounts stay `ambiguous`; BOI's listing selects news and navigation links,
+one with a spurious EUR. BOI is held at a weekly interval with that restriction written in the
+manifest (R-189, F-48).
+
+Reproducibility was proved on a fresh database: `db:migrate`, `db:seed`, `db:seed:global`,
+`source:govern seed`, then `source:manifest apply --confirm` produced exactly four `active`
+sources, 25 review rows and 25 audit events, with no other source touched (W-17).
+
+**Tests.** `tests/unit/discovery-manifest.test.ts` (16), `tests/db/discovery-manifest.test.ts` (13),
+plus two listing-URL tests in `tests/db/discovery.test.ts`. Suite totals: unit + API 536/536
+(51 files); database 451/451 (39 files); typecheck, lint and format clean (W-20).
+
 **P19.1a — pilot extraction quality (2026-12-05).** Both approved pilot sources were run
 against their live pages, the extracted drafts were compared with the pages, and every defect
 was fixed at the extractor rather than in the rows: `h1` titles with the caption stripped and
@@ -847,17 +883,15 @@ are corrected (W-D12).
 
 **Carried forward (in order).**
 
-1. **P19.1** Governance review and activation of the highest-value sources: the four UK entries
-   and the three pan-African ones in the global registry, then the Nigerian registry
-   (`source:govern seed`). A read-only probe of six Nigerian sources on 2026-12-05 returned
-   HTTP 200 with 46–332 opportunity links each — `lagos-state-employment-trust-fund`,
-   `nigerian-export-promotion-council`, `bank-of-industry`, `smedan`, `nitda`, `tetfund` — so
-   all six are candidates for review. One review row, evidence URL and audit event per source,
-   then one pilot run each; Nigerian portals are likely to need per-publisher rules (P19.2)
-   before their drafts are usable.
-2. **P19.2** Per-publisher extraction rules: prefer the article body over navigation for
-   `summary`/`description`, model multi-tier award amounts (F-43), and decide the funding-type
-   keyword priority (`award` currently outranks `grant`, W-L2).
+1. **P19.1** Closed for the six Nigerian sources named above (two active, one retired, one
+   blocked, two under review). The remaining `discovered` sources are reviewed the same way when
+   their turn comes: add an entry to the manifest, run `plan`, then `apply`.
+2. **P19.2** Per-publisher extraction rules, now with measured Nigerian evidence: prefer the
+   article body over navigation for `summary`/`description` (LSETF), select product pages under
+   `/sector/` rather than news and navigation links (BOI), suppress a currency inferred from a
+   page that states no amount, model multi-tier award amounts (F-43, LSETF), and decide the
+   funding-type keyword priority (`award` currently outranks `grant`, W-L2). Publishing from a
+   Nigerian source stays blocked until its rule lands.
 3. **P19.3** Live AI verification with a real key in a non-production environment, plus a
    recorded cost/latency budget.
 4. **P19.4** Closed by P19.1a: the pilot drafts created before V-D3/V-D4 were re-derived from

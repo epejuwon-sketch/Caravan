@@ -264,3 +264,128 @@ export async function recordComplianceReview(
     return updated;
   });
 }
+
+function sameValues(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const left = [...a].sort();
+  const right = [...b].sort();
+  return left.every((value, index) => value === right[index]);
+}
+
+export interface SourceRetrievalUpdate {
+  readonly sourceId: string;
+  readonly opportunitiesUrl: string;
+  readonly retrievalMethod: DiscoverySourceInput["retrievalMethod"];
+  readonly strategy: DiscoverySourceInput["strategy"];
+  readonly pollingIntervalMinutes: number;
+  readonly allowedDomains: readonly string[];
+  readonly restrictions: readonly string[];
+  readonly reason: string;
+}
+
+/**
+ * Changes what a source is allowed to fetch and how often. This is a governance
+ * act, not a tuning knob: the allow-list is what keeps a connector inside its
+ * publisher's site, so every change writes a review row and an audit event.
+ */
+export async function updateSourceRetrieval(
+  db: Database,
+  context: AccessContext,
+  input: SourceRetrievalUpdate,
+): Promise<{ readonly source: DiscoverySource; readonly changed: boolean }> {
+  requireSystemContext(context, ["admin_console"]);
+  const reason = input.reason.trim();
+  if (reason.length < 10) {
+    throw new AppError("A retrieval change needs a reason of at least 10 characters.", {
+      code: "BAD_REQUEST",
+    });
+  }
+  const domains = input.allowedDomains.map((value) => value.toLowerCase());
+  if (domains.length === 0 || domains.length > 20) {
+    throw new AppError("An allow-list needs between 1 and 20 domains.", {
+      code: "BAD_REQUEST",
+    });
+  }
+  const opportunitiesHost = new URL(input.opportunitiesUrl).hostname.toLowerCase();
+  if (!domains.some((value) => hostMatchesDomain(opportunitiesHost, value))) {
+    throw new AppError("The opportunities URL is not inside the allow-list.", {
+      code: "BAD_REQUEST",
+      details: { host: opportunitiesHost, allowedDomains: domains },
+    });
+  }
+
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(discoverySources)
+      .where(eq(discoverySources.id, input.sourceId))
+      .limit(1)
+      .for("update");
+    if (!current)
+      throw new AppError("Discovery source not found.", { code: "NOT_FOUND" });
+
+    const currentConfig = (current.config ?? {}) as Record<string, unknown>;
+    const currentRestrictions = Array.isArray(currentConfig.restrictions)
+      ? (currentConfig.restrictions as string[])
+      : [];
+
+    const unchanged =
+      current.opportunitiesUrl === input.opportunitiesUrl &&
+      current.retrievalMethod === input.retrievalMethod &&
+      current.strategy === input.strategy &&
+      current.pollingIntervalMinutes === input.pollingIntervalMinutes &&
+      sameValues(currentRestrictions, input.restrictions) &&
+      sameValues(current.allowedDomains, domains);
+
+    if (unchanged) return { source: current, changed: false };
+
+    const [updated] = await tx
+      .update(discoverySources)
+      .set({
+        opportunitiesUrl: input.opportunitiesUrl,
+        retrievalMethod: input.retrievalMethod,
+        strategy: input.strategy,
+        pollingIntervalMinutes: input.pollingIntervalMinutes,
+        allowedDomains: domains,
+        config: { ...currentConfig, restrictions: [...input.restrictions] },
+        updatedAt: new Date(),
+      })
+      .where(eq(discoverySources.id, current.id))
+      .returning();
+    if (!updated)
+      throw new AppError("Source update returned no row.", { code: "INTERNAL" });
+
+    await tx.insert(discoverySourceReviews).values({
+      sourceId: current.id,
+      reviewerUserId: actorIdOf(context),
+      decision: "review",
+      reason,
+      evidenceUrl: input.opportunitiesUrl,
+      evidenceNotes: `retrieval: ${input.retrievalMethod}/${input.strategy}, every ${input.pollingIntervalMinutes} min, domains ${domains.join(", ")}`,
+      previousStatus: current.status,
+      resultingStatus: updated.status,
+    });
+
+    await recordAuditEvent(tx, {
+      eventType: "discovery.source.retrieval_updated",
+      entityType: "discovery_source",
+      entityId: current.id,
+      entityRef: current.slug,
+      actorType: actorIdOf(context) ? "user" : "system",
+      actorUserId: actorIdOf(context),
+      metadata: {
+        previousMethod: current.retrievalMethod,
+        method: input.retrievalMethod,
+        previousStrategy: current.strategy,
+        strategy: input.strategy,
+        previousInterval: current.pollingIntervalMinutes,
+        interval: input.pollingIntervalMinutes,
+        previousDomains: current.allowedDomains,
+        domains,
+        restrictions: [...input.restrictions],
+      },
+    });
+
+    return { source: updated, changed: true };
+  });
+}

@@ -1,0 +1,276 @@
+{
+  "manifestVersion": "1.0.1",
+  "updatedAt": "2026-12-05",
+  "reviewerPolicy": "Every entry is a decision a person is accountable for. When the evidence was read by an agent, the entry names the agent session and the accountable role instead of inventing a human identity. The reviewer, the date and the evidence URLs are what a later reviewer re-checks before extending a review.",
+  "sources": [
+    {
+      "slug": "find-a-grant-uk",
+      "publisher": "Government Digital Service — Find a grant (GOV.UK)",
+      "countryCode": "GB",
+      "domains": ["www.find-government-grants.service.gov.uk"],
+      "opportunitiesUrl": "https://www.find-government-grants.service.gov.uk/grants",
+      "retrieval": {
+        "method": "html",
+        "strategy": "listing_page",
+        "pollingIntervalMinutes": 1440,
+        "restrictions": [
+          "Listing pages only; each grant page is fetched once per run.",
+          "Store a short factual summary with a link to the official page; do not mirror the page."
+        ]
+      },
+      "decision": "approved",
+      "terms": {
+        "status": "permitted",
+        "evidenceUrl": "https://www.gov.uk/help/terms-conditions",
+        "observed": "GOV.UK content is published under the Open Government Licence v3.0, which permits reuse with attribution. The service is operated by GDS on behalf of UK government departments."
+      },
+      "robots": {
+        "status": "permitted",
+        "evidenceUrl": "https://www.find-government-grants.service.gov.uk/robots.txt",
+        "observed": "no_robots_txt",
+        "note": "The host answers /robots.txt with a 404 page rather than a robots file, so no crawler directives are published."
+      },
+      "review": {
+        "reviewedBy": "OpenHands agent session (accountable: repository owner)",
+        "reviewedAt": "2026-12-05",
+        "reason": "Government-run single point of publication for UK grants; terms permit reuse with attribution, no robots directives, and the pilot retrieved five grant pages cleanly."
+      },
+      "evidenceMaxAgeDays": 180
+    },
+    {
+      "slug": "gov-uk-innovation-funding",
+      "publisher": "Innovate UK — Innovation Funding Service (GOV.UK)",
+      "countryCode": "GB",
+      "domains": ["apply-for-innovation-funding.service.gov.uk"],
+      "opportunitiesUrl": "https://apply-for-innovation-funding.service.gov.uk/competition/search",
+      "retrieval": {
+        "method": "html",
+        "strategy": "listing_page",
+        "pollingIntervalMinutes": 1440,
+        "restrictions": [
+          "Competition pages only; never follow a link into the applicant sign-in flow.",
+          "Store a short factual summary with a link to the official competition page."
+        ]
+      },
+      "decision": "approved",
+      "terms": {
+        "status": "permitted",
+        "evidenceUrl": "https://www.gov.uk/help/terms-conditions",
+        "observed": "Competitions are published by Innovate UK on GOV.UK terms; the service is government-operated and the public competition pages carry no reuse restriction."
+      },
+      "robots": {
+        "status": "permitted",
+        "evidenceUrl": "https://apply-for-innovation-funding.service.gov.uk/robots.txt",
+        "observed": "redirects_to_sign_in",
+        "note": "The host answers /robots.txt with a 302 to the SAML sign-in page, so no crawler directives are published; the fetcher treats an unreadable robots file as no directives and never follows the redirect into the sign-in flow."
+      },
+      "review": {
+        "reviewedBy": "OpenHands agent session (accountable: repository owner)",
+        "reviewedAt": "2026-12-05",
+        "reason": "Government competition listing for UK innovation funding; public listing and competition pages retrieved without an account, with one policy rejection for a non-competition page."
+      },
+      "evidenceMaxAgeDays": 180
+    },
+    {
+      "slug": "lagos-state-employment-trust-fund",
+      "publisher": "Lagos State Employment Trust Fund (LSETF)",
+      "countryCode": "NG",
+      "domains": ["lsetf.ng"],
+      "opportunitiesUrl": "https://lsetf.ng/content/msme-loan-programme",
+      "retrieval": {
+        "method": "html",
+        "strategy": "single_page",
+        "pollingIntervalMinutes": 1440,
+        "restrictions": [
+          "Fetch the public MSME loan programme page only. /content/programmes serves a login form and must not be requested.",
+          "robots.txt declares Crawl-delay: 10; the fetcher waits 10 seconds between requests to this origin.",
+          "Store a short factual summary with attribution and a link to the LSETF page; do not mirror the page text.",
+          "Drafts must not be published until the summary is taken from the programme body rather than the page chrome (P19.2)."
+        ]
+      },
+      "decision": "approved_with_restrictions",
+      "terms": {
+        "status": "permitted",
+        "evidenceUrl": "https://lsetf.ng/content/privacy-policy",
+        "observed": "LSETF publishes no terms-of-use page; its privacy policy covers personal data only and the programme pages carry no reuse restriction. The site reserves copyright, so retrieval is limited to a factual summary plus a link."
+      },
+      "robots": {
+        "status": "permitted",
+        "evidenceUrl": "https://lsetf.ng/robots.txt",
+        "observed": "disallowed_paths",
+        "note": "Drupal robots.txt for User-agent: * allows content paths and disallows /includes/, /misc/, /modules/, /scripts/, /themes/, /search/, /user/*, /admin/ and /node/add/. Crawl-delay: 10."
+      },
+      "review": {
+        "reviewedBy": "OpenHands agent session (accountable: repository owner)",
+        "reviewedAt": "2026-12-05",
+        "reason": "State employment fund publishing loan products with amounts, eligibility and requirements on public pages. The programme listing is login-gated, so retrieval is restricted to the public MSME loan programme page at a daily interval."
+      },
+      "evidenceMaxAgeDays": 90
+    },
+    {
+      "slug": "bank-of-industry",
+      "publisher": "Bank of Industry (BOI), Nigeria",
+      "countryCode": "NG",
+      "domains": ["www.boi.ng"],
+      "opportunitiesUrl": "https://www.boi.ng/",
+      "retrieval": {
+        "method": "html",
+        "strategy": "listing_page",
+        "pollingIntervalMinutes": 10080,
+        "restrictions": [
+          "Public product pages linked from the home page only; the MyBOI portal and fgnboimsmeinterventionloan.boi.ng are out of scope and outside the allow-list.",
+          "Store a short factual summary with attribution and a link to the BOI product page; do not mirror the page text.",
+          "Weekly until a product-page rule exists: the listing filter currently selects news and navigation links, so BOI drafts must not be published (P19.2)."
+        ]
+      },
+      "decision": "approved_with_restrictions",
+      "terms": {
+        "status": "permitted",
+        "evidenceUrl": "https://www.boi.ng/privacy-policy/",
+        "observed": "BOI publishes a privacy policy but no terms-of-use or reuse clause; product pages carry no access restriction. The site reserves copyright, so retrieval is limited to a factual summary plus a link."
+      },
+      "robots": {
+        "status": "permitted",
+        "evidenceUrl": "https://www.boi.ng/robots.txt",
+        "observed": "disallowed_paths",
+        "note": "WordPress robots.txt for User-agent: * disallows /wp-admin/ except admin-ajax.php and publishes sitemap_index.xml. Content paths are allowed."
+      },
+      "review": {
+        "reviewedBy": "OpenHands agent session (accountable: repository owner)",
+        "reviewedAt": "2026-12-05",
+        "reason": "Federal development finance institution publishing loan and intervention products with amounts and eligibility. Product detail pages are reachable from the public home page; the application portals are excluded."
+      },
+      "evidenceMaxAgeDays": 90
+    },
+    {
+      "slug": "nigerian-export-promotion-council",
+      "publisher": "Nigerian Export Promotion Council (NEPC)",
+      "countryCode": "NG",
+      "domains": ["nepc.gov.ng"],
+      "opportunitiesUrl": "https://nepc.gov.ng/trade-facilitation/export-support-programs/",
+      "retrieval": {
+        "method": "html",
+        "strategy": "listing_page",
+        "pollingIntervalMinutes": 1440,
+        "restrictions": ["Not retrieved. Activation is blocked by the publisher's terms."]
+      },
+      "decision": "rejected",
+      "terms": {
+        "status": "prohibited",
+        "evidenceUrl": "https://nepc.gov.ng/about-us/terms-of-use/",
+        "observed": "The terms of use state: \"You may not modify, alter, republish, redistribute, resend, sell or broadcast any material on this Website to any other party or make such material available on-line ... without our prior written permission.\" Publishing an opportunity record built from this site would be republication."
+      },
+      "robots": {
+        "status": "permitted",
+        "evidenceUrl": "https://nepc.gov.ng/robots.txt",
+        "observed": "disallowed_paths",
+        "note": "robots.txt allows crawling except /cms/wp-admin/. Robots permission does not override the terms of use."
+      },
+      "review": {
+        "reviewedBy": "OpenHands agent session (accountable: repository owner)",
+        "reviewedAt": "2026-12-05",
+        "reason": "Rejected on terms, not on robots: the terms of use prohibit republishing material from the site without prior written permission, so NEPC opportunities cannot be reproduced on CARAVAN. Revisit only with written permission or a link-only presentation that copies no text."
+      },
+      "evidenceMaxAgeDays": 180
+    },
+    {
+      "slug": "smedan",
+      "publisher": "Small and Medium Enterprises Development Agency of Nigeria (SMEDAN)",
+      "countryCode": "NG",
+      "domains": ["smedan.gov.ng"],
+      "opportunitiesUrl": "https://smedan.gov.ng/our-programs/",
+      "retrieval": {
+        "method": "html",
+        "strategy": "listing_page",
+        "pollingIntervalMinutes": 1440,
+        "restrictions": [
+          "Not retrieved. The site's robots.txt has been replaced by defacement text, so its integrity cannot be established."
+        ]
+      },
+      "decision": "blocked",
+      "terms": {
+        "status": "not_reviewed",
+        "evidenceUrl": "https://smedan.gov.ng/privacy-policy/",
+        "observed": "A privacy policy is published, but no terms of use was reviewed: the site shows signs of compromise, so its content cannot be treated as the publisher's own until the agency confirms otherwise."
+      },
+      "robots": {
+        "status": "not_reviewed",
+        "evidenceUrl": "https://smedan.gov.ng/robots.txt",
+        "observed": "not_a_robots_file",
+        "note": "robots.txt returns HTTP 200 with defacement text (\"Typical Idiot Security ... Master Italian Hackers Team\") instead of crawler directives. No valid access policy exists to review."
+      },
+      "review": {
+        "reviewedBy": "OpenHands agent session (accountable: repository owner)",
+        "reviewedAt": "2026-12-05",
+        "reason": "Blocked on integrity: the site's robots.txt has been replaced by a defacement page, which indicates the host may be compromised. Opportunity data from a compromised government site cannot be trusted or republished. Re-review after SMEDAN confirms the site is restored."
+      },
+      "evidenceMaxAgeDays": 30
+    },
+    {
+      "slug": "nitda",
+      "publisher": "National Information Technology Development Agency (NITDA)",
+      "countryCode": "NG",
+      "domains": ["nitda.gov.ng"],
+      "opportunitiesUrl": "https://nitda.gov.ng/our-intervention-programmes/",
+      "retrieval": {
+        "method": "html",
+        "strategy": "listing_page",
+        "pollingIntervalMinutes": 1440,
+        "restrictions": [
+          "Not retrieved yet: the intervention pages describe standing programmes, not dated calls."
+        ]
+      },
+      "decision": "under_review",
+      "terms": {
+        "status": "not_reviewed",
+        "evidenceUrl": "https://nitda.gov.ng/privacy-policy/",
+        "observed": "A privacy policy is published; no terms-of-use or reuse statement was found, so the reuse position has not been established."
+      },
+      "robots": {
+        "status": "permitted",
+        "evidenceUrl": "https://nitda.gov.ng/robots.txt",
+        "observed": "disallowed_paths",
+        "note": "WordPress robots.txt for User-agent: * disallows /wp-admin/ except admin-ajax.php and /wp-content/uploads/wpforms/. Content paths are allowed."
+      },
+      "review": {
+        "reviewedBy": "OpenHands agent session (accountable: repository owner)",
+        "reviewedAt": "2026-12-05",
+        "reason": "Held under review: the intervention listing describes standing agency programmes (digital job centres, IT hubs, capacity building) rather than open calls with dates and amounts. Calls are published through news posts, which needs a publisher-specific rule before retrieval is useful. Reuse terms are also unestablished."
+      },
+      "evidenceMaxAgeDays": 180
+    },
+    {
+      "slug": "tetfund",
+      "publisher": "Tertiary Education Trust Fund (TETFund), Nigeria",
+      "countryCode": "NG",
+      "domains": ["tetfund.gov.ng"],
+      "opportunitiesUrl": "https://tetfund.gov.ng/interventions",
+      "retrieval": {
+        "method": "html",
+        "strategy": "single_page",
+        "pollingIntervalMinutes": 1440,
+        "restrictions": [
+          "Not retrieved yet: the site describes interventions and the National Research Fund, not open calls."
+        ]
+      },
+      "decision": "under_review",
+      "terms": {
+        "status": "not_reviewed",
+        "evidenceUrl": "https://tetfund.gov.ng/",
+        "observed": "No terms-of-use or reuse statement was found on the public site; the publications and downloads pages carry no licence statement."
+      },
+      "robots": {
+        "status": "permitted",
+        "evidenceUrl": "https://tetfund.gov.ng/robots.txt",
+        "observed": "allowed_all",
+        "note": "robots.txt is a single User-agent: * / Disallow: pair, which allows every path."
+      },
+      "review": {
+        "reviewedBy": "OpenHands agent session (accountable: repository owner)",
+        "reviewedAt": "2026-12-05",
+        "reason": "Held under review: TETFund allocates funding to beneficiary institutions through statutory interventions, and the National Research Fund page describes the 2019 cycle rather than a live call. Applications run through the TERAS portal, which needs an account. No usable open-call listing was found, and reuse terms are unestablished."
+      },
+      "evidenceMaxAgeDays": 180
+    }
+  ]
+}

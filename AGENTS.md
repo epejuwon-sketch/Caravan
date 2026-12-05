@@ -321,6 +321,14 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
   title, so no draft is written. Do not add a fallback that resurrects the banner text.
 - `npm run drafts:remediate -- --source <slug>` re-derives existing drafts from their live pages
   (dry run unless `--apply`); it touches `draft` rows only.
+- Governance decisions live in `governance/source-governance.manifest.json`. Change a source's
+  status, listing URL, interval or restrictions there and run `npm run source:manifest -- plan`
+  then `-- apply --confirm`; do not hand-edit `discovery_sources`. `apply` is idempotent and
+  refuses a stale review, a domain mismatch and an approval on prohibited terms.
+- A run fetches `opportunities_url` when set and `base_url` otherwise. Set `opportunities_url` to
+  the page a reviewer actually approved; `base_url` stays the publisher identity.
+- Nigerian publisher pages are not yet publishable: the summary comes from page chrome and
+  listing filters pick news/nav links (P19.2). Keep their drafts in `draft`.
 
 ## Gotchas learned in P09/P10
 

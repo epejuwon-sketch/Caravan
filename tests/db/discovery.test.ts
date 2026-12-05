@@ -216,6 +216,70 @@ describe("ingestion", () => {
     );
   });
 
+  it("fetches the approved listing URL instead of the publisher's home page", async () => {
+    const db = getDatabase();
+    const source = await register();
+    await db
+      .update(discoverySources)
+      .set({
+        baseUrl: "https://example.org/",
+        opportunitiesUrl: "https://example.org/grants",
+      })
+      .where(eq(discoverySources.id, source.id));
+
+    const requested: string[] = [];
+    const result = await runSource(
+      db,
+      DISCOVERY,
+      {
+        ...source,
+        baseUrl: "https://example.org/",
+        opportunitiesUrl: "https://example.org/grants",
+      },
+      { trigger: "manual" },
+      {
+        fetcher: {
+          async fetch(url) {
+            requested.push(url);
+            const entry = standardPages()[url];
+            if (!entry) throw new Error(`Unexpected fetch: ${url}`);
+            if (entry instanceof Error) throw entry;
+            return { ...entry, requestedUrl: url, finalUrl: url };
+          },
+        },
+      },
+    );
+
+    expect(requested[0]).toBe("https://example.org/grants");
+    expect(result.status).toBe("succeeded");
+  });
+
+  it("refuses a listing URL outside the allow-list", async () => {
+    const db = getDatabase();
+    const source = await register();
+    await db
+      .update(discoverySources)
+      .set({ opportunitiesUrl: "https://elsewhere.example.net/grants" })
+      .where(eq(discoverySources.id, source.id));
+
+    const result = await runSource(
+      db,
+      DISCOVERY,
+      { ...source, opportunitiesUrl: "https://elsewhere.example.net/grants" },
+      { trigger: "manual" },
+      {
+        fetcher: {
+          async fetch(url) {
+            throw new Error(`Unexpected fetch: ${url}`);
+          },
+        },
+      },
+    );
+
+    expect(result.status).toBe("failed");
+    expect(result.counts.retrievedCount).toBe(0);
+  });
+
   it("creates drafts with a pending source and unaccepted claims", async () => {
     const source = await register();
     const result = await runSource(
