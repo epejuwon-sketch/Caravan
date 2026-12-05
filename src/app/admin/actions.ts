@@ -15,6 +15,7 @@ import {
   disconnectIntegration,
   runConnectionTest,
 } from "@/modules/integrations/registry";
+import { testConnection } from "@/modules/intelligence/service";
 import { recordReadinessClaimDecision } from "@/modules/readiness/review";
 
 /**
@@ -162,4 +163,24 @@ export async function applicationNoteAction(form: FormData): Promise<never> {
       visibility: "internal",
     });
   });
+}
+
+/**
+ * Real provider request. The action reports what the provider said, and a
+ * failure is reported as a failure — there is no simulated success path.
+ */
+export async function testIntelligenceAction(form: FormData): Promise<never> {
+  void form;
+  const path = "/admin/intelligence";
+  const actor = await actorOrRedirect(path);
+
+  let message = "Provider test finished.";
+  try {
+    const result = await testConnection(getDatabase(), actor);
+    message = `Live provider test passed in ${result.latencyMs}ms on ${result.modelReported ?? result.model}.`;
+  } catch (error) {
+    back(path, "error", messageOf(error));
+  }
+  revalidatePath(path);
+  back(path, "notice", message);
 }

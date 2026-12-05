@@ -956,8 +956,22 @@ are corrected (W-D12).
    `docs/integrations/ULTRON_FEED.md`. Carried forward: the three pending duplicate decisions
    (a reviewer action, not a code change), the multi-figure award normalisation (W-L8), and
    `metrics.read` plus signed webhooks for ULTRON (W-L11).
-   **P19.3a** Live AI verification with a real key in a non-production environment, plus a
-   recorded cost/latency budget.
+   **P19.3a** Landed as evidence-assisted extraction, not as "AI verification": a claim is kept
+   only when its quote is found verbatim in the fetched page, and it carries `explicit`,
+   `ambiguous` or `inferred` so a reviewer sees how strong the evidence is. Each call stores the
+   prompt version, the provider's token counts, the model actually served and an estimated cost
+   from a transcribed rate card; an unpriced model is `COST_UNKNOWN`, never zero. Daily request
+   and spend ceilings are read from stored usage before the call, so a restart does not reset
+   them, and the per-request limits clamp to safe maxima whatever the environment says. An
+   operator console (`/admin/intelligence`, `platform.operate`) shows the provider state, the
+   window's spend, suggestion quality and recent failures, and its test button makes one real
+   request — it is disabled, with the reason shown, while no key is configured. A seven-case
+   harness (`npm run intelligence:evaluate`) reuses the curated register's expectations and
+   refuses to fetch a source the governance manifest restricts. Evidence: ledger §Y.
+   **Still open (R-205):** no live call has been made here, so latency, real token counts and
+   extraction quality are unmeasured. The next step is one run with a key in a non-production
+   environment, recording the output of `npm run intelligence:evaluate` and the console's
+   spend figure — nothing else in P19.3a is waiting on it.
 4. **P19.4** Closed by P19.1a: the pilot drafts created before V-D3/V-D4 were re-derived from
    their pages, so no stale closing date remains (V-L3 → W-10).
 5. Then P18 scheduler, P19 browser journeys and frontend completion, P21 hosting and payments.

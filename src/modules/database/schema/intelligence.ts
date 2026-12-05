@@ -34,6 +34,19 @@ export const aiInvocations = pgTable(
     latencyMs: integer("latency_ms"),
     promptChars: integer("prompt_chars"),
     outputChars: integer("output_chars"),
+    /** Which prompt text produced this row, so an evaluation names what it tested. */
+    promptVersion: varchar("prompt_version", { length: 48 }),
+    /** Provider-reported token counts. Null when the provider reported none. */
+    promptTokens: integer("prompt_tokens"),
+    outputTokens: integer("output_tokens"),
+    thoughtTokens: integer("thought_tokens"),
+    totalTokens: integer("total_tokens"),
+    /** HTTP attempts made, including retries. 1 means the first call worked. */
+    attempts: integer("attempts"),
+    /** The model the provider says answered, when it said. */
+    modelReported: varchar("model_reported", { length: 120 }),
+    /** Estimated cost in millionths of a US dollar. Null when pricing is unknown. */
+    estimatedCostMicros: integer("estimated_cost_micros"),
     sourceId: uuid("source_id").references(() => discoverySources.id, {
       onDelete: "set null",
       onUpdate: "cascade",
@@ -69,9 +82,16 @@ export const aiSuggestions = pgTable(
     evidenceQuote: text("evidence_quote"),
     /** True only when the quote was found verbatim in the retrieved document. */
     evidenceVerified: boolean("evidence_verified").notNull().default(false),
+    /** How the model said the page supports the value. Never used to verify. */
+    basis: varchar("basis", { length: 16 }).notNull().default("explicit"),
+    confidenceBasisPoints: integer("confidence_basis_points"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    check(
+      "ai_suggestions_basis_allowed",
+      sql`${table.basis} in ('explicit', 'ambiguous', 'inferred')`,
+    ),
     index("ai_suggestions_invocation_idx").on(table.invocationId),
     index("ai_suggestions_source_idx").on(table.sourceId),
   ],

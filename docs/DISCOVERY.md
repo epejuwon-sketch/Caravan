@@ -498,9 +498,57 @@ restriction written down, and P19.2 adds the product-page rule.
   only from a registered page.
 - No headless browser. Pages that render opportunities only in JavaScript are not
   readable; that is a known limitation, not a silent failure.
-- No AI extraction. A model may later assist a human, but its output would still
-  be a candidate with a status, never a verified opportunity. The comparison
-  helper (`discovery/intelligence/compare.ts`) only diffs a model suggestion
-  against the deterministic extraction for a reviewer to read; it writes nothing.
+- No AI extraction that can stand on its own. A model may assist a reviewer
+  (section 16), but its output is a suggestion with claims that must quote the
+  page, and it can never verify or publish a record. The comparison helper
+  (`discovery/intelligence/compare.ts`) diffs a model suggestion against the
+  deterministic extraction for a reviewer to read; it writes nothing.
 - No admin UI. Registration, import and review are service/CLI operations today.
 - No email or notification on new candidates.
+
+## 16. Evidence-assisted AI extraction
+
+A model can read a fetched page and propose what it says, but only as evidence a
+reviewer checks. The path is `src/modules/intelligence/` and it is off unless a
+key is configured.
+
+**What the model may return.** A suggestion — title, provider, summary, geography,
+eligibility, amount and dates — plus claims. Every claim carries the sentence or
+fragment it came from. `verifyClaims` locates that quote in the page text; a
+claim whose quote is not there is dropped and counted in `droppedClaims`. A claim
+that survives is labelled `explicit` (the page states it), `ambiguous` (it needs
+interpretation) or `inferred` (the model concluded it). Only `explicit` sets
+`evidenceVerified`; the other two are stored for a reviewer to weigh.
+
+**What it cannot do.** Nothing in this path writes `verification_status`, a
+publication, an expiry or a source check. It writes `ai_invocations` and
+`ai_suggestions` only. A green AI run is not evidence that an opportunity is
+real; a person still verifies it.
+
+**Cost and limits.** Each call records the prompt version, the requested and
+served model, token counts, attempts, latency and an estimated cost from the rate
+card in `gemini/pricing.ts`. A model missing from the card is `COST_UNKNOWN`, and
+the console counts those calls as unpriced rather than free. Before a call, the
+service reads the rolling 24-hour usage from the database and refuses when the
+request or spend ceiling is reached. Per-request limits clamp to safe maxima, so
+a bad environment cannot lift them: 40,000 characters, 8,192 output tokens, 120
+requests per minute, 50 per run, 2,000 requests and $1,000 per day.
+
+**Configuration.** `GEMINI_API_KEY` (server-side only; never returned to a
+browser), `GEMINI_MODEL_ID`, and the optional budget knobs in `.env.example`.
+Without a key the console, the API and the evaluation harness all report
+`NOT_CONFIGURED` and send no request.
+
+**Operator console.** `/admin/intelligence` requires `platform.operate`. It shows
+the configured state, model, prompt version, window spend, suggestion quality and
+recent failures, and its test button makes exactly one real request and records
+the outcome — a failure is shown as a failure, never as a pass. The button is
+disabled while no key is configured.
+
+**Evaluation.** `npm run intelligence:evaluate` runs the cases in
+`governance/ai-evaluation-cases.json`, which reuse figures from the curated
+register so a result can be compared with what a person recorded. Cases whose
+source governance limits retrieval are marked `stored-only` and reported as
+skipped rather than fetched. Output includes per-case agreement, dropped and
+duplicate claims, latency and cost; it is written to `ai-evaluation-results.json`
+(git-ignored) and never to an opportunity.

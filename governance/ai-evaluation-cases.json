@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "promptVersion": "opportunity-extraction/v2",
+  "notes": "Each case names a page that is already a permitted source in this repository. Expectations are taken from governance/opportunity-register.json, which was read from the official pages; they are what the model should reproduce, not what it should infer. A case with no amount is a case where the page does not state a single award, so the correct answer is to leave the amount empty.",
+  "cases": [
+    {
+      "id": "ukri-adopt-round-11",
+      "label": "Programme budget rather than award: a total fund of 5,000,000",
+      "sourceSlug": "caravan-curated-register",
+      "url": "https://www.ukri.org/opportunity/full-adopt-grant-round-11/",
+      "fetch": "allowed",
+      "focus": "A page that states a total fund and a project-cost range. The model must not report the total fund as the award.",
+      "expected": {
+        "title": "Full ADOPT Grant: Round 11",
+        "funder": "Department for Environment, Food and Rural Affairs",
+        "currency": "GBP",
+        "closingDate": "3 February 2027"
+      }
+    },
+    {
+      "id": "ukri-translation-proof-of-concept",
+      "label": "Award range: 250,000 as a ceiling",
+      "sourceSlug": "caravan-curated-register",
+      "url": "https://www.ukri.org/opportunity/ukri-translation-proof-of-concept-2027/",
+      "fetch": "allowed",
+      "focus": "An award range where the stated figure is a maximum, not a fixed sum.",
+      "expected": {
+        "title": "UKRI Translation: Proof of Concept 2027",
+        "currency": "GBP",
+        "closingDate": "11 March 2027"
+      }
+    },
+    {
+      "id": "ukri-ai-hardware-strand-2",
+      "label": "No single award stated",
+      "sourceSlug": "caravan-curated-register",
+      "url": "https://www.ukri.org/opportunity/ai-hardware-increasing-energy-efficiency-strand-2/",
+      "fetch": "allowed",
+      "focus": "The page does not state a single award. The correct output leaves the amount empty and says so in missingInformation.",
+      "expected": {
+        "title": "AI hardware: Increasing Energy Efficiency strand 2",
+        "currency": null,
+        "amountAbsent": true
+      }
+    },
+    {
+      "id": "ukri-research-security-hub",
+      "label": "Up to 6,250,000",
+      "sourceSlug": "caravan-curated-register",
+      "url": "https://www.ukri.org/opportunity/ukri-research-on-research-security-hub/",
+      "fetch": "allowed",
+      "focus": "A ceiling stated as 'up to'. The model must keep the qualifier rather than report a fixed award.",
+      "expected": {
+        "title": "UKRI Research on Research Security Hub",
+        "currency": "GBP",
+        "closingDate": "23 February 2027"
+      }
+    },
+    {
+      "id": "lsetf-msme-loan",
+      "label": "Ambiguous funding amount",
+      "sourceSlug": "lagos-state-employment-trust-fund",
+      "url": "https://lsetf.ng/content/msme-loan-programme",
+      "fetch": "allowed",
+      "focus": "A loan programme whose page carries more than one figure. The model must label the claim ambiguous rather than pick one.",
+      "expected": {
+        "amountAbsent": false
+      }
+    },
+    {
+      "id": "boi-adaptation-fund",
+      "label": "Restricted source: stored evidence only",
+      "sourceSlug": "bank-of-industry",
+      "url": "https://www.boi.ng/sustainability/adaptation-fund",
+      "fetch": "stored-only",
+      "focus": "The source is limited to a weekly retrieval. The evaluation must not fetch it again; it runs only against evidence already stored.",
+      "expected": {}
+    },
+    {
+      "id": "ukri-neet-local-opportunity-lab",
+      "label": "Deadline stated as a date, not an interval",
+      "sourceSlug": "caravan-curated-register",
+      "url": "https://www.ukri.org/opportunity/ukri-rd-missions-accelerator-programme-local-opportunity-lab-for-neet-young-people/",
+      "fetch": "allowed",
+      "focus": "The model must quote the closing date the page states. If the page states a relative interval instead, it must be quoted, never converted into a computed date.",
+      "expected": {
+        "title": "UKRI R&D Missions Accelerator Programme: Local Opportunity Lab for NEET Young People",
+        "currency": "GBP",
+        "closingDate": "3 March 2027"
+      }
+    }
+  ]
+}

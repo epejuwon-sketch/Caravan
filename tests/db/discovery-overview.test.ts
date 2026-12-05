@@ -166,7 +166,16 @@ describe("intelligence repository", () => {
       invocationId: invocation.id,
       sourceId: null,
       documentUrl: "https://example.org/grant",
-      claims: [{ field: "title", value: "Grant", evidenceQuote: "The Grant is open." }],
+      claims: [
+        {
+          field: "title",
+          value: "Grant",
+          evidenceQuote: "The Grant is open.",
+          basis: "explicit",
+          confidenceBasisPoints: null,
+          evidenceVerified: true,
+        },
+      ],
       dropped: [{ field: "amountText", reason: "quote_not_in_source" }],
     });
 

@@ -7,10 +7,14 @@ import type { GeminiConfiguration } from "./config";
  * The only place that talks to Gemini.
  *
  * Transport concerns live here and nowhere else: a hard timeout, a bounded
- * retry with exponential backoff, a client-side rate ceiling, and a coarse
- * error category that is safe to store. The key travels in the
- * `x-goog-api-key` header rather than the query string so it never lands in a
- * URL that could be logged upstream.
+ * retry with exponential backoff, a client-side rate ceiling, a prompt-size
+ * ceiling and a token ceiling. The key travels in the `x-goog-api-key` header
+ * rather than the query string so it never lands in a URL that could be logged
+ * upstream.
+ *
+ * The provider reports which model actually answered. When that differs from
+ * the requested model the difference is surfaced, never swallowed: a silent
+ * substitution would make every recorded result a claim about the wrong model.
  */
 
 export type GeminiErrorCategory =
@@ -21,6 +25,7 @@ export type GeminiErrorCategory =
   | "network"
   | "server"
   | "invalid_response"
+  | "input_too_large"
   | "unknown";
 
 export class GeminiError extends Error {
@@ -47,6 +52,13 @@ export class GeminiError extends Error {
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
+export interface GeminiTokenUsage {
+  readonly promptTokens: number | null;
+  readonly outputTokens: number | null;
+  readonly thoughtTokens: number | null;
+  readonly totalTokens: number | null;
+}
+
 export interface GeminiCallOptions {
   readonly config: GeminiConfiguration;
   readonly prompt: string;
@@ -57,14 +69,43 @@ export interface GeminiCallOptions {
 
 export interface GeminiCallResult {
   readonly text: string;
+  /** The model the request asked for. */
   readonly model: string;
+  /** The model the provider says answered, when it said. */
+  readonly modelReported: string | null;
+  /** True when the provider answered with a different model than requested. */
+  readonly modelRouted: boolean;
   readonly latencyMs: number;
   readonly promptChars: number;
   readonly outputChars: number;
+  /** 1 means the first attempt succeeded. */
+  readonly attempts: number;
+  readonly usage: GeminiTokenUsage | null;
 }
 
 const defaultSleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Client-side sliding window, per process. Tests reset it explicitly. */
+const callTimestamps: number[] = [];
+
+export function resetClientRateLimit(): void {
+  callTimestamps.length = 0;
+}
+
+function assertClientRateLimit(config: GeminiConfiguration, nowMs: number): void {
+  const windowMs = 60_000;
+  while (callTimestamps.length > 0 && nowMs - (callTimestamps[0] ?? 0) >= windowMs) {
+    callTimestamps.shift();
+  }
+  if (callTimestamps.length >= config.requestsPerMinute) {
+    throw new GeminiError(
+      `The client-side ceiling of ${config.requestsPerMinute} requests per minute was reached; no request was sent.`,
+      "rate_limit",
+    );
+  }
+  callTimestamps.push(nowMs);
+}
 
 function categoriseStatus(status: number): GeminiErrorCategory {
   if (status === 401 || status === 403) return "auth";
@@ -79,6 +120,26 @@ function isRetryable(category: GeminiErrorCategory, status: number | null): bool
     return true;
   if (category === "server" && status !== null && status !== 501) return true;
   return false;
+}
+
+function readTokenCount(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.trunc(value)
+    : null;
+}
+
+/** Reads `usageMetadata`, which the provider omits when it has nothing to report. */
+export function readUsageMetadata(payload: unknown): GeminiTokenUsage | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const usage = (payload as { usageMetadata?: unknown }).usageMetadata;
+  if (typeof usage !== "object" || usage === null) return null;
+  const record = usage as Record<string, unknown>;
+  return {
+    promptTokens: readTokenCount(record.promptTokenCount),
+    outputTokens: readTokenCount(record.candidatesTokenCount),
+    thoughtTokens: readTokenCount(record.thoughtsTokenCount),
+    totalTokens: readTokenCount(record.totalTokenCount),
+  };
 }
 
 /** Extracts the text parts from a generateContent response, or throws. */
@@ -126,6 +187,12 @@ export async function generateContent(
       "not_configured",
     );
   }
+  if (options.prompt.length > config.maxInputChars) {
+    throw new GeminiError(
+      `The prompt is ${options.prompt.length} characters; the ceiling is ${config.maxInputChars}.`,
+      "input_too_large",
+    );
+  }
 
   const fetchImpl: FetchLike =
     options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
@@ -134,14 +201,21 @@ export async function generateContent(
   const url = `${config.baseUrl}/models/${encodeURIComponent(config.model)}:generateContent`;
   const body = JSON.stringify({
     contents: [{ role: "user", parts: [{ text: options.prompt }] }],
-    generationConfig: { temperature: 0, responseMimeType: "application/json" },
+    generationConfig: {
+      temperature: 0,
+      responseMimeType: "application/json",
+      maxOutputTokens: config.maxOutputTokens,
+    },
   });
 
   const started = now();
   let lastError: GeminiError | null = null;
+  let attempts = 0;
 
   for (let attempt = 0; attempt <= config.maxRetries; attempt += 1) {
     if (attempt > 0) await sleep(Math.min(4_000, 400 * 2 ** (attempt - 1)));
+    assertClientRateLimit(config, now());
+    attempts += 1;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), config.timeoutMs);
     try {
@@ -162,7 +236,11 @@ export async function generateContent(
         lastError = new GeminiError(
           `Gemini responded ${response.status}: ${detail.slice(0, 300)}`,
           category,
-          { status: response.status, retryable: isRetryable(category, response.status) },
+          {
+            status: response.status,
+            retryable: isRetryable(category, response.status),
+            secrets: [config.apiKey],
+          },
         );
         if (!lastError.retryable) throw lastError;
         continue;
@@ -170,12 +248,18 @@ export async function generateContent(
 
       const payload = (await response.json()) as unknown;
       const text = readGeneratedText(payload);
+      const reported = (payload as { modelVersion?: unknown }).modelVersion;
+      const modelReported = typeof reported === "string" ? reported : null;
       return {
         text,
         model: config.model,
+        modelReported,
+        modelRouted: modelReported !== null && !modelReported.startsWith(config.model),
         latencyMs: now() - started,
         promptChars: options.prompt.length,
         outputChars: text.length,
+        attempts,
+        usage: readUsageMetadata(payload),
       };
     } catch (error) {
       if (error instanceof GeminiError) {
@@ -190,7 +274,7 @@ export async function generateContent(
           ? `Gemini did not answer within ${config.timeoutMs}ms.`
           : `Gemini could not be reached: ${error instanceof Error ? error.message : "unknown error"}`,
         category,
-        { retryable: true },
+        { retryable: true, secrets: [config.apiKey] },
       );
     } finally {
       clearTimeout(timer);
@@ -233,6 +317,7 @@ export async function listModels(options: {
       const category = categoriseStatus(response.status);
       throw new GeminiError(`Gemini responded ${response.status}.`, category, {
         status: response.status,
+        secrets: [config.apiKey],
       });
     }
     const payload = (await response.json()) as { models?: unknown };

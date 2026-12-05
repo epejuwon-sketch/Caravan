@@ -51,3 +51,4 @@ drizzle/meta/_journal.json.bak
 # local authentication mail outbox (development only)
 /.dev-mail/
 /.dev-mail-e2e/
+ai-evaluation-results.json

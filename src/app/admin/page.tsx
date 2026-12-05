@@ -39,6 +39,11 @@ const AREAS = [
   { href: "/admin/audit", label: "Audit trail", permission: "audit.read" },
   { href: "/admin/integrations", label: "Integrations", permission: "platform.operate" },
   {
+    href: "/admin/intelligence",
+    label: "AI intelligence",
+    permission: "platform.operate",
+  },
+  {
     href: "/admin/organisations",
     label: "Organisation support",
     permission: "platform.operate",

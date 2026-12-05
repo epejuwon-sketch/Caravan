@@ -79,23 +79,24 @@ interface may imply it exists.
 
 ## 3. Not implemented
 
-| Capability                                                | Status          | Blocker or stage                               |
-| --------------------------------------------------------- | --------------- | ---------------------------------------------- |
-| Deployment of any kind                                    | NOT_IMPLEMENTED | Owner decision: provider, region, budget (P21) |
-| Search ranking and facets                                 | NOT_IMPLEMENTED | P09                                            |
-| Eligibility matching                                      | NOT_IMPLEMENTED | P10                                            |
-| Application tracker                                       | NOT_IMPLEMENTED | P11                                            |
-| Document upload and storage                               | NOT_IMPLEMENTED | P11; needs a storage provider                  |
-| Notifications and reminders                               | NOT_IMPLEMENTED | P12; needs an email provider                   |
-| Plans, entitlements, subscriptions                        | NOT_IMPLEMENTED | P13                                            |
-| Payment integration                                       | NOT_IMPLEMENTED | P14; sandbox only                              |
-| Admin console                                             | NOT_IMPLEMENTED | P15                                            |
-| Marketing analytics and consent                           | NOT_IMPLEMENTED | P16                                            |
-| MFA, SSO, data export, erasure, retention enforcement     | NOT_IMPLEMENTED | P17                                            |
-| Scheduler and observability backend                       | NOT_IMPLEMENTED | P18                                            |
-| Frontend consolidation, responsive and accessibility pass | NOT_IMPLEMENTED | P19                                            |
-| Abuja and UK/London expansion                             | NOT_IMPLEMENTED | P20                                            |
-| AI assistance of any kind                                 | NOT_IMPLEMENTED | Advisory only, no provider                     |
+| Capability                                                | Status                | Blocker or stage                                                |
+| --------------------------------------------------------- | --------------------- | --------------------------------------------------------------- |
+| Deployment of any kind                                    | NOT_IMPLEMENTED       | Owner decision: provider, region, budget (P21)                  |
+| Search ranking and facets                                 | NOT_IMPLEMENTED       | P09                                                             |
+| Eligibility matching                                      | NOT_IMPLEMENTED       | P10                                                             |
+| Application tracker                                       | NOT_IMPLEMENTED       | P11                                                             |
+| Document upload and storage                               | NOT_IMPLEMENTED       | P11; needs a storage provider                                   |
+| Notifications and reminders                               | NOT_IMPLEMENTED       | P12; needs an email provider                                    |
+| Plans, entitlements, subscriptions                        | NOT_IMPLEMENTED       | P13                                                             |
+| Payment integration                                       | NOT_IMPLEMENTED       | P14; sandbox only                                               |
+| Admin console                                             | NOT_IMPLEMENTED       | P15                                                             |
+| Marketing analytics and consent                           | NOT_IMPLEMENTED       | P16                                                             |
+| MFA, SSO, data export, erasure, retention enforcement     | NOT_IMPLEMENTED       | P17                                                             |
+| Scheduler and observability backend                       | NOT_IMPLEMENTED       | P18                                                             |
+| Frontend consolidation, responsive and accessibility pass | NOT_IMPLEMENTED       | P19                                                             |
+| AI extraction with evidence-checked claims and budgets    | PARTIALLY_IMPLEMENTED | P19.3a: implemented and tested, no live call yet                |
+| Abuja and UK/London expansion                             | NOT_IMPLEMENTED       | P20                                                             |
+| Live AI calls (quality, latency, cost measured)           | BLOCKED               | No `GEMINI_API_KEY`; the path reports `NOT_CONFIGURED` (P19.3a) |
 
 ## 4. Blocked
 
