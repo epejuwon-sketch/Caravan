@@ -401,6 +401,13 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Browser tests for the catalogue need `npm run e2e:fixtures` (with
   `E2E_FIXTURES_ALLOWED=1` and a scratch `DATABASE_URL`) before the server is
   started on that database. CI does this in the browser job.
+- Signed-in browser tests need `npm run e2e:accounts` as well. It creates
+  `e2e-applicant@caravan.test` (owns one workspace), `e2e-outsider@caravan.test`
+  (belongs to none) and `e2e-reviewer@caravan.test` (granted
+  `review_queue.read` + `review_opportunity.verify` only), all with password
+  `Caravan-e2e-passphrase-1` unless `E2E_PASSWORD` overrides it. It refuses to
+  run in production and without `E2E_FIXTURES_ALLOWED=1`. `tests/e2e/session.ts`
+  signs in through the real form, so no session shortcut exists to rot.
 
 ## Gotchas learned in Prompt 08/09
 

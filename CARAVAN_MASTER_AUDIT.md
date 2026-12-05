@@ -1074,3 +1074,63 @@ not published, not verified, and one pair of drafts still carries a pre-fix clos
 **Environment note.** `AUTH_SECRET` exported in the caller's shell made
 `tests/api/auth-boundary.test.ts` report 500 instead of 503; the test now clears the variable and
 resets the memoised environment, so the suite is reproducible in any shell (V-D8).
+
+## 23. Stage 5 update — funding statements, second-person publication and signed-in browser journeys (2026-12-03, branch `feat/caravan-foundation`, HEAD `fe8bf6b`)
+
+### 23.1 What changed, and what did not
+
+| Area | Finding before this stage | Change | Evidence |
+|---|---|---|---|
+| Funding amount | A page stating a rate, a pool and a cap produced one "amount" | Statements are stored and rendered separately (migration 0030, `src/modules/opportunities/funding-statements.ts`); the remediation plan reads the same table | Ledger §AC-01, §AC-10 |
+| Publication | One reviewer could verify and publish the same record | `SECOND_PERSON_REQUIRED` refusal on publish, surfaced by inspection before submit, both identities in the audit row | Ledger §AC-02, §AC-03 |
+| Browser coverage | 67 journeys, all signed out or fixture-driven through the API | 126 journeys including signed-in administration, organisation workspaces, cross-account 404 and a seven-width matrix | Ledger §AC-04…§AC-09 |
+| Header layout | Desktop navigation overflowed between 1024 and 1279 px (1142 px inside a 1024 px viewport) | The desktop nav now switches at `xl`; all 49 responsive checks pass | Ledger §AC-08 |
+| Refused redirects | `/admin` and `/account` dropped the `?error=` reason | Both pages render the reason as a warning callout | Ledger §AC-05 |
+
+No architecture was replaced, no table was dropped, and no authentication, migration or working
+feature was removed.
+
+### 23.2 Final report for this stage
+
+- **Project version.** `0.1.0` (`package.json`). The readiness report serves the same version and
+  reports `commit: "unknown"` because no build-time commit variable is set in this environment.
+- **Branch and commit.** `feat/caravan-foundation`, HEAD `fe8bf6b` (working tree clean after commit).
+- **Existing architecture.** Next.js 16 App Router with React 19 and strict TypeScript; 23 domain
+  modules under `src/modules`; PostgreSQL 17 through Drizzle ORM with 31 forward-only migrations;
+  Auth.js v5 credentials sessions backed by `auth_sessions`; repository-layer access control where
+  every private read takes an `AccessContext`; append-only audit and review tables enforced by
+  database triggers. 86 API route handlers, 51 pages.
+- **Existing capabilities.** Accounts, sessions, MFA (optional, enforceable), organisations with
+  memberships and a workspace UI, opportunity registry with lifecycle state machine, discovery
+  (RSS/Atom/JSON Feed/sitemap/HTML) with provenance and draft-only ingestion, human review with
+  evidence and checklist, publication, public catalogue with filters, application workspaces with
+  document handling, readiness claims, plans and entitlements, provider adapters in test mode,
+  administration console, audit trail, AI extraction as a reviewer aid with cost accounting.
+- **Database and migration status.** 31 applied of 31 expected (`npm run db:status`); `ready`
+  reports `migrations: UP_TO_DATE`.
+- **API and integration inventory.** 86 route handlers; integrations are configuration-gated and
+  report their own state: payments `NOT_CONFIGURED` (Paystack and Flutterwave adapters are
+  test-mode only and refuse live keys by design), storage `NOT_CONFIGURED`, email
+  `NOT_CONFIGURED`, rate limiting `NOT_CONFIGURED` (in-memory fallback), MFA `NOT_CONFIGURED`
+  (optional), scheduler `NOT_CONFIGURED` (endpoint ready, secret unset). No live provider call was
+  made and no charge path exists.
+- **Security findings this stage.** No new critical or high finding. The second-person rule
+  closes the highest-severity review risk to MITIGATED (R-116). Fixture accounts are fenced by
+  `E2E_FIXTURES_ALLOWED=1` and a production refusal, and use only `@caravan.test` addresses.
+- **Test results.** Unit 674/674 (65 files), database 498/498 (45 files), browser 126/126 against a
+  production build; typecheck, lint and format clean; `npm run build` succeeded.
+- **Deployment status.** Not deployed. No hosting, no CI beyond the existing workflows, no
+  provisioned secrets. The readiness endpoint answers `READY` because every check needed for the
+  current capabilities passes; six optional subsystems are explicitly `NOT_CONFIGURED`.
+- **Outstanding defects.** Contrast and screen-reader verification, 200% zoom and reduced motion
+  (G-05); no invitation flow (I-07); no scheduled job provisioned (P18); no live AI call, so
+  extraction quality is unmeasured (R-205); 30 of 41 sources await a recorded compliance review;
+  no analytics (G-03); no live billing.
+- **Recommended sequence.** P18 hosted scheduling → P19 accessibility remainder → P21 launch gate
+  (legal pack, backups, load test, live-key approval). Nothing in the funding, review or browser
+  work blocks those.
+- **Exact first implementation milestone.** Provision one hosted scheduler: set
+  `DISCOVERY_SCHEDULER_SECRET` in the deployment, call `POST /api/cron/discovery` on a daily
+  schedule, and confirm `/admin/discovery` moves from `NOT_CONFIGURED` to `VERIFIED` after the
+  first successful run. Acceptance: a stored `discovery_runs` row with `trigger = 'schedule'`, the
+  console showing `VERIFIED`, and readiness still `READY`.
