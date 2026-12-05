@@ -424,3 +424,21 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
   is the only one that touches a network, and no test does.
 - Administrative routes follow the `createXRoute(deps)` pattern so authorisation can be
   tested without a session or a database.
+
+## Gotchas learned in P20 (privacy, security and accessibility gates)
+
+- Playwright reuses an existing server on `E2E_PORT` (3100) unless `CI` is set. A manually started
+  `next start` from an older build serves 500s for the new chunk names and every sign-in fails with
+  no obvious error. Kill anything on 3100 before running the browser suite, or the failure looks
+  like broken auth.
+- The e2e fixture accounts must exist before the signed-in specs run: `npm run e2e:accounts` with
+  `E2E_FIXTURES_ALLOWED=1`. Erasure tests tombstone emails, so a failed run can leave an account
+  unusable — re-seed rather than debugging the login form.
+- `tests/e2e/accessibility-gate.spec.ts` measures real rendered contrast and reflow. It catches
+  token regressions (`text-white` on `bg-caravan-danger` is 2.2:1) and any `whitespace-nowrap` in
+  the header, which breaks 200% text zoom.
+- `checkVisibility()` is the reliable way to skip controls inside a collapsed mobile menu; their
+  bounding box is zero and `getComputedStyle` still reports `display: block` on the child.
+- Legal copy lives in `src/content/legal.ts` and drifts silently. When a feature ships, update the
+  terms and cookie notice in the same change; the browser test only asserts that a draft date
+  exists, not that the content is true.

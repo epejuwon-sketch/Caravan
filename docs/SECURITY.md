@@ -88,7 +88,8 @@ metadata only: no upload endpoint exists, so no applicant file and no storage ke
 ## Operations
 
 Enablement and recovery steps for rate limiting, second factor and retention are in
-`docs/operations/SECURITY_OPERATIONS.md`.
+`docs/operations/SECURITY_OPERATIONS.md`. The launch decision and the evidence for every gate item
+are in `docs/operations/PRODUCTION_READINESS_GATE.md`; it currently records a NO-GO.
 
 ## Known gaps
 
