@@ -23,6 +23,25 @@ test.describe("account security boundary", () => {
   });
 });
 
+test.describe("scheduler boundary", () => {
+  test("refuses an unauthenticated caller and starts nothing", async ({ request }) => {
+    const response = await request.get("/api/cron/discovery");
+    // Unset secret answers 503, a set one answers 401. Either way the caller
+    // learns nothing and no run starts.
+    expect([401, 503]).toContain(response.status());
+    const body = (await response.json()) as { ok: boolean; error: { code: string } };
+    expect(body.ok).toBe(false);
+    expect(["NOT_CONFIGURED", "UNAUTHORIZED"]).toContain(body.error.code);
+  });
+
+  test("refuses a guessed bearer token", async ({ request }) => {
+    const response = await request.post("/api/cron/discovery", {
+      headers: { authorization: `Bearer ${"x".repeat(48)}` },
+    });
+    expect([401, 503]).toContain(response.status());
+  });
+});
+
 test.describe("readiness report", () => {
   test("publishes the security checks with an explicit state", async ({ request }) => {
     const response = await request.get("/api/health/ready");
