@@ -1030,3 +1030,42 @@ redesigned; every change is additive to the existing architecture.
 visual review at intermediate widths (G-05, AC-L2). **Next milestone:** P18 hosted scheduling
 (the endpoint and console are ready; provisioning a cron and `DISCOVERY_SCHEDULER_SECRET` is a
 deployment decision), then the P21 launch gate.
+
+## Delivery record — P20 privacy, security, accessibility and production-gate evidence (2026-12-05, branch `feat/caravan-foundation`)
+
+**Delivered.** Self-service export and erasure for account holders (`GET /api/v1/privacy/export`,
+`POST /api/v1/privacy/delete`, `/account/privacy`) with refusal instead of partial erasure and an
+audit record; an adult age attestation enforced at the schema, the API and the form; a security
+sweep of all 88 API routes with the response headers read from a production build; an accessibility
+gate that measures contrast, 200% text reflow, 24 px touch targets and keyboard operation, which
+found and fixed a 2.19:1 danger button and a header that forced horizontal scrolling at 200% text;
+legal drafts rewritten to the state of the build.
+
+**Not delivered, deliberately.** No redesign, no admin step-up authentication, no screen-reader
+pass, no backup or restore drill, no provider connection, no live billing. The frontend keeps its
+existing structure; the only visual changes are the two accessibility fixes and a wrapping header.
+
+**Evidence.** `CARAVAN_VERIFICATION_LEDGER.md` §AD: 1200 tests across 111 files, 137 browser
+journeys, build exit 0, migrations 33/33, `npm audit --omit=dev` clean. Risk rows R-215…R-222.
+
+**Next milestone — exact.** P21, the production readiness gate, in this order:
+
+1. **Email delivery.** Connect one transactional provider behind the existing transport interface,
+   verify a real sign-up and reset end to end, and only then allow production registration. Until
+   this lands, a deployed build cannot complete sign-up.
+2. **Staging on the chosen managed PostgreSQL.** Run all 33 migrations there, confirm
+   `gen_random_uuid()` and the trigger block survive the provider's settings, then rehearse a
+   restore from a provider backup and record the time to recovery (R-88).
+3. **Shared rate limiting and MFA enforcement.** Set `RATE_LIMIT_BACKEND=postgres` and
+   `MFA_ENFORCEMENT=required` in the staging environment, prove both in the readiness report, and
+   add step-up re-authentication for price, integration and publication actions (R-220).
+4. **Legal and data-protection sign-off.** NDPC position for Nigeria, ICO fee decision for the UK,
+   DPIA for applicant documents, reviewed privacy notice, terms and refund policy.
+5. **Document upload, only after 1–4.** MIME and magic-byte validation, size caps, private
+   storage, malware scanning, tenant-scoped signed access and an erasure path (R-11, R-83).
+6. **Live billing, last.** Provider live-account approval, a written approval record, and
+   `BILLING_LIVE_ENABLED` set only after a test-mode end-to-end payment has been demonstrated.
+
+**Blockers.** Provider accounts, legal review, hosting decision and the NDPC/ICO positions are all
+outside the repository. Each is listed in `CARAVAN_RISK_REGISTER.md` and in the capability
+register's BLOCKED table (B-05, B-06, B-08).

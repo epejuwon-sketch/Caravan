@@ -313,3 +313,20 @@ but not acted on, so it stays OPEN until P08.
 | R-212 | A scheduler is deployed and the console still claims it works because the secret is set, though no run has ever completed | Medium | Likely | Low | The console state is read from run rows, not configuration: `NOT_CONFIGURED` without a secret, `CONFIGURED_NOT_YET_VERIFIED` until a `schedule` run completes, `VERIFIED` after (AB-08) | Product + Eng | P18 | MITIGATED |
 | R-213 | A source stops answering and nobody notices, so the catalogue silently ages | Medium | Possible | Medium | The console counts sources due now and overdue (two missed cadences) from source rows and reports scheduled failures in seven days (AB-09). Residual: nothing alerts a human yet — the count is visible only when someone opens the console | Product + Eng | P18 | MITIGATED |
 | R-214 | A failing source is hammered in a retry loop | Medium | Unlikely | Low | A failed pass records the attempt, so the next pass finds nothing due; the retry waits for the cadence (AB-06) | Eng | P18 | MITIGATED |
+
+## 16. Privacy, security and accessibility gate (P20, 2026-12-05)
+
+Evidence: `CARAVAN_VERIFICATION_LEDGER.md` §AD. R-22 (no deletion path) is now partly closed for
+account data: export and self-service erasure exist and are tested, while document and application
+erasure remain a manual operator action.
+
+| ID | Risk | Impact | Likelihood | Severity | Mitigation | Owner | Milestone | Status |
+|---|---|---|---|---|---|---|---|---|
+| R-215 | A self-service export leaks another account's rows or a secret (hash, token digest, storage key) | Critical | Unlikely | **Critical** | The export is built from the caller's own `AccessContext`, projects named fields only, and the database test asserts the second account's email and every secret column are absent (AD-01) | Eng + Security | P20 | MITIGATED |
+| R-216 | Erasure leaves an orphaned application, document record or organisation, corrupting a funding trail or a team | High | Likely | **High** | Erasure refuses with `409` and an explanation when any dependent record exists; the refusal is tested and audited. Residual: the operator's manual erasure has no tooling yet (AD-L3) | Eng | P20 | MITIGATED |
+| R-217 | Legal and cookie drafts describe a build that no longer exists, so users consent to the wrong thing | High | Likely | **High** | Terms and cookie notice rewritten to the current state (accounts, session cookie, 18+ rule, export, erasure) and the draft date advanced; the browser test no longer pins a stale date (AD-07) | Owner + Legal | P20 | MITIGATED |
+| R-218 | A critical action fails contrast, so a low-vision user cannot read what they are about to do | Medium | Certain | **High** | Measured contrast is now a test: the erasure button was 2.19:1 and is now ≈8.6:1 (AD-05). Residual: other screens are sampled, not exhaustively measured | Eng | P20 | MITIGATED |
+| R-219 | Text zoom breaks the header and hides navigation | Medium | Certain | Medium | The header wraps instead of forcing 1005 px of horizontal scroll at 200% text, and the gate test fails if overflow returns (AD-06) | Eng | P20 | CLOSED (fix verified locally) |
+| R-220 | A stolen admin session is enough to change prices, approve integrations or publish records | High | Possible | **High** | Every admin action is permission-gated and audited; MFA can be enforced with `MFA_ENFORCEMENT=required`. Residual: no step-up re-authentication for sensitive actions (AD-L4) | Eng + Security | P21 | OPEN |
+| R-221 | Development-only `esbuild` advisories are reported by scanners and read as production exposure | Low | Certain | Low | `npm audit --omit=dev` is clean and CI audits production only; the fix would break the migration toolchain by downgrading `drizzle-kit` to `0.18.1` (AD-09, AD-L5) | Eng | P21 | MONITORING |
+| R-222 | Accessibility conformance is claimed from automation alone, without a screen-reader pass | Medium | Likely | Medium | The register marks G-05 PARTIALLY_IMPLEMENTED and names the missing manual pass (AD-L1); no claim of full WCAG conformance is made anywhere | Product + Eng | P19 | OPEN |

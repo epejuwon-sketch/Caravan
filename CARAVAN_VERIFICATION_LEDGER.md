@@ -1170,3 +1170,42 @@ signed in, so no administrative or tenant journey was exercised end to end.
 | AC-L1 | The second-person rule is enforced on the publisher, not on the verifying session | A reviewer who verified and later publishes under a different account is a personnel question, not a data one; the audit trail names both accounts so the pattern is visible |
 | AC-L2 | The responsive matrix measures overflow, not legibility | Overflow is mechanical and catches the phone failures that matter most; contrast, zoom and text scaling need a visual pass and a contrast tool (G-05) |
 | AC-L3 | Fixture accounts are seeded by a script, not by the product | There is no invitation flow yet (I-07); the script writes only in a scratch database and refuses production |
+
+## §AD — P20: privacy tooling, security audit, accessibility gate and production-gate evidence (2026-12-05, branch `feat/caravan-foundation`)
+
+Scope: close the three gates that stood between the build and a launch decision. Account
+holders had no way to obtain or delete their data; the security posture had never been swept
+end to end against the running application; and accessibility had been asserted from markup
+rather than measured. Nothing was deployed and no provider was contacted.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| AD-01 | An account holder can download everything CARAVAN holds about them, and nothing that belongs to someone else | `tests/db/privacy.test.ts` (5 tests); `tests/e2e/privacy.spec.ts` | Export contains account, profile, eligibility answers, assessments, applications and memberships; asserts the absence of password hashes, token digests, storage keys and the second account's rows. A signed-out request is redirected to sign-in by the page and refused `401` by the route | TESTED |
+| AD-02 | Erasure removes the account and refuses rather than half-erasing a record that a funding decision or a team depends on | `tests/db/privacy.test.ts`; `tests/e2e/privacy.spec.ts` | Self-service erasure deletes profile, eligibility, assessments, sessions and credentials and tombstones the email; an account that owns an organisation receives `409` with an explanation, is signed in afterwards, and the audit row records the refusal path. `privacy.erasure_completed` records counts | TESTED |
+| AD-03 | Every API route either resolves an actor, a service credential or is deliberately public | Route-by-route sweep of `src/app/api/**/route.ts` (88 files) | All private routes resolve an actor or a service credential. Unguarded by design: NextAuth, `/api/health*`, the public catalogue, `/api/v1/plans`, `/api/v1/reference`, `/api/contact` (rate limited) and the two machine endpoints, which check `requireSchedulerCredential` and `requireUltronCredential` before reading | TESTED |
+| AD-04 | The browser receives the security headers the policy claims | `curl -D -` against `next start` on the production build | CSP with per-request nonce and `strict-dynamic`, `object-src 'none'`, `frame-ancestors 'none'`, `upgrade-insecure-requests`, HSTS (2 years, preload), `nosniff`, `X-Frame-Options: DENY`, COOP/CORP same-origin, referrer and permissions policies, `x-request-id` | VERIFIED (local production build) |
+| AD-05 | Text on the signed-in privacy page meets WCAG AA contrast | `tests/e2e/accessibility-gate.spec.ts` | Measured 2.19:1 on the erasure button (white on `#ff8f8f`). Changed to black text on the same background (≈8.6:1); the test now measures foreground against the nearest painted ancestor for body, muted, gold and danger samples | TESTED (defect fixed) |
+| AD-06 | 200% text does not force horizontal scrolling | `tests/e2e/accessibility-gate.spec.ts` | Home page measured 2285 px of scroll width in a 1280 px viewport: the header nav and actions were `whitespace-nowrap`. The header and primary nav now wrap; all three sampled routes measure 1280/1280 | TESTED (defect fixed) |
+| AD-07 | The legal drafts describe the build as it is | `src/content/legal.ts`; `tests/e2e/public.spec.ts` | Terms no longer say accounts are unavailable; they state the 18+ requirement, the available features, that upload is disabled and that export and erasure exist. The cookie notice describes the single essential session cookie in the present tense. Draft dates are 2026-12-05 and the browser test accepts any ISO draft date rather than one hardcoded value | TESTED |
+| AD-08 | The registration age gate is enforced at the boundary, not only in the form | `POST /api/auth/register` without `ageConfirmed` | `400 BAD_REQUEST` with `ageConfirmed: ["You must confirm you are 18 or over."]`; no account created. Schema, API and browser tests cover it | TESTED |
+| AD-09 | Production dependencies carry no known advisories | `npm audit --omit=dev` | 0 vulnerabilities. `npm audit` (all) reports 4 moderate findings in `esbuild` reached through `drizzle-kit`; that chain is a development tool and is not in the production image | TESTED |
+| AD-10 | Every gate passes at the end of P20 | `npm run typecheck`; `npm run lint`; `npm run format:check`; `npx vitest run`; `npm run build`; `npx playwright test`; `npm run db:status` | typecheck clean; lint clean; Prettier clean; 1200 tests in 111 files pass; build exit 0; 137 browser journeys pass; migrations 33/33 applied (`UP_TO_DATE`) | VERIFIED (local) |
+
+### Defects found and fixed during this stage
+
+| ID | Defect | Fix |
+|---|---|---|
+| AD-D1 | The erasure button rendered white on `#ff8f8f` (2.19:1), failing WCAG AA on the most consequential action in the account area | Black text on the danger background, matching the gold button treatment |
+| AD-D2 | The header used `whitespace-nowrap` and could not wrap, so 200% text produced 1005 px of horizontal overflow | `flex-wrap` on the header, the desktop block and the primary nav list |
+| AD-D3 | Terms said accounts were unavailable and the cookie notice described the session cookie as future work, months after both shipped | Both rewritten to the present state, with the 18+ rule, export and erasure named |
+| AD-D4 | A browser test pinned the legal draft date to `2026-12-03`, so a content update failed the suite for the wrong reason | The assertion now accepts an ISO draft date and the pages share `2026-12-05` |
+
+### Limitations recorded, not fixed
+
+| ID | Limitation | Why it is not a defect |
+|---|---|---|
+| AD-L1 | No screen-reader session (NVDA, VoiceOver) has been run | Automated semantics, contrast, reflow, target size and keyboard operation are covered; a screen-reader pass needs a human and is part of the P19 visual review |
+| AD-L2 | Reduced-motion preference is not honoured or tested | The UI has no non-essential animation; the `prefers-reduced-motion` rule is owed with the design consolidation |
+| AD-L3 | Erasure of an account with an application, document or organisation is manual | Automating it would break the funding record or the team; the refusal names the operator path and is audited |
+| AD-L4 | No step-up authentication for sensitive admin actions | Every privileged action is audited and permission-gated, but a stolen session is enough; tracked as R-99 |
+| AD-L5 | Development-only `esbuild` advisories remain | The fix requires downgrading `drizzle-kit` to `0.18.1`, which breaks the migration toolchain; the package is not in the production image |

@@ -63,20 +63,16 @@ describe("personal data export", () => {
     const ada = await makeAccount("ada@example.com");
     const grace = await makeAccount("grace@example.com");
 
-    await getDatabase()
-      .insert(applicantProfiles)
-      .values({
-        userId: ada,
-        applicantTypeSlug: "individuals",
-        headline: "Founder building irrigation",
-      });
-    await getDatabase()
-      .insert(applicantProfiles)
-      .values({
-        userId: grace,
-        applicantTypeSlug: "individuals",
-        headline: "Consultant",
-      });
+    await getDatabase().insert(applicantProfiles).values({
+      userId: ada,
+      applicantTypeSlug: "individuals",
+      headline: "Founder building irrigation",
+    });
+    await getDatabase().insert(applicantProfiles).values({
+      userId: grace,
+      applicantTypeSlug: "individuals",
+      headline: "Consultant",
+    });
     await getDatabase().insert(eligibilityProfiles).values({
       ownerType: "individual",
       userId: grace,

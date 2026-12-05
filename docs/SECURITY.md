@@ -65,25 +65,25 @@ metadata only: no upload endpoint exists, so no applicant file and no storage ke
 
 ## Audit evidence, 2026-12-05
 
-| Check | Command or method | Result |
-| ----- | ----------------- | ------ |
-| Production dependency advisories | `npm audit --omit=dev` | 0 vulnerabilities |
-| Development dependency advisories | `npm audit` | 4 moderate, all in `esbuild` reached through `drizzle-kit`; not installed in the production image, accepted until `drizzle-kit` is upgraded |
-| Response headers | `curl -D -` against `next start` | CSP with nonce and `strict-dynamic`, HSTS, `nosniff`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, COOP/CORP, referrer and permissions policies present |
-| API age gate | `POST /api/auth/register` without `ageConfirmed` | `400 BAD_REQUEST` with the field error; no account created |
-| Route guard sweep | every `src/app/api/**/route.ts` reviewed | All private routes resolve an actor or a service credential; the only unguarded routes are NextAuth, health, the public catalogue, plans, reference data, contact (rate limited) and the two credential-checked machine endpoints |
-| Webhook authentication | `src/modules/commercial/billing/webhooks.ts` | Signature verified before parsing, compared in constant time, event claimed idempotently, invalid attempts audited |
-| Secret exposure | `git ls-files` filtered for `.env` | No environment file is tracked; `.env.example` holds empty values |
+| Check                             | Command or method                                | Result                                                                                                                                                                                                                            |
+| --------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Production dependency advisories  | `npm audit --omit=dev`                           | 0 vulnerabilities                                                                                                                                                                                                                 |
+| Development dependency advisories | `npm audit`                                      | 4 moderate, all in `esbuild` reached through `drizzle-kit`; not installed in the production image, accepted until `drizzle-kit` is upgraded                                                                                       |
+| Response headers                  | `curl -D -` against `next start`                 | CSP with nonce and `strict-dynamic`, HSTS, `nosniff`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, COOP/CORP, referrer and permissions policies present                                                                     |
+| API age gate                      | `POST /api/auth/register` without `ageConfirmed` | `400 BAD_REQUEST` with the field error; no account created                                                                                                                                                                        |
+| Route guard sweep                 | every `src/app/api/**/route.ts` reviewed         | All private routes resolve an actor or a service credential; the only unguarded routes are NextAuth, health, the public catalogue, plans, reference data, contact (rate limited) and the two credential-checked machine endpoints |
+| Webhook authentication            | `src/modules/commercial/billing/webhooks.ts`     | Signature verified before parsing, compared in constant time, event claimed idempotently, invalid attempts audited                                                                                                                |
+| Secret exposure                   | `git ls-files` filtered for `.env`               | No environment file is tracked; `.env.example` holds empty values                                                                                                                                                                 |
 
 ### Privacy controls
 
-| Control | Where | State |
-| ------- | ----- | ----- |
-| Subject access export | `GET /api/v1/privacy/export`, `/account/privacy` | Implemented and tested: route, database isolation and browser journey |
-| Erasure | `POST /api/v1/privacy/delete`, `/account/privacy` | Implemented and tested; refuses rather than half-erases |
-| Erasure evidence | `audit_events` `privacy.erasure_completed` | Written with reason and counts |
-| Adult age attestation | `registerSchema`, `/register`, `auth.registered` metadata | Implemented and tested at the schema, API and browser level |
-| Processor and retention register | `docs/privacy/DATA_PROTECTION_PACKAGE.md` | Written; several categories remain `PROPOSED` or `BLOCKED` |
+| Control                          | Where                                                     | State                                                                 |
+| -------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------- |
+| Subject access export            | `GET /api/v1/privacy/export`, `/account/privacy`          | Implemented and tested: route, database isolation and browser journey |
+| Erasure                          | `POST /api/v1/privacy/delete`, `/account/privacy`         | Implemented and tested; refuses rather than half-erases               |
+| Erasure evidence                 | `audit_events` `privacy.erasure_completed`                | Written with reason and counts                                        |
+| Adult age attestation            | `registerSchema`, `/register`, `auth.registered` metadata | Implemented and tested at the schema, API and browser level           |
+| Processor and retention register | `docs/privacy/DATA_PROTECTION_PACKAGE.md`                 | Written; several categories remain `PROPOSED` or `BLOCKED`            |
 
 ## Operations
 

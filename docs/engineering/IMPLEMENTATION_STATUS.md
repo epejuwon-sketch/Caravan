@@ -2,6 +2,11 @@
 
 Last updated: Prompt 02, branch `feat/caravan-foundation`, 2026-12-03.
 
+> **Historical snapshot — do not read this as current.** It records the Prompt 02 position and
+> several rows below are now wrong (accounts, invitations, admin, applications and discovery all
+> shipped afterwards). The authoritative current register is `CARAVAN_CAPABILITY_REGISTER.md`,
+> with evidence in `CARAVAN_VERIFICATION_LEDGER.md`.
+
 Status vocabulary is defined in [`DEVELOPMENT_STANDARDS.md`](DEVELOPMENT_STANDARDS.md) §9.
 **Nothing in this repository is `VERIFIED`**: there is no deployed environment. `TESTED` means the
 automated suites exercise the behaviour, including refusal paths, and the output was recorded.

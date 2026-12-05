@@ -28,7 +28,10 @@ async function renderedContrast(locator: Locator): Promise<number> {
     const parse = (value: string): number[] | null => {
       const match = /rgba?\(([^)]+)\)/.exec(value);
       if (!match?.[1]) return null;
-      const parts = match[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+      const parts = match[1]
+        .split(/[,\s/]+/)
+        .filter(Boolean)
+        .map(Number);
       if (parts.length < 3) return null;
       const alpha = parts.length > 3 ? parts[3]! : 1;
       return alpha === 0 ? null : parts.slice(0, 3);
@@ -59,8 +62,7 @@ async function renderedContrast(locator: Locator): Promise<number> {
 async function hasNoHorizontalOverflow(page: Page): Promise<boolean> {
   return page.evaluate(
     () =>
-      document.documentElement.scrollWidth <=
-      document.documentElement.clientWidth + 1,
+      document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
   );
 }
 
@@ -170,7 +172,9 @@ test.describe("keyboard operation", () => {
     await expect(age).not.toBeChecked();
   });
 
-  test("the export link is reachable and shows a visible focus ring", async ({ page }) => {
+  test("the export link is reachable and shows a visible focus ring", async ({
+    page,
+  }) => {
     await signIn(page, ACCOUNTS.applicant);
     await page.goto("/account/privacy");
 
