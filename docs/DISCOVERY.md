@@ -225,10 +225,12 @@ reaches the public internet: the pipeline takes an injected fetcher.
 ```bash
 npm run source:govern -- list
 npm run source:govern -- seed
-npm run source:govern -- review --source example-foundation --terms permitted \
+npm run source:govern -- review --slug example-foundation --terms permitted \
   --robots permitted --evidence https://example.org/terms --reason "Robots allows /programmes"
-npm run source:govern -- activate --source example-foundation
-npm run source:govern -- deactivate --source example-foundation --reason "Publisher asked us to stop"
+npm run source:govern -- transition --slug example-foundation --to under_review \
+  --reason "Compliance review recorded; moving into review"
+npm run source:govern -- activate --slug example-foundation
+npm run source:govern -- deactivate --slug example-foundation --reason "Publisher asked us to stop"
 
 npm run discovery:run -- --source example-foundation --dry-run
 npm run discovery:run -- --source example-foundation --max-documents 5

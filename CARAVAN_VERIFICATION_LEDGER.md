@@ -167,6 +167,7 @@ databases (`caravan_dev`, `caravan_test`).
 | H-10 | Formatting, lint, types and build are clean | `npm run verify` | Prettier clean; ESLint exit 0; `tsc --noEmit` exit 0; build succeeded | VERIFIED (local) |
 | H-11 | No social proof, prices or funding amounts in public copy | `tests/unit/content-integrity.test.ts` | No testimonial/"trusted by"/customer/award copy; no `₦`/`£`/`$` amounts; FAQs answer "Is CARAVAN a funder?" and the guarantee question with "No." | VERIFIED (local) |
 
+
 ### Defects found and fixed during this stage
 
 | ID | Defect | Evidence | Fix |
@@ -931,6 +932,7 @@ No opportunity was verified or published in this stage: all rows remain `draft`.
 | W-12 | A second run of an unchanged source creates no duplicate drafts | two consecutive runs of both sources | `duplicateCount = 10 / 9`, `draftCount = 0`, `changedCount = 0` on the second run | VERIFIED |
 | W-13 | A per-unit rate is not stored as the award | `tests/unit/discovery-extraction.test.ts` › "does not store a per-hectare rate as the award"; EWCO draft re-derived | `fixed_award`/`funding_max` cleared on EWCO (`£10,200 per hectare`); warning `award_is_unit_rate`; a `£75,000 per project` cap still stores as `max` | VERIFIED |
 | W-14 | Every gate passes after the changes | `NODE_ENV=test npx vitest run --project unit`; `--project db`; `npx tsc --noEmit`; `npm run lint`; `npm run format:check` | unit 520/520 (50 files), db 436/436 (38 files), tsc/lint/prettier clean | VERIFIED |
+| W-15 | The committed code reproduces the pilot on a clean database | Container reset lost the local PostgreSQL and its data; reinstalled PostgreSQL 17.12, created `caravan_dev`, `npm run db:migrate` (27/27), `db:seed`, `db:seed:global` (32 registered), `source:govern review/transition/activate` for both pilot sources, then `pilot:run` for each | `find-a-grant-uk`: 5 retrieved, 5 extracted, 5 draft, 0 failed, 0 rejected. `gov-uk-innovation-funding`: 4 retrieved, 4 extracted, 3 draft, 1 duplicate, 1 rejected, 0 failed. 8 drafts total, sensible dates, EWCO with no amount | VERIFIED |
 
 ### Defects found and fixed during this stage
 
@@ -947,6 +949,7 @@ No opportunity was verified or published in this stage: all rows remain `draft`.
 | W-D9 | `updateOpportunityDraftRecord` accepted `financialInstrument` in its schema but never wrote it | IFS drafts kept `prize` after the type was corrected to `grant` | the field is in `UpdateOpportunityDraftInput` and in the `set` clause |
 | W-D10 | Type-to-instrument and type-to-structure maps lived in the ingestion pipeline only | the remediation path could not derive them | both maps moved to `opportunities/instrument.ts` as `instrumentForType` / `structureForType` |
 | W-D11 | A per-hectare rate was stored as the award, so EWCO read as a £10,200 grant | draft `funding_max_minor = 1020000` from `up to £10,200 per hectare` | `isUnitRateContext` treats a per-unit rate as not an award; the statement is kept and the warning names the reason (W-13) |
+| W-D12 | `docs/DISCOVERY.md` documented `--source` for `source:govern`, but the script requires `--slug`, and `discovered → active` needs an intermediate `under_review` transition that the docs omitted | the documented command failed with "--slug is required for this command" and then "A source cannot move from discovered to active" | the docs now show `--slug` and the `transition --to under_review` step (W-15) |
 
 ### Limitations recorded, not fixed
 
