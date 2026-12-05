@@ -1253,3 +1253,41 @@ charge or transfer was attempted. Readiness still reports `NO_GO` for launch.
 | AE-L4 | No scheduler calls `/api/cron/discovery` | Requires a hosting decision and a secret; the route and its authentication are tested |
 | AE-L5 | Runbooks are unexercised | Written from the code, not from an incident or a deployment; each says so |
 | AE-L6 | `MFA_ALLOW_UNENROLLED_PRIVILEGED` is set in the Playwright production server | Fixture accounts have no authenticator app; it is documented as a migration escape hatch and readiness reports `DEGRADED` while it is on |
+
+## AF — Global platform baseline (Stage 0, 2026-12-05)
+
+Baseline taken on `feat/caravan-foundation` at `48efc0ec2ef28ee93031611b3973b1b816ebc76e`, after the
+repository was published to `epejuwon-sketch/Caravan`. Every result below was produced in this
+sandbox; none is carried over from an earlier report.
+
+| ID | Check | Command | Outcome |
+|---|---|---|---|
+| AF-01 | Unit suite | `npm run test:unit` | 67 files, 710 tests passed, 12.89 s |
+| AF-02 | Database suite | `npm run test:db` | 48 files, 527 tests passed |
+| AF-03 | Migrations from empty | `npm run db:migrate` | 34 applied of 34 expected |
+| AF-04 | Migration state | `npm run db:status` | `UP_TO_DATE`, applied 34, expected 34 |
+| AF-05 | Production build | `npm run build` | exit 0 |
+| AF-06 | Type check | `npm run typecheck` | exit 0 |
+| AF-07 | Lint | `npm run lint` | exit 0 |
+| AF-08 | Formatting | `npm run format:check` | clean |
+| AF-09 | Fixtures | `E2E_FIXTURES_ALLOWED=1 npm run e2e:fixtures` | exit 0 |
+| AF-10 | Browser accounts | `npm run e2e:accounts` | three accounts provisioned |
+| AF-11 | Browser suite | `npx playwright test` | 137 tests passed, 55.8 s, 13 specs |
+| AF-12 | Published tree | `git ls-remote origin` | `main`, `feat/caravan-foundation`, `publish/caravan-funding-platform` all at `48efc0e` |
+| AF-13 | Remote content equality | `git ls-tree -r 48efc0e` vs GitHub tree API | 736 blobs, every SHA identical |
+
+### What the first browser run taught
+
+The suite was first run with fixtures only and reported **16 failures, all `page.waitForURL`
+timeouts in `tests/e2e/session.ts`**. The accounts that spec signs in with are created by
+`npm run e2e:accounts`, not by `e2e:fixtures`. With both run, the same 137 tests pass with zero
+failures. Recorded because the failure mode is indistinguishable from an authentication regression.
+
+### Limitations recorded, not fixed
+
+| ID | Limitation | Why it is not a defect |
+|---|---|---|
+| AF-L1 | The database suite needs a local PostgreSQL that this sandbox did not have | CI provisions one; the gap is developer-environment setup, not application behaviour |
+| AF-L2 | Playwright browsers are not preinstalled | `npx playwright install chromium` is required once per machine |
+| AF-L3 | No browser test runs against a deployed environment | Nothing is deployed; readiness reports `NO_GO` |
+| AF-L4 | The 137 browser tests exercise the current applicant surfaces only | The assistant, funder workspace and uploads do not exist to test |

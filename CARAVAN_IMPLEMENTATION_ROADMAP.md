@@ -1092,3 +1092,168 @@ done:
 migrate, back up and restore; a scheduler to call `/api/cron/discovery`; legal and data-protection
 sign-off; document upload; live billing. Readiness still reports `NO_GO` for launch, and the gate
 document records why.
+
+## Global Funding Platform programme — Stages 1 to 8
+
+Sequenced from the Stage 0 baseline at `48efc0e`. Each stage lists the twelve items the master
+prompt requires. Stage 1 is the first implementable milestone; nothing after it may start until its
+acceptance criteria hold.
+
+### Stage 1 — Data foundations
+
+1. **Objective.** Widen the taxonomy and status model so every later stage can express concessional
+   finance, accelerators, sponsorship, incentives and contracts without relabelling a loan as a grant.
+2. **Features and modules.** New `financial_instrument` values; `funding_structure` review; stored
+   `SOURCE_VERIFIED` and `ELIGIBILITY_REVIEW` states; instrument-to-category mapping rules.
+3. **Dependencies.** None beyond the Stage 0 baseline.
+4. **Files likely affected.** `src/modules/database/schema/enums.ts`,
+   `src/modules/database/schema/opportunities.ts`, `src/modules/discovery/classification/instruments.ts`,
+   `src/modules/opportunities/*`, `src/app/opportunities/*`, `drizzle/*.sql` (new migration).
+5. **Database changes.** One enum migration adding instrument values; one enum migration adding
+   lifecycle states; data migration mapping existing rows; no table drops.
+6. **API changes.** Instrument filter vocabulary in `src/modules/search/schema.ts`; no route shape change.
+7. **Frontend changes.** Instrument labels and badge copy on listing, detail and filter surfaces.
+8. **Security requirements.** None new; migration is additive and reversible by enum re-creation.
+9. **Automated tests.** Unit tests for instrument classification and label mapping; db tests for the
+   new statuses and transitions; migration test on a fresh database.
+10. **Browser tests.** Filter by a new instrument returns matching listings; a loan never renders the
+    grant badge.
+11. **Acceptance criteria.** `db:status` reaches 36/36; every instrument has a human label and a
+    category mapping; no existing row changes instrument silently; the full suite stays green.
+12. **External dependencies.** None.
+
+### Stage 2 — Nigeria discovery depth
+
+1. **Objective.** Move from 10 registered Nigerian sources to a governed pack that covers federal
+   programmes, DFIs, banks, state funds and export agencies, with proven ingestion end to end.
+2. **Features and modules.** Source entries, publisher rules, robots and terms review, scheduler
+   activation per source.
+3. **Dependencies.** Stage 1 (instruments), source governance manifest.
+4. **Files likely affected.** `src/modules/discovery/nigeria-sources.ts`,
+   `src/modules/discovery/publishers/rules/*`, `governance/source-governance.manifest.json`.
+5. **Database changes.** Data only, through the manifest replay; no schema change.
+6. **API changes.** None.
+7. **Frontend changes.** Country coverage on `/status` reflects the active set.
+8. **Security requirements.** Terms and robots compliance per source; no bypass of access controls.
+9. **Automated tests.** Parser tests per publisher rule; db test that an inactive source is never fetched.
+10. **Browser tests.** A published Nigerian listing opens and shows its evidence and last-checked date.
+11. **Acceptance criteria.** At least 8 active Nigerian sources with a recorded review decision each;
+    every published listing traceable to a fetched page; stale listings expire.
+12. **External dependencies.** Legal review of each source's terms; network access at run time.
+
+### Stage 3 — Search, applicant experience and documents
+
+1. **Objective.** Make the catalogue usable end to end: explained matches, saved work, and documents
+   that can actually be uploaded.
+2. **Features and modules.** Match explanation, per-field evidence display, object storage, upload
+   validation, scam indicators.
+3. **Dependencies.** Stage 1 taxonomy; a storage bucket.
+4. **Files likely affected.** `src/modules/assessment/*`, `src/modules/applications/*`,
+   `src/modules/storage/*` (new), `src/app/applications/*`, `src/app/opportunities/[slug]/*`.
+5. **Database changes.** Document storage metadata columns and a `document_scans` table.
+6. **API changes.** Upload and download routes with signed URLs; scan status endpoint.
+7. **Frontend changes.** Readiness workspace upload control; evidence panel on detail pages.
+8. **Security requirements.** Type and size validation, malware scanning, per-tenant isolation,
+   signed short-lived URLs, no public bucket.
+9. **Automated tests.** Upload rejection matrix; tenant isolation; eligibility explanation unit tests.
+10. **Browser tests.** Upload a document, see it in the checklist, confirm another account cannot.
+11. **Acceptance criteria.** A checklist item can move from `blocked` to `provided` only after a scan
+    passes; no cross-account document access; match explanation names the satisfied rule.
+12. **External dependencies.** Object storage provisioning; a scanning service.
+
+### Stage 4 — AURIELA
+
+1. **Objective.** A grounded assistant that answers from CARAVAN records and cites official sources.
+2. **Features and modules.** Retrieval layer, prompt with untrusted-content framing, chat UI,
+   conversation persistence, retention and deletion, rate limits.
+3. **Dependencies.** Stage 3 evidence display; Gemini credentials; cost caps.
+4. **Files likely affected.** `src/modules/assistant/*` (new), `src/modules/intelligence/gemini/*`
+   (reuse client, budget, redaction), `src/app/api/v1/assistant/*`, a floating chat component.
+5. **Database changes.** `assistant_conversations`, `assistant_messages`, citation rows.
+6. **API changes.** `POST /api/v1/assistant/messages`, `GET /api/v1/assistant/conversations`.
+7. **Frontend changes.** Persistent bubble, panel, history controls, citation links.
+8. **Security requirements.** Prompt-injection defences, no document exfiltration, PII redaction,
+   per-user rate limits, audit of tool calls.
+9. **Automated tests.** Grounding tests with injected analyser; refusal when evidence is missing;
+   injection corpus.
+10. **Browser tests.** Ask about a seeded opportunity and receive a cited answer; delete history.
+11. **Acceptance criteria.** Every opportunity-specific answer carries a source URL and a
+    last-verified date or says it cannot; no answer without a citation is presented as fact.
+12. **External dependencies.** Gemini API key and quota; legal review of the privacy notice.
+
+### Stage 5 — Funder, corporate and public-sector workspaces
+
+1. **Objective.** Let verified funders publish programmes, and let corporate and public bodies work
+   with the approval structure they require.
+2. **Features and modules.** Funder verification, programme publishing, review queue, extra roles.
+3. **Dependencies.** Stage 1 taxonomy; Stage 2 governance.
+4. **Files likely affected.** `src/modules/organisations/*`, `src/modules/funders/*` (new),
+   `src/modules/authz/*`, `src/app/admin/funders/*`, `src/app/funder/*`.
+5. **Database changes.** `funder_programmes`, `funder_verifications`, extended `membership_role`.
+6. **API changes.** Programme CRUD restricted to verified funders; admin verification endpoints.
+7. **Frontend changes.** Funder dashboard, programme editor, admin queue.
+8. **Security requirements.** Publisher impersonation prevention, mandatory verification before
+   publication, audit trail on every state change.
+9. **Automated tests.** A non-verified organisation cannot publish; role matrix tests.
+10. **Browser tests.** Funder submits a programme, admin verifies, listing appears.
+11. **Acceptance criteria.** No programme is published without a recorded verification decision.
+12. **External dependencies.** Legal review of funder terms; a dispute process.
+
+### Stage 6 — African and global expansion
+
+1. **Objective.** Add country packs with real eligibility rules rather than marketing claims.
+2. **Features and modules.** Per-country source packs, eligibility rules by residency and
+   incorporation, localisation of dates and currency display.
+3. **Dependencies.** Stages 1–2 patterns; Stage 3 filters.
+4. **Files likely affected.** `src/modules/discovery/<country>-sources.ts`,
+   `src/modules/assessment/rules/*`, `src/app/opportunities/*`.
+5. **Database changes.** Eligibility rule rows per country; no schema change expected.
+6. **API changes.** Country filter vocabulary.
+7. **Frontend changes.** Country selector, eligibility explanation.
+8. **Security requirements.** Same as Stage 2 per source.
+9. **Automated tests.** Eligibility matrix per country; parser tests per new source.
+10. **Browser tests.** A Ghana-eligible opportunity is visible to a Ghana profile and excluded for a
+    profile that does not qualify.
+11. **Acceptance criteria.** Each new country has at least 3 active sources and a published
+    eligibility rule set.
+12. **External dependencies.** Per-country legal review.
+
+### Stage 7 — Commercial and operational readiness
+
+1. **Objective.** A deployable, observable, costed platform with honest readiness reporting.
+2. **Features and modules.** GCP hosting, managed PostgreSQL, object storage, scheduler, secrets,
+   Cloudflare DNS and WAF, staging and production separation, cost model.
+3. **Dependencies.** Every prior stage; owner approval to incur cost.
+4. **Files likely affected.** `.github/workflows/*`, `docs/operations/*`, `src/app/api/health/*`.
+5. **Database changes.** None; migrations run per environment.
+6. **API changes.** None.
+7. **Frontend changes.** `/status` reflects real environment state.
+8. **Security requirements.** Least-privilege service accounts, secret manager, TLS everywhere,
+   WAF rules, backup policy, restore drill.
+9. **Automated tests.** Smoke tests against staging; restore verification.
+10. **Browser tests.** Full suite against staging.
+11. **Acceptance criteria.** Staging green end to end; restore drill recorded; cost model signed off.
+12. **External dependencies.** GCP project and billing; Cloudflare zone; domain.
+
+### Stage 8 — Independent verification
+
+1. **Objective.** An evidence-based go/no-go, not a self-assessment.
+2. **Features and modules.** Security review, data-quality audit, accessibility manual pass, load
+   test, incident drill.
+3. **Dependencies.** Stage 7.
+4. **Files likely affected.** Audit registers only.
+5. **Database changes.** None.
+6. **API changes.** None.
+7. **Frontend changes.** None.
+8. **Security requirements.** External review of the threat model and the new surfaces.
+9. **Automated tests.** Load and soak tests at the agreed target.
+10. **Browser tests.** Cross-browser matrix.
+11. **Acceptance criteria.** Every gate in the master prompt has an evidence link; unresolved items
+    are listed as blockers rather than omitted.
+12. **External dependencies.** Reviewer availability.
+
+### First milestone to approve
+
+Stage 1 only: the taxonomy and lifecycle migration. It is additive, reversible, needs no external
+account, and unblocks every later stage. Approval to begin should be explicit, because it changes a
+database enum that existing rows depend on.

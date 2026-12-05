@@ -1204,3 +1204,114 @@ working feature was removed. Frontend work was not started: the only UI-adjacent
   and a `GO`/`NO_GO` decision with `email`, `rateLimit`, `mfa` and `scheduler` as the only
   remaining blockers, and the drill record holds the restore output with every integrity check
   `ok: true`.
+
+## Stage 0 — Global funding platform baseline (2026-12-05)
+
+This section re-baselines the repository against the Global Funding Platform master prompt. It is
+an audit of what exists, not a plan restated as fact.
+
+### Snapshot
+
+| Field | Value |
+|---|---|
+| Branch | `feat/caravan-foundation` |
+| Commit | `48efc0ec2ef28ee93031611b3973b1b816ebc76e` |
+| Published | `main`, `feat/caravan-foundation`, `publish/caravan-funding-platform` all at `48efc0e` on `epejuwon-sketch/Caravan` |
+| Package version | `caravan@0.1.0` (no release tag exists; the version field has not been bumped since the foundation commit) |
+| Tracked files | 736 |
+| Application source | 69,956 lines across `src/**/*.ts{,x}` |
+| Modules | 25 under `src/modules/` |
+| API routes | 88 (`src/app/api/**/route.ts`) |
+| Pages | 52 (`src/app/**/page.tsx`), 12 of them under `/admin` |
+| Database | 96 `pgTable` definitions, 34 migrations in `drizzle/` |
+| Documentation | 22 markdown files at the repository root and in `docs/` |
+| Working tree | clean |
+
+### Baseline gates, run at this commit
+
+| Gate | Command | Result |
+|---|---|---|
+| Unit suite | `npm run test:unit` | **67 files, 710 tests passed**, 12.89 s |
+| Database suite | `npm run test:db` (PostgreSQL 17 installed in the sandbox, fresh database) | **48 files, 527 tests passed** |
+| Migrations | `npm run db:migrate` then `npm run db:status` | **34 applied, 34 expected, `UP_TO_DATE`** on a fresh database |
+| Browser suite | `npx playwright test` after `E2E_FIXTURES_ALLOWED=1 npm run e2e:fixtures` and `npm run e2e:accounts` | **137 tests passed**, 55.8 s, 13 specs |
+| Production build | `npm run build` | exit 0 |
+| Types | `npm run typecheck` | exit 0 |
+| Lint | `npm run lint` | exit 0 |
+| Formatting | `npm run format:check` | clean |
+
+Total automated coverage at this commit: **1,374 tests across three suites, all passing.**
+
+Two setup facts are worth recording because they change what "green" means. The database suite needs
+a running PostgreSQL; the sandbox had none, so a server was installed and `caravan_test` created
+before the suite could run — CI already does this, a developer machine may not. The browser suite
+needs Playwright's Chromium plus both fixture scripts (`e2e:fixtures` for organisations and
+applications, `e2e:accounts` for the three sign-in accounts); running only one of them produces 16
+login timeouts that look like application defects and are not.
+
+### Architecture map
+
+- **Runtime.** Next.js 16.5 App Router, React 19.3, TypeScript 5.9 strict. Route handlers under
+  `src/app/api`, server components for reads, server actions where a mutation needs the form.
+- **Data.** PostgreSQL 17 with Drizzle ORM. 96 tables, 34 versioned SQL migrations, enums in
+  `src/modules/database/schema/enums.ts`, reference tables for countries, currencies, organisation
+  types and sectors.
+- **Auth.** Auth.js v5 with credentials, email verification, password reset, TOTP MFA with
+  step-up for privileged actions, session cookies.
+- **Authorisation.** Capability checks in `src/modules/authz`, `AccessContext` threaded through
+  services, organisation membership with owner/administrator/member/viewer roles.
+- **Domain modules.** `opportunities`, `discovery` (retrieval, parsers, publishers, normalisation,
+  deduplication, governance, scheduling), `assessment` (eligibility), `search`, `applications`
+  (checklist, questions, notes, tasks, awards, budget), `readiness`, `review` (reviewer workflow),
+  `intelligence` (Gemini discovery analysis), `commercial` (plans, subscriptions, Paystack and
+  Flutterwave adapters, entitlements, invoices), `audit`, `privacy`, `retention`, `email`,
+  `contact`, `health`.
+- **Background work.** Scheduler entry point at `/api/cron/discovery`, guarded by a shared secret;
+  no scheduler calls it because no host is provisioned.
+- **Observability.** `/api/health` and `/api/health/ready` report database, email, rate limit, MFA
+  and scheduler state; `/status` renders the readiness report publicly.
+- **Testing.** Vitest in two projects (`unit`, `db`) plus 13 Playwright specs against a production
+  build.
+
+### Position against the master prompt
+
+| Area | State | Evidence | Gap to close |
+|---|---|---|---|
+| Applicant profiles for individuals through institutions | IMPLEMENTED AND TESTED | 10 organisation types, profile fields with per-field purpose, six audience landing pages | Corporate/multinational and public-sector profiles are types, not distinct workflows |
+| Funding taxonomy | PARTIALLY IMPLEMENTED | 16 `financial_instrument` values including grant, loan, equity, guarantee, procurement, fellowship, scholarship, technical assistance, subsidy, research | No concessional, venture capital, accelerator, sponsorship, donation, tax credit, export support, challenge fund, PPP or corporate-supplier distinction |
+| Loan/equity/tender never shown as a grant | IMPLEMENTED AND TESTED | `funding_structure`, `funding_amount_kind`, instrument-specific checks; instrument classification clamps to evidence | Display layer must be re-checked once new instruments land |
+| Exact money and currencies | IMPLEMENTED AND TESTED | Minor units with `BigInt` arithmetic in `commercial/money.ts`; `fundingMinMinor`/`fundingMaxMinor` with a currency FK and a check constraint | No exchange-rate table or conversion display, by design; document that no conversion is shown |
+| Opportunity provenance | IMPLEMENTED AND TESTED | `evidence_claim`, `evidence_source_type`, verification items, last-checked columns, audit events | Field-level provenance exists in the evidence tables; the detail page does not yet expose it per field |
+| Status lifecycle | PARTIALLY IMPLEMENTED | 9 stored statuses: draft, pending_review, verified, published, suspended, withdrawn, rejected, expired, archived | No stored `SOURCE_VERIFIED` vs `ELIGIBILITY_REVIEW` split; `closing_soon` is a sort key, not a status |
+| Deduplication | IMPLEMENTED AND TESTED | `discovery/deduplication`, duplicate decisions enum, tests | Content-similarity matching is heuristic; cross-funder duplicates are not merged |
+| Nigeria-first discovery | PARTIALLY IMPLEMENTED | 10 Nigerian sources in `discovery/nigeria-sources.ts`; 4 active (BOI, LSETF, Find-a-Grant UK, GOV.UK IFS), 1 blocked (SMEDAN), 1 retired (NEPC), 2 under review (NITDA, TETFund) | Coverage is thin against the prompt's federal/state/DFI/bank/foundation list; no state-level pack beyond Lagos |
+| Global discovery | PARTIALLY IMPLEMENTED | 32 official URLs registered across GB, US, CA, AU, NZ, SG, JP, KR, IN, MX, CL, SA plus AfDB, ADB, EU, World Bank; most are `discovered` and inert | Activation requires per-source terms and robots review; no African expansion pack |
+| Source governance | IMPLEMENTED AND TESTED | `source-governance.manifest.json`, `npm run source:manifest -- plan/apply`, review rows, audit events | None for the mechanism; the work is per-source review |
+| Search and filters | IMPLEMENTED AND TESTED | Filters for instrument, country, applicant type, amount, deadline, status; saved searches and alerts | No match-explanation surface ("which rule you satisfy") |
+| Saved opportunities and alerts | IMPLEMENTED AND TESTED | Saved searches, notification preferences, email digest | Delivery depends on an email provider that is not configured |
+| Application readiness | IMPLEMENTED AND TESTED | Checklist, questions, notes, tasks, awards, budget, review states | Document upload is blocked: no object storage, checklist items stay `blocked` |
+| Documents | NOT IMPLEMENTED | No storage adapter; `applications/checklist.ts` states the block explicitly | Needs GCS or equivalent, virus scanning, signed URLs, retention |
+| AURIELA assistant | NOT IMPLEMENTED | No chat route, component or conversation model. Gemini exists only as admin discovery intelligence (`src/modules/intelligence/gemini/*`, `/api/v1/discovery/intelligence`) with budget, redaction and prompt versioning | Whole feature: retrieval, citations, chat UI, privacy, rate limits, audit |
+| Funder workspace | NOT IMPLEMENTED | No funder role, programme publishing, or verification of funders as publishers | Whole feature |
+| Organisation roles | PARTIALLY IMPLEMENTED | owner, administrator, member, viewer | No finance, legal/compliance, programme manager or contributor roles |
+| Admin console | IMPLEMENTED AND TESTED | 12 admin pages: applications, audit, commercial, data-governance, discovery, integrations, intelligence, organisations, readiness, security | No funder verification queue, no scam-report queue |
+| Analytics | PARTIALLY IMPLEMENTED | Admin overview and discovery overview with run statistics | No defined data-quality metric set (stale rate, duplicate rate, coverage) |
+| Payments | IMPLEMENTED BUT NOT LIVE-VERIFIED | Paystack and Flutterwave adapters with signature verification, test-mode assertion, webhook handling, invoices | No live credentials; no live transaction has been run and none should be |
+| Security controls | IMPLEMENTED AND TESTED | MFA with step-up, CSRF, rate limits, upload validation absent by design, audit log, security headers, CSP, secret handling | Threat model needs the new surfaces (AURIELA, uploads, funder publishing) |
+| Deployment | NOT IMPLEMENTED | CI runs format, lint, typecheck, unit tests and build; no deploy job, no GCP or Cloudflare resource exists | Staging and production environments, managed PostgreSQL, object storage, scheduler, secrets |
+| Accessibility | IMPLEMENTED AND TESTED | Contrast, text-zoom and mobile-overflow gates in Playwright | Manual screen-reader pass still outstanding |
+
+### What must not be rebuilt
+
+The opportunity model, evidence and verification tables, discovery pipeline and source governance,
+auth and authorisation, commercial adapters, admin console, audit log and the test suites are sound
+and carry 1,374 passing tests. The master prompt's stages extend them; they do not replace them.
+
+### Stage 0 verdict
+
+The platform is a working, well-tested applicant-side product with a governed discovery pipeline and
+a small but real Nigerian source pack. It is **not** yet the global infrastructure the prompt
+describes: the assistant, the funder side, document handling, the wider taxonomy, expansion country
+packs and any deployment are genuinely absent. Nothing in the repository is fabricated — no
+opportunity counts, funding totals or traction figures are asserted anywhere, and the readiness
+report says `NO_GO`.

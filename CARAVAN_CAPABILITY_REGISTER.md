@@ -369,3 +369,37 @@ been exercised against a live funder page.
 | F-48 | Nigerian publisher pages yield a usable summary and award | VERIFIED | publisher rules for LSETF and BOI: LSETF `programme`, quality 0.94, title "MSME Loan Programme"; BOI Adaptation Fund `programme`, quality 0.94, closes 2026-12-15; live runs 1 draft each, 0 failed (W-21, W-23) | P19.2 |
 | F-49 | A publisher rule may name hub paths, which are refused instead of drafted as one opportunity | TESTED | `hubUrlPatterns` → `classifyPageType` returns `listing`; BOI `/who-we-serve/msmes/` refused with `page_type_listing`; `tests/unit/discovery-publishers.test.ts`, `tests/db/discovery-publishers.test.ts` (W-24) | P19.2 |
 | F-50 | Instrument evidence is clamped to the stored extraction's 400-character cap | TESTED | `sentenceAround` in `classification/instruments.ts`; a live LSETF run failed with `too_big` before the clamp and succeeds after it (W-22) | P19.2 |
+
+## Global platform capability rows (Stage 0, 2026-12-05)
+
+Rows added when the Global Funding Platform master prompt was baselined at `48efc0e`. They record
+the position before any Stage 1 work; later stages revise them.
+
+| ID | Capability | Status | Evidence | Milestone |
+|---|---|---|---|---|
+| GP-01 | Nigeria-first source pack covering federal programmes, DFIs, banks, state funds and export agencies | PARTIALLY_IMPLEMENTED | `discovery/nigeria-sources.ts` holds 10 sources: BOI, DBO, NIRSAL, TETFund, NITDA, SMEDAN, LSETF, NEPC, Bank of Agriculture, AfDB Nigeria. 4 active, 1 blocked (SMEDAN robots defaced), 1 retired (NEPC terms), 2 under review, 2 discovered. Live runs produced drafts from BOI and LSETF (F-47) | Stage 2 |
+| GP-02 | State-level coverage beyond Lagos | NOT_IMPLEMENTED | Only `lagos-state-employment-trust-fund` is registered | Stage 2 |
+| GP-03 | African expansion country packs (Ghana, Kenya, South Africa, Rwanda, Uganda, Egypt) | NOT_IMPLEMENTED | No sources registered for any of these countries; `countries` reference table is present | Stage 6 |
+| GP-04 | Global source registry | PARTIALLY_IMPLEMENTED | 32 official URLs across GB, US, CA, AU, NZ, SG, JP, KR, IN, MX, CL, SA plus AfDB, ADB, EU and World Bank; most are `discovered` and inert by design | Stage 6 |
+| GP-05 | Instrument taxonomy breadth (concessional, VC, accelerator, sponsorship, donation, tax credit, export support, challenge fund, PPP, corporate supplier) | NOT_IMPLEMENTED | `financial_instrument` has 16 values and none of these; adding values is an enum migration | Stage 1 |
+| GP-06 | Loan, equity, guarantee and tender are never presented as grants | TESTED | `funding_structure` and `funding_amount_kind` enums, instrument classification clamped to page evidence (F-40), amount checks in `opportunities` constraints | Stage 1 (re-verify after taxonomy change) |
+| GP-07 | Exact money with ISO currencies and no silent conversion | TESTED | Minor-unit columns, currency FK, `commercial/money.ts` BigInt arithmetic; no exchange-rate table exists, so no conversion can be displayed | Stage 1 |
+| GP-08 | Stored status lifecycle with SOURCE_VERIFIED / ELIGIBILITY_REVIEW distinction | PARTIALLY_IMPLEMENTED | 9 statuses in `opportunity_status`; `closing_soon` is a search sort only | Stage 1 |
+| GP-09 | Field-level provenance on the opportunity detail page | PARTIALLY_IMPLEMENTED | Evidence tables record claim, source type and reviewer; the public detail page does not yet show per-field evidence | Stage 3 |
+| GP-10 | Match explanation ("which rule you satisfy, which is unknown") | NOT_IMPLEMENTED | `assessment` returns an outcome; no per-criterion explanation is rendered | Stage 3 |
+| GP-11 | Document upload and storage | NOT_IMPLEMENTED | No storage adapter; checklist items remain `blocked` until storage exists (`applications/checklist.ts`) | Stage 3 |
+| GP-12 | AURIELA chat surface | NOT_IMPLEMENTED | No route, component, conversation model or retrieval layer | Stage 4 |
+| GP-13 | Grounded retrieval with citations to opportunity records and official sources | NOT_IMPLEMENTED | Gemini is used only for admin discovery analysis with a fixed schema | Stage 4 |
+| GP-14 | Assistant privacy, retention and deletion controls | NOT_IMPLEMENTED | Nothing to control yet | Stage 4 |
+| GP-15 | Assistant rate limits and cost caps | PARTIALLY_IMPLEMENTED | `intelligence/budget.ts` enforces daily spend, request counts and token ceilings for discovery analysis; reusable but not wired to a chat surface | Stage 4 |
+| GP-16 | Funder workspace and programme publishing | NOT_IMPLEMENTED | No funder role, programme model or verification of publishers | Stage 5 |
+| GP-17 | Funder verification queue in admin | NOT_IMPLEMENTED | 12 admin pages exist; none handles funder verification | Stage 5 |
+| GP-18 | Organisation roles for finance, legal/compliance, programme manager, contributor | NOT_IMPLEMENTED | `membership_role` has owner, administrator, member, viewer | Stage 5 |
+| GP-19 | Corporate and public-sector workflows (business units, subsidiaries, procurement) | NOT_IMPLEMENTED | Organisation types exist; no workflow differs for them | Stage 5 |
+| GP-20 | Data-quality metrics (stale rate, duplicate rate, coverage by country) | PARTIALLY_IMPLEMENTED | Discovery overview reports run statistics; no defined metric set with calculation rules | Stage 7 |
+| GP-21 | Google Cloud hosting with managed PostgreSQL, object storage and scheduler | NOT_IMPLEMENTED | No GCP project, no Cloudflare zone, no deploy job in CI | Stage 7 |
+| GP-22 | Staging and production separation with restore drill | NOT_IMPLEMENTED | `db:verify-restore` exists and has run locally only | Stage 7 |
+| GP-23 | Scam and risk indicators on listings | NOT_IMPLEMENTED | No upfront-fee, impersonation or domain-age checks | Stage 3 |
+| GP-24 | Threat model covering assistant, uploads and funder publishing | PARTIALLY_IMPLEMENTED | `docs/SECURITY.md` covers the current surfaces; the new surfaces are not modelled | Stage 8 |
+
+Summary of these 24 rows: TESTED 3, PARTIALLY_IMPLEMENTED 8, NOT_IMPLEMENTED 13.
