@@ -5,7 +5,7 @@
   "sources": [
     {
       "slug": "find-a-grant-uk",
-      "publisher": "Government Digital Service — Find a grant (GOV.UK)",
+      "publisher": "Government Digital Service \u2014 Find a grant (GOV.UK)",
       "countryCode": "GB",
       "domains": ["www.find-government-grants.service.gov.uk"],
       "opportunitiesUrl": "https://www.find-government-grants.service.gov.uk/grants",
@@ -39,7 +39,7 @@
     },
     {
       "slug": "gov-uk-innovation-funding",
-      "publisher": "Innovate UK — Innovation Funding Service (GOV.UK)",
+      "publisher": "Innovate UK \u2014 Innovation Funding Service (GOV.UK)",
       "countryCode": "GB",
       "domains": ["apply-for-innovation-funding.service.gov.uk"],
       "opportunitiesUrl": "https://apply-for-innovation-funding.service.gov.uk/competition/search",
@@ -269,6 +269,41 @@
         "reviewedBy": "OpenHands agent session (accountable: repository owner)",
         "reviewedAt": "2026-12-05",
         "reason": "Held under review: TETFund allocates funding to beneficiary institutions through statutory interventions, and the National Research Fund page describes the 2019 cycle rather than a live call. Applications run through the TERAS portal, which needs an account. No usable open-call listing was found, and reuse terms are unestablished."
+      },
+      "evidenceMaxAgeDays": 180
+    },
+    {
+      "slug": "caravan-curated-register",
+      "publisher": "CARAVAN (register maintained by the platform)",
+      "countryCode": "GB",
+      "domains": ["github.com"],
+      "opportunitiesUrl": "https://github.com/epejuwon-sketch/Caravan/blob/feat/caravan-foundation/governance/opportunity-register.json",
+      "retrieval": {
+        "method": "text",
+        "strategy": "single_page",
+        "pollingIntervalMinutes": 10080,
+        "restrictions": [
+          "Import only: never fetched. The committed register file is the source of record and is imported with --import.",
+          "Every row must carry the funder's own https URL; no aggregator pages.",
+          "A row enters as a draft with quoted claims; verification stays a reviewer decision."
+        ]
+      },
+      "decision": "approved_with_restrictions",
+      "terms": {
+        "status": "permitted",
+        "evidenceUrl": "https://github.com/epejuwon-sketch/Caravan/blob/feat/caravan-foundation/governance/opportunity-register.json",
+        "observed": "The register is the repository's own committed file. No third-party page is fetched under this source, so the terms of the file host are not engaged by a run; the row URLs point at the funder pages a reviewer read."
+      },
+      "robots": {
+        "status": "permitted",
+        "evidenceUrl": "https://github.com/epejuwon-sketch/Caravan/blob/feat/caravan-foundation/governance/opportunity-register.json",
+        "observed": "no_robots_txt",
+        "note": "No robots.txt is read because the source fetches nothing; the record exists so the decision is visible rather than implied."
+      },
+      "review": {
+        "reviewedBy": "OpenHands agent session (accountable: repository owner)",
+        "reviewedAt": "2026-12-05",
+        "reason": "A register a reviewer assembles from official funder pages needs provenance of its own. It is import-only, so it cannot crawl, and every row carries the URL it was read from."
       },
       "evidenceMaxAgeDays": 180
     }

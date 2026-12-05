@@ -30,6 +30,7 @@ import {
   type SourceStatus,
 } from "@/modules/discovery/governance/lifecycle";
 import { sourceHealthReport } from "@/modules/discovery/governance/health";
+import { seedCuratedRegisterSource } from "@/modules/discovery/curated-source";
 import { seedNigerianFundingSources } from "@/modules/discovery/nigeria-sources";
 import {
   findSourceBySlug,
@@ -108,8 +109,12 @@ async function main() {
   try {
     if (options.command === "seed") {
       const result = await seedNigerianFundingSources(db, ADMIN);
+      const curated = await seedCuratedRegisterSource(db, ADMIN);
       console.log(
         `Registered ${result.registered.length} source(s): ${result.registered.join(", ") || "none"}`,
+      );
+      console.log(
+        `Curated register source: ${curated.slug} (${curated.created ? "registered" : "already present"})`,
       );
       console.log(
         `Skipped ${result.skipped.length} source(s) already present: ${result.skipped.join(", ") || "none"}`,

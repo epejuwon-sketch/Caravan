@@ -2,6 +2,7 @@ import "server-only";
 
 import { eq } from "drizzle-orm";
 
+import { AppError } from "@/lib/errors";
 import { requireSystemContext, type AccessContext } from "@/modules/auth/access";
 import type { Database } from "@/modules/database/client";
 import {
@@ -590,6 +591,16 @@ function hostOf(url: string): string {
   }
 }
 
+/**
+ * A register assembled from pages read by hand is imported from its committed
+ * file. Fetching its `baseUrl` would crawl the file host and draft nothing.
+ */
+export function isImportOnlySource(source: { readonly config?: unknown }): boolean {
+  const config = source.config;
+  if (!config || typeof config !== "object" || Array.isArray(config)) return false;
+  return (config as Record<string, unknown>).importOnly === true;
+}
+
 export async function runSource(
   db: Database,
   context: AccessContext,
@@ -598,6 +609,12 @@ export async function runSource(
   dependencies: PipelineDependencies,
 ): Promise<RunSourceResult> {
   requireSystemContext(context, ["discovery", "admin_console"]);
+  if (isImportOnlySource(source)) {
+    throw new AppError(
+      "This source is imported from a committed file; run it with --import.",
+      { code: "CONFLICT" },
+    );
+  }
   const now = dependencies.now?.() ?? new Date();
   const maxDocuments = Math.min(options.maxDocuments ?? 10, HARD_MAX_DOCUMENTS);
   const policy = { allowedDomains: source.allowedDomains };

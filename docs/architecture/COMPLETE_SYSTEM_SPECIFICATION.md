@@ -217,7 +217,7 @@ without a recorded attempt.
 Global AI rules: no autonomous publication; no AI-satisfied checklist item; no external commitment;
 every AI output labelled; provider must not train on CARAVAN data; a kill switch per capability.
 
-## 9. ULTRON integration (not implemented)
+## 9. ULTRON integration (read-only feed implemented)
 
 CARAVAN remains independent. ULTRON is an optional private command centre.
 
@@ -234,7 +234,12 @@ CARAVAN remains independent. ULTRON is an optional private command centre.
 | Revocation        | Immediate; cached tokens invalidated                                                  |
 | Prohibition       | ULTRON must never receive unrestricted access to applicant documents or customer data |
 
-Out of scope until after launch. No ULTRON code is modified by this programme.
+Status (2026-12-03): the read-only feed at `GET /api/v1/integrations/ultron/opportunities`
+is implemented and tested — service credential, `opportunities.read` scope,
+per-credential rate limit, audited reads, published rows only. Webhooks,
+`metrics.read` and per-user consent grants are not implemented; see
+`docs/integrations/ULTRON_FEED.md`. No ULTRON repository is modified by this
+programme.
 
 ## 10. Country configuration
 

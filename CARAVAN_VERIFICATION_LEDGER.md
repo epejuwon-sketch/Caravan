@@ -976,3 +976,33 @@ No opportunity was verified or published in this stage: all rows remain `draft`.
 | W-L5 | A draft carries no `last_source_checked_at`, so the inspection reports `never_checked` (high) | Deliberate: the field feeds the verification freshness rule, where a check within 60 days can stand in for an accepted availability claim. Only a recorded source check may set it, never a crawl. The candidate row keeps `retrieved_at` as the crawl evidence |
 | W-L6 | Award amounts stay empty on 17 of 19 drafts | The pages state conditional, tiered or per-unit figures (W-L1); the reviewer chooses the figure or records the structure |
 | W-L7 | Percentage co-funding is not modelled: the chargepoint page says "75% off the cost" and both drafts leave `cofunding_required` empty | The columns are boolean today; a percentage needs a column and a rule, so it is recorded for P19.2 rather than guessed as `true` |
+
+## §X — P19.3: curated opportunity register, submission gate and ULTRON feed (2026-12-03, branch `feat/caravan-foundation`)
+
+Research detail and excluded candidates: `CARAVAN_OPPORTUNITY_RESEARCH_REGISTER.md`.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| W-26 | Nine real programmes were researched from official funder pages and recorded with their own URL, provider, geography, dates and funding wording | `governance/opportunity-register.json`; pages read by hand on 2026-12-03 | 9 rows, all `https` funder pages (UKRI ×8, PTDF ×1); every figure copied, none converted | VERIFIED |
+| W-27 | The register is a discovery source, not a publication list | `npm run source:govern -- seed --slug caravan-curated-register`; `psql` on `discovery_sources` | one source row, `status = active`, `reliability = official_primary`, terms and robots `permitted` with the committed file as evidence | VERIFIED |
+| W-28 | Import creates drafts with evidence, and dedupes against existing records | `npm run discovery:run -- --source caravan-curated-register --import governance/opportunity-register.json` (dry run, then live) | dry run 9 retrieved / 9 extracted / 0 failed; live run 9 extracted, 3 duplicate matches, 6 new drafts | VERIFIED |
+| W-29 | Duplicate matches are recorded for review, not merged | `psql` on `discovery_candidate_matches` | 4 rows `pending_review`: ADOPT Round 11 and RoR Security Hub at 1000 bp (re-discoveries of records drafted from the UKRI source), AI hardware strand 2 at 728 bp and strand one at 898 bp against the strand 2 record | VERIFIED |
+| W-30 | Every imported draft carries its evidence claims | `psql` on `opportunity_evidence` grouped by opportunity | 6–10 claims per draft across 8 claim kinds (provider identity, purpose, deadline, amount, eligibility…) | VERIFIED |
+| W-31 | The submission gate refuses records a reviewer cannot judge | `npm run register:submit` (report) | 20 drafts: 13 ready, 7 held — held for "no closing or opening date evidenced" and/or an unresolved duplicate match | VERIFIED |
+| W-32 | Ready records reach the review queue and stop there | `npm run register:submit -- --apply`; `select status, count(*) from opportunities` | 13 `pending_review`, 7 `draft`; no record was verified or published by the command | VERIFIED |
+| W-33 | The ULTRON feed is closed unless a service credential is configured and presented | `tests/unit/ultron-credential.test.ts`; `tests/api/ultron-feed.test.ts` | 503 when unset, 401 when wrong, scope `opportunities.read` when correct; both refusals happen before the database is touched | TESTED |
+| W-34 | The feed exposes published rows only, with a fixed field list | `tests/db/ultron-feed.test.ts` | a published record appears, a draft does not; the key set is asserted exactly; page size clamps to 50; country filter works | TESTED |
+| W-36 | The register source cannot be crawled, only imported | `npm run discovery:run -- --source caravan-curated-register` with `DISCOVERY_ENABLED=true DISCOVERY_ALLOW_NETWORK=true`; `tests/unit/discovery-import-only.test.ts` | `discovery_run_failed: "This source is imported from a committed file; run it with --import."`; the helper returns false for a missing, empty or non-boolean flag | VERIFIED |
+| W-37 | The register source's decision is committed, not only in the database | `npm run source:manifest -- validate/plan/apply --confirm`; `psql` on `discovery_sources` | manifest entry `approved_with_restrictions` (import-only, official-URL rule); plan first refused because the database review was newer, then applied after the dates were aligned; the row now carries the opportunities URL, the three restrictions and `importOnly: true` | VERIFIED |
+| W-35 | Every gate passes after P19.3 | `npm run typecheck`; `npm run lint`; `npm run format:check`; `npm run test:unit`; `npm run test:db`; `npm run build` | unit + API 605/605 (57 files); database 464/464 (41 files); typecheck, lint, format and build clean | VERIFIED |
+
+### Limitations recorded, not fixed
+
+| ID | Limitation | Why it is not a defect |
+|---|---|---|
+| W-L8 | A page that states several figures ("up to £5 million", "£50,000–£200,000") keeps every statement but leaves the normalised award empty, so the record shows no `award_amount` claim | The statements are stored with their wording; choosing one as "the award" would be a guess. The gate warns instead of blocking, and a reviewer sets the structure |
+| W-L9 | PTDF states its deadline as "three calendar months from the first date of publication", so `closes_at` is empty | Recording an invented date would be fabrication. The rule is in the record and the reviewer sets the date |
+| W-L10 | Nigerian coverage in the register is one record | The Nigerian candidates researched were either not open, not retrievable, or not yet cleared by source policy; each is listed with its reason in the research register |
+| W-L13 | The public catalogue and the ULTRON feed are empty in this environment, because no record has been verified and published | 20 opportunities exist (13 `pending_review`, 7 `draft`) and 0 are `published`. That is the pipeline working as designed — verification is a person's decision — not a failure, and it is why no opportunity is claimed as live |
+| W-L12 | Title similarity matches "strand one" to "strand two" of the same programme (898 bp), which is a different call | The match is a question for a reviewer, not a merge: nothing is combined automatically, and the record stays `pending_review` until a person decides. A strand-aware rule belongs with the duplicate-scoring work |
+| W-L11 | The ULTRON credential is a single environment secret, not a table of revocable per-client credentials | Rotation is a redeploy and there is one consumer. A credential table, `metrics.read` and signed webhooks are the next prompt's work |

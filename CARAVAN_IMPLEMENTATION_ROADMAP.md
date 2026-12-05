@@ -945,7 +945,18 @@ are corrected (W-D12).
    **P19.2c** the funding-type keyword priority (`award` still outranks `grant`, W-L2).
    Publishing from a Nigerian source stays blocked until its rule is reviewed against the
    draft it produces.
-3. **P19.3** Live AI verification with a real key in a non-production environment, plus a
+3. **P19.3** Landed: the verified opportunity register. Nine real programmes were researched
+   from official funder pages and committed as `governance/opportunity-register.json`, imported
+   through a source of their own (`caravan-curated-register`), and turned into drafts with
+   evidence claims; three re-discovered records were left as duplicate matches for a reviewer.
+   A submission gate (`npm run register:submit`) now decides what a reviewer sees: 13 of 20
+   drafts queued, 7 held. The ULTRON command-centre link exists as a read-only, audited feed
+   (`GET /api/v1/integrations/ultron/opportunities`) closed unless a service credential is
+   configured. Evidence: ledger §X, `CARAVAN_OPPORTUNITY_RESEARCH_REGISTER.md`,
+   `docs/integrations/ULTRON_FEED.md`. Carried forward: the three pending duplicate decisions
+   (a reviewer action, not a code change), the multi-figure award normalisation (W-L8), and
+   `metrics.read` plus signed webhooks for ULTRON (W-L11).
+   **P19.3a** Live AI verification with a real key in a non-production environment, plus a
    recorded cost/latency budget.
 4. **P19.4** Closed by P19.1a: the pilot drafts created before V-D3/V-D4 were re-derived from
    their pages, so no stale closing date remains (V-L3 → W-10).

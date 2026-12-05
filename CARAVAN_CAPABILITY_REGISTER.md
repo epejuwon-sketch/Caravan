@@ -29,7 +29,9 @@
 
 Total capability rows: 151. Counts exclude the blocked-dependency table, which lists prerequisites rather than capabilities. Counts last recomputed at P08 by parsing every capability row in this file.
 
-Last updated: Prompt 08/09 enterprise administration and commercial governance (branch `feat/caravan-foundation`, 2026-12-04); rows C-01…C-09, AD-01…AD-13, G-10 and the commercial/admin sections changed, so the summary counts above are stale from P09 onwards. Evidence is in `CARAVAN_VERIFICATION_LEDGER.md` §U. Prior update: P08 human verification (branch `p08-human-verification`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I, P05 in §J, P05-1 in §K, P06 in §L, P06-1 in §M, P07 in §N and P08 in §O. VERIFIED still means "exercised locally against a production build", not "deployed": nothing is deployed and no transactional email provider is connected.
+Last updated: P19.3 curated opportunity register, submission gate and ULTRON read-only feed (branch `feat/caravan-foundation`, 2026-12-03); rows D-24…D-26 added. Evidence is in `CARAVAN_VERIFICATION_LEDGER.md` §X.
+
+Prior update: Prompt 08/09 enterprise administration and commercial governance (branch `feat/caravan-foundation`, 2026-12-04); rows C-01…C-09, AD-01…AD-13, G-10 and the commercial/admin sections changed, so the summary counts above are stale from P09 onwards. Evidence is in `CARAVAN_VERIFICATION_LEDGER.md` §U. Prior update: P08 human verification (branch `p08-human-verification`, 2026-12-03). Evidence for P02 is in `CARAVAN_VERIFICATION_LEDGER.md` §G, P03 in §H, P04 in §I, P05 in §J, P05-1 in §K, P06 in §L, P06-1 in §M, P07 in §N and P08 in §O. VERIFIED still means "exercised locally against a production build", not "deployed": nothing is deployed and no transactional email provider is connected.
 
 ## Platform foundation
 
@@ -275,6 +277,9 @@ been exercised against a live funder page.
 | D-21 | JavaScript-rendered page support | NOT_IMPLEMENTED | No headless browser; such pages simply yield no candidate and a recorded warning | P08+ |
 | D-22 | Recursive crawling | NOT_IMPLEMENTED | Deliberately absent; only programme-like links from a registered page are followed | P08+ |
 | D-23 | Automatic staleness downgrade of published records | PARTIALLY_IMPLEMENTED | Drift is detected and recorded per candidate, but nothing demotes or re-checks a published opportunity automatically (N-10) | P08 |
+| D-24 | Committed opportunity register imported as its own source | VERIFIED | `governance/opportunity-register.json` (9 rows, official URLs only) imported through source `caravan-curated-register`; 9 extracted, 3 duplicate matches, 6 drafts, each with 6–10 evidence claims (W-26…W-30) | P19.3 |
+| D-25 | Evidence gate between discovery and the review queue | VERIFIED | `npm run register:submit` requires a cited source, `provider_identity` and `programme_purpose` claims, an availability claim (or a stated deadline rule) and no unresolved duplicate match; 13 of 20 drafts queued, 7 held (W-31, W-32) | P19.3 |
+| D-26 | ULTRON read-only catalogue feed | TESTED | `GET /api/v1/integrations/ultron/opportunities`: service credential, `opportunities.read` scope, per-credential rate limit, audited reads, published rows only with a fixed field list (W-33, W-34) | P19.3 |
 | E-01 | Financial instrument taxonomy and derivation | TESTED | 10 instruments; `deriveInstrument` maps an opportunity type plus a funding structure to one instrument; `checkInstrumentConsistency` flags a repayable structure labelled as a grant; `published_without_instrument` is a data-quality code (Q-1) | P09 |
 | E-02 | Weighted full-text search over published opportunities | TESTED | `search_vector` with title/summary/description/provider weights, GIN index, `websearch_to_tsquery` plus trigram fallback; only `published` rows are visible (Q-2, Q-3) | P09 |
 | E-03 | Keyword search filters, not just ranks | TESTED | A query is a predicate (FTS, title ILIKE, provider ILIKE, trigram similarity); a query with SQL metacharacters or `%` returns 0 rather than everything (Q-3) | P09 |

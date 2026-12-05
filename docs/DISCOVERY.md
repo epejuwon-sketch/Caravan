@@ -274,6 +274,43 @@ CSV columns: `title`, `url` (required), `provider`, `summary`, `deadline`,
 An invalid row fails on its own and is reported; the rest of the file is still
 imported, and the run is `partial`.
 
+### 11.1 The committed register
+
+`governance/opportunity-register.json` is the register CARAVAN maintains itself.
+It is imported through a source of its own so that its provenance is visible in
+`discovery_sources` rather than implied:
+
+```bash
+npm run source:govern -- seed --slug caravan-curated-register   # idempotent
+npm run source:govern -- check --slug caravan-curated-register --url <url>
+npm run source:govern -- transition --slug caravan-curated-register --to under_review
+npm run source:govern -- transition --slug caravan-curated-register --to active
+npm run discovery:run -- --source caravan-curated-register \
+  --import governance/opportunity-register.json --dry-run
+```
+
+`seedCuratedRegisterSource` records terms and robots as permitted on the basis
+of the committed file — the source fetches no page, so the register is the
+evidence. The source is seeded with `config.importOnly = true`, and `runSource`
+refuses any run of an import-only source, so a scheduled or manual run without
+`--import` fails with a CONFLICT instead of crawling the file host. `tests/unit/opportunity-register.test.ts` checks every row against
+`curatedRowSchema`, requires an `https` official URL, a provider, a summary and
+an eligibility scope, and refuses a repeated URL.
+
+### 11.2 Evidence gate before the review queue
+
+```bash
+npm run register:submit            # report
+npm run register:submit -- --apply # queue the records that pass
+```
+
+A draft is queued only when it cites a source, carries `provider_identity` and
+`programme_purpose` claims, states availability (a `deadline` or `opening_date`
+claim, a `closes_at`, or wording that states the deadline as a rule), and has no
+unresolved duplicate match. A missing amount is a warning: many funders state a
+share of a fund rather than an award. Submission moves the record to
+`pending_review`; verification and publication remain a reviewer's decision.
+
 ## 12. Partner adapters
 
 `connectors/adapter.ts` defines `OpportunitySourceAdapter`: a pure
