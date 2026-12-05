@@ -134,6 +134,7 @@ export async function buildOpportunityInspection(
           outcome: opportunityVerifications.outcome,
           createdAt: opportunityVerifications.createdAt,
           reason: opportunityVerifications.reason,
+          reviewerUserId: opportunityVerifications.reviewerUserId,
         })
         .from(opportunityVerifications)
         .where(eq(opportunityVerifications.opportunityId, o.id))
@@ -177,6 +178,18 @@ export async function buildOpportunityInspection(
       code: "never_checked",
       severity: "high",
       message: "The source has never been checked.",
+    });
+  }
+  if (
+    o.status === "verified" &&
+    verification[0]?.outcome === "verified" &&
+    verification[0].reviewerUserId === actor.userId
+  ) {
+    issues.push({
+      code: "publication_requires_second_reviewer",
+      severity: "high",
+      message:
+        "You verified this record. A different reviewer must publish it.",
     });
   }
 

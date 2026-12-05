@@ -243,6 +243,72 @@ describe("publication", () => {
     expect((error as AppError).code).toBe("FORBIDDEN");
   });
 
+  it("refuses to let the verifier publish the record they verified", async () => {
+    const setup = await makeReviewableOpportunity({ slug: "publish-second-person" });
+    const both = await makeReviewerAccount("verify-and-publish@example.com", [
+      "review_queue.read",
+      "review_opportunity.verify",
+      "review_opportunity.publish",
+    ]);
+
+    await verifyOpportunity(getDatabase(), both.actor, {
+      opportunityId: setup.opportunityId,
+      checklist: fullChecklist(setup.evidenceIds),
+      reason: "Checklist complete.",
+    });
+
+    const error = await captureError(
+      publishOpportunity(getDatabase(), both.actor, {
+        opportunityId: setup.opportunityId,
+        reason: "Publishing my own verification.",
+      }),
+    );
+    expect((error as AppError).code).toBe("FORBIDDEN");
+    expect((error as AppError).details).toMatchObject({
+      reason: "SECOND_PERSON_REQUIRED",
+    });
+
+    const [row] = await getDatabase()
+      .select({ status: opportunities.status })
+      .from(opportunities)
+      .where(eq(opportunities.id, setup.opportunityId));
+    expect(row?.status).toBe("verified");
+  });
+
+  it("lets a different reviewer publish and records both identities", async () => {
+    const setup = await makeReviewableOpportunity({ slug: "publish-by-other" });
+    const verifier = await makeReviewerAccount("verifier-only@example.com", [
+      "review_queue.read",
+      "review_opportunity.verify",
+    ]);
+    await verifyOpportunity(getDatabase(), verifier.actor, {
+      opportunityId: setup.opportunityId,
+      checklist: fullChecklist(setup.evidenceIds),
+      reason: "Checklist complete.",
+    });
+
+    const publisher = await makeReviewerAccount("publisher-only@example.com", [
+      "review_opportunity.publish",
+    ]);
+    await publishOpportunity(getDatabase(), publisher.actor, {
+      opportunityId: setup.opportunityId,
+      reason: "Second-person approval.",
+    });
+
+    const [row] = await getDatabase()
+      .select({ status: opportunities.status })
+      .from(opportunities)
+      .where(eq(opportunities.id, setup.opportunityId));
+    expect(row?.status).toBe("published");
+
+    const [event] = await getSqlClient().unsafe<{ metadata: unknown }[]>(
+      `select metadata from audit_events
+        where event_type = 'opportunity.published' and entity_id = $1`,
+      [setup.opportunityId],
+    );
+    expect(event?.metadata).toMatchObject({ verifiedBy: verifier.id });
+  });
+
   it("publishes a verified record and records the audit event", async () => {
     const setup = await publishSetup("publish-ok");
     const [row] = await getDatabase()

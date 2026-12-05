@@ -362,6 +362,15 @@ export async function publishOpportunity(
     });
   }
 
+  // Publication needs a second person: the reviewer whose verification made
+  // this record publishable cannot also be the one who publishes it.
+  if (latest.reviewerUserId === publisher.userId) {
+    throw new AppError(
+      "Publication needs a second reviewer. The reviewer who verified this record cannot publish it.",
+      { code: "FORBIDDEN", details: { reason: "SECOND_PERSON_REQUIRED" } },
+    );
+  }
+
   const checkedAt = context.opportunity.last_source_checked_at;
   const stale =
     !checkedAt ||
@@ -383,7 +392,10 @@ export async function publishOpportunity(
       entityId: context.opportunity.id,
       actorType: "user",
       actorUserId: publisher.userId,
-      metadata: { slug: context.opportunity.slug },
+      metadata: {
+        slug: context.opportunity.slug,
+        verifiedBy: latest.reviewerUserId,
+      },
     },
   });
 

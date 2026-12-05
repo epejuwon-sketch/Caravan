@@ -29,7 +29,10 @@ discovered (candidate) ─┐
 - `verified` means a reviewer checked a fixed checklist and each item is backed by an
   accepted claim from an accepted source.
 - `published` is a separate, separately permissioned decision. It additionally requires the
-  last successful source check to be no more than 60 days old.
+  last successful source check to be no more than 60 days old, and a **second person**: the
+  reviewer whose verification made the record publishable cannot publish it. The refusal is
+  `FORBIDDEN` with `reason: SECOND_PERSON_REQUIRED`, and the publication audit event records
+  both identities (`actorUserId` for the publisher, `verifiedBy` for the verifier).
 - `suspended` removes a published record from the public catalogue while keeping its history;
   it is how a material source change is handled without pretending the record is still true.
 - `withdrawn` records that the funder pulled the programme. `published_at` is preserved so the
