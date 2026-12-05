@@ -836,11 +836,25 @@ policy refusals counted in `rejected_count` instead of `failed_count`, and a chr
 that no longer yields a draft. Existing drafts are re-derived with
 `npm run drafts:remediate` — 8 rows updated, all still `draft` (ledger §W).
 
+The container was rebuilt during this stage and the local database was lost. PostgreSQL 17.12
+was reinstalled, the 27 migrations and both seeds replayed, both pilot sources reviewed and
+activated again, and both pilots re-run: the committed extractor reproduces the recorded counts
+(5 and 4 documents, 8 drafts, one policy rejection, no failures) on an empty database (W-15).
+The governance decisions that lived only in the database are recorded as R-185; a committed
+manifest that `source:govern` can apply is the fix. `docs/DISCOVERY.md` documented `--source`
+where the script requires `--slug`, and omitted the `under_review` step activation needs; both
+are corrected (W-D12).
+
 **Carried forward (in order).**
 
-1. **P19.1** Governance review and activation of the highest-value sources, starting with the
-   four UK entries and the three pan-African ones; one review row, evidence URL and audit event
-   per source, then one pilot run each.
+1. **P19.1** Governance review and activation of the highest-value sources: the four UK entries
+   and the three pan-African ones in the global registry, then the Nigerian registry
+   (`source:govern seed`). A read-only probe of six Nigerian sources on 2026-12-05 returned
+   HTTP 200 with 46–332 opportunity links each — `lagos-state-employment-trust-fund`,
+   `nigerian-export-promotion-council`, `bank-of-industry`, `smedan`, `nitda`, `tetfund` — so
+   all six are candidates for review. One review row, evidence URL and audit event per source,
+   then one pilot run each; Nigerian portals are likely to need per-publisher rules (P19.2)
+   before their drafts are usable.
 2. **P19.2** Per-publisher extraction rules: prefer the article body over navigation for
    `summary`/`description`, model multi-tier award amounts (F-43), and decide the funding-type
    keyword priority (`award` currently outranks `grant`, W-L2).
