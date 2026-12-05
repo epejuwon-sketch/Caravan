@@ -107,3 +107,64 @@ describe("locateExcerpt", () => {
     expect(locateExcerpt(TEXT, "NG")).toBeNull();
   });
 });
+
+describe("a scheme figure is never the award", () => {
+  const page = (text: string) =>
+    extractOpportunity(
+      documentFromHtml(
+        `<html><head><title>Test Fund</title></head><body><p>${text}</p></body></html>`,
+        "https://example.org/fund",
+      ),
+    );
+
+  it("keeps a pool out of the award columns when an award follows it", () => {
+    const extraction = page(
+      "A total programme pool of NGN 250,000,000 is available. Awards of up to NGN 5,000,000 per beneficiary are offered.",
+    );
+
+    expect(extraction.funding.maxMinor.value).toBe(500_000_000);
+    expect(extraction.funding.maxMinor.value).not.toBe(25_000_000_000);
+    expect(extraction.funding.statements.map((s) => s.kind)).toContain("programme_pool");
+  });
+
+  it("leaves the award columns empty when the page states only a pool", () => {
+    const extraction = page(
+      "A total programme pool of NGN 250,000,000 is available this year.",
+    );
+
+    expect(extraction.funding.minMinor.value).toBeNull();
+    expect(extraction.funding.maxMinor.value).toBeNull();
+    expect(extraction.funding.fixedMinor.value).toBeNull();
+    expect(extraction.funding.statements).toHaveLength(1);
+    expect(extraction.funding.statements[0]?.kind).toBe("programme_pool");
+  });
+
+  it("never presents a project-cost ceiling as a grant", () => {
+    const extraction = page(
+      "The maximum project cost is NGN 20,000,000. Grants of up to NGN 4,000,000 are available.",
+    );
+
+    expect(extraction.funding.maxMinor.value).toBe(400_000_000);
+    expect(extraction.funding.statements.map((s) => s.kind)).toContain(
+      "maximum_project_cost",
+    );
+  });
+
+  it("reads a total programme budget as its own kind, not as a pool", () => {
+    const money = extractMoney("The total programme budget is NGN 2,000,000,000.");
+    expect(money.amounts[0]?.qualifier).toBe("programme_budget");
+
+    const extraction = page("The total programme budget is NGN 2,000,000,000.");
+    expect(extraction.funding.statements[0]?.kind).toBe("programme_budget");
+    expect(extraction.funding.fixedMinor.value).toBeNull();
+  });
+
+  it("reports two different awards as ambiguous rather than picking one", () => {
+    const extraction = page(
+      "Grants of up to NGN 5,000,000 are offered. Awards of up to NGN 9,000,000 are offered to cooperatives.",
+    );
+
+    expect(extraction.funding.maxMinor.status).toBe("ambiguous");
+    expect(extraction.funding.maxMinor.value).toBeNull();
+  });
+});

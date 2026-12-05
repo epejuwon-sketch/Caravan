@@ -14,6 +14,7 @@ import {
 } from "../normalisation/date";
 import {
   extractMoney,
+  isAwardQualifier,
   isUnitRateContext,
   sentenceAround,
   type MoneyExtraction,
@@ -102,6 +103,7 @@ export type FundingStatementKind =
   | "fixed"
   | "per_beneficiary"
   | "programme_pool"
+  | "programme_budget"
   | "maximum_project_cost"
   | "match_requirement"
   | "per_project"
@@ -156,6 +158,8 @@ function statementKind(amount: {
       return "per_beneficiary";
     case "programme_pool":
       return "programme_pool";
+    case "programme_budget":
+      return "programme_budget";
     case "maximum_project_cost":
       return "maximum_project_cost";
     case "match_requirement":
@@ -376,9 +380,16 @@ function fundingFields(
     rates: extras.rates,
     instrument: extras.instrument,
   };
+  // A pool, a programme budget, a match requirement or a project-cost ceiling
+  // describes the scheme, not an award. Only an award-like figure may fill the
+  // normalised award columns; the rest stay in the statements, where each keeps
+  // its own meaning.
+  const awardAmounts = money.amounts.filter((entry) => isAwardQualifier(entry.qualifier));
+  const rangeIsAward =
+    money.range !== null && awardAmounts.length === money.amounts.length;
   const leadsWithUnitRate =
-    money.amounts.length > 0 && isUnitRateContext(money.amounts[0]!.context);
-  if (money.range) {
+    awardAmounts.length > 0 && isUnitRateContext(awardAmounts[0]!.context);
+  if (rangeIsAward && money.range) {
     return {
       kind: { value: "range", status: "found", raw: null },
       currencyCode: { value: money.range.currencyCode, status: "found", raw: null },
@@ -390,7 +401,7 @@ function fundingFields(
     };
   }
 
-  const amount = money.amounts[0];
+  const amount = awardAmounts[0];
   if (!amount) {
     return {
       kind: NOT_STATED(),
@@ -403,12 +414,15 @@ function fundingFields(
     };
   }
 
-  if (money.ambiguous || leadsWithUnitRate) {
+  // Two different award figures with no stated range are ambiguous even when
+  // the page's only other number was a pool.
+  const awardValues = new Set(awardAmounts.map((entry) => entry.minorUnits));
+  if (money.ambiguous || leadsWithUnitRate || awardValues.size > 1) {
     return {
       kind: {
         value: null,
         status: "ambiguous",
-        raw: ambiguousRaw(money.amounts.map((a) => a.raw)),
+        raw: ambiguousRaw(awardAmounts.map((a) => a.raw)),
       },
       currencyCode: { value: null, status: "ambiguous", raw: null },
       minMinor: { value: null, status: "ambiguous", raw: null },

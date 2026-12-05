@@ -1,0 +1,3 @@
+ALTER TYPE "public"."funding_amount_kind" ADD VALUE 'programme_budget' BEFORE 'maximum_project_cost';--> statement-breakpoint
+ALTER TABLE "opportunity_funding_amounts" DROP CONSTRAINT "opportunity_funding_amounts_rate_kind";--> statement-breakpoint
+ALTER TABLE "opportunity_funding_amounts" ADD CONSTRAINT "opportunity_funding_amounts_rate_kind" CHECK ("opportunity_funding_amounts"."basis_points" is null or "opportunity_funding_amounts"."kind"::text in ('funding_percentage', 'match_requirement'));

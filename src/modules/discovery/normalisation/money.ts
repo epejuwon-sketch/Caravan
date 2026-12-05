@@ -32,10 +32,15 @@ const SCALES: Readonly<Record<string, bigint>> = {
 const CEILING = 1_000_000_000_000_000;
 
 const QUALIFIER_PATTERNS: readonly [AmountQualifier, RegExp][] = [
+  // A programme's own budget and the pool set aside for one call are different
+  // facts: the first describes the whole scheme, the second what this round can
+  // pay. Budget is matched first so "total programme budget" is not read as a
+  // pool, and "pool" is matched only when the wording says pool.
   [
-    "programme_pool",
-    /\b(?:total (?:fund|pool|budget)|programme (?:pool|budget|fund)|pool of|fund size)\b/i,
+    "programme_budget",
+    /\b(?:total (?:fund|budget)|programme (?:budget|fund)|total programme (?:budget|funding)|overall (?:budget|fund)|fund size)\b/i,
   ],
+  ["programme_pool", /\b(?:pool of|total pool|programme pool|funding pool|a pool)\b/i],
   [
     "match_requirement",
     /\b(?:match(?:ing)?[- ](?:fund(?:s|ing)?|contribution)|co-?funding|matched funding|match of)\b/i,
@@ -118,12 +123,30 @@ export interface ParsedAmount {
 export type AmountQualifier =
   | "per_beneficiary"
   | "programme_pool"
+  | "programme_budget"
   | "match_requirement"
   | "maximum_project_cost"
   | "per_project"
   | "maximum"
   | "minimum"
   | null;
+
+/**
+ * Figures that describe a scheme rather than an award. A pool, a programme
+ * budget, a match requirement or a project-cost ceiling says what the money is
+ * for; storing any of them as the award would overstate what one applicant can
+ * receive.
+ */
+const SCHEME_QUALIFIERS: ReadonlySet<AmountQualifier> = new Set<AmountQualifier>([
+  "programme_pool",
+  "programme_budget",
+  "match_requirement",
+  "maximum_project_cost",
+]);
+
+export function isAwardQualifier(qualifier: AmountQualifier): boolean {
+  return !SCHEME_QUALIFIERS.has(qualifier);
+}
 
 export interface MoneyExtraction {
   readonly amounts: readonly ParsedAmount[];

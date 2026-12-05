@@ -1,6 +1,18 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { AppError } from "@/lib/errors";
 import {
@@ -16,6 +28,7 @@ import {
   opportunityBeneficiaryTypes,
   opportunityCategories,
   opportunityCountries,
+  opportunityEvidence,
   opportunityFundingAmounts,
   opportunityRequiredDocuments,
   opportunitySources,
@@ -674,6 +687,9 @@ export async function findPublishedOpportunityBySlug(
         asc(opportunityRequiredDocuments.documentCategorySlug),
       );
 
+    // A statement the review has not accepted, or has rejected, is not shown on
+    // a public page. Only an accepted claim, or a statement a reviewer entered
+    // by hand with no claim attached, can be read by an applicant.
     const statements = await tx
       .select({
         kind: opportunityFundingAmounts.kind,
@@ -688,7 +704,19 @@ export async function findPublishedOpportunityBySlug(
         sourceWording: opportunityFundingAmounts.sourceWording,
       })
       .from(opportunityFundingAmounts)
-      .where(eq(opportunityFundingAmounts.opportunityId, opportunity.id))
+      .leftJoin(
+        opportunityEvidence,
+        eq(opportunityEvidence.id, opportunityFundingAmounts.evidenceId),
+      )
+      .where(
+        and(
+          eq(opportunityFundingAmounts.opportunityId, opportunity.id),
+          or(
+            isNull(opportunityFundingAmounts.evidenceId),
+            eq(opportunityEvidence.status, "accepted"),
+          ),
+        ),
+      )
       .orderBy(asc(opportunityFundingAmounts.sortOrder));
 
     const sources = await tx

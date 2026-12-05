@@ -10,6 +10,7 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
   per_applicant: "per applicant",
   per_project: "per project",
   programme_pool: "total programme pool",
+  programme_budget: "total programme budget",
   maximum_project_cost: "maximum project cost",
   eligible_cost_minimum: "minimum eligible cost",
   eligible_cost_maximum: "maximum eligible cost",

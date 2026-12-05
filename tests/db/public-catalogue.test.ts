@@ -1,6 +1,11 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { getDatabase } from "@/modules/database/client";
+import {
+  opportunityEvidence,
+  opportunityFundingAmounts,
+  opportunitySources,
+} from "@/modules/database/schema";
 import { runMigrations } from "@/modules/database/migrations";
 import * as repo from "@/modules/database/repositories";
 import { seedReferenceData } from "@/modules/database/seed/reference-data";
@@ -207,5 +212,108 @@ describe("public catalogue", () => {
       "registration-certificate",
     ]);
     expect(detail?.sources).toHaveLength(1);
+  });
+});
+
+describe("public funding statements", () => {
+  async function addEvidence(
+    opportunityId: string,
+    status: "pending" | "accepted" | "rejected",
+    reviewerId: string,
+  ): Promise<string> {
+    const db = getDatabase();
+    const [source] = await db
+      .insert(opportunitySources)
+      .values({
+        opportunityId,
+        sourceUrl: `https://funder.example.com/${status}-${Math.random().toString(36).slice(2)}`,
+        sourceTitle: "Official programme page",
+        sourceType: "provider_page",
+        status: "accepted",
+        retrievedAt: new Date(),
+        lastCheckedAt: new Date(),
+        reviewerUserId: reviewerId,
+        reviewedAt: new Date(),
+      })
+      .returning({ id: opportunitySources.id });
+
+    const [evidence] = await db
+      .insert(opportunityEvidence)
+      .values({
+        opportunityId,
+        sourceId: source!.id,
+        claim: "award_amount",
+        valueText: "A figure the page states.",
+        excerpt: "A figure the page states.",
+        status,
+        ...(status === "accepted"
+          ? { reviewerUserId: reviewerId, reviewedAt: new Date() }
+          : {}),
+      })
+      .returning({ id: opportunityEvidence.id });
+    return evidence!.id;
+  }
+
+  it("shows only accepted statements, and never a pending or rejected one", async () => {
+    const { opportunity, reviewerId } = await makePublishedOpportunity({
+      slug: "statement-visibility",
+      title: "Statement visibility grant",
+      provider: { slug: "visibility-funder", officialName: "Visibility Funder" },
+    });
+    const db = getDatabase();
+
+    const acceptedId = await addEvidence(opportunity.id, "accepted", reviewerId);
+    const pendingId = await addEvidence(opportunity.id, "pending", reviewerId);
+    const rejectedId = await addEvidence(opportunity.id, "rejected", reviewerId);
+
+    await db.insert(opportunityFundingAmounts).values([
+      {
+        opportunityId: opportunity.id,
+        kind: "programme_pool",
+        amountMinor: 250_000_000,
+        currencyCode: "NGN",
+        sourceWording: "A total programme pool of ₦2,500,000 is available.",
+        evidenceId: acceptedId,
+        sortOrder: 0,
+      },
+      {
+        opportunityId: opportunity.id,
+        kind: "maximum",
+        amountMinor: 5_000_000,
+        currencyCode: "NGN",
+        sourceWording: "Awards of up to ₦50,000 are offered.",
+        evidenceId: pendingId,
+        sortOrder: 1,
+      },
+      {
+        opportunityId: opportunity.id,
+        kind: "fixed",
+        amountMinor: 900_000_000,
+        currencyCode: "NGN",
+        sourceWording: "Each winner receives ₦9,000,000.",
+        evidenceId: rejectedId,
+        sortOrder: 2,
+      },
+      {
+        opportunityId: opportunity.id,
+        kind: "minimum",
+        amountMinor: 1_000_000,
+        currencyCode: "NGN",
+        sourceWording: "The smallest award is ₦10,000.",
+        sortOrder: 3,
+      },
+    ]);
+
+    const detail = await getPublicOpportunity(getDatabase(), "statement-visibility");
+    expect(detail?.fundingStatements.map((row) => row.kind).sort()).toEqual([
+      "minimum",
+      "programme_pool",
+    ]);
+    expect(detail?.fundingStatements.some((row) => row.amountMinor === 900_000_000)).toBe(
+      false,
+    );
+    expect(detail?.fundingStatements.some((row) => row.amountMinor === 5_000_000)).toBe(
+      false,
+    );
   });
 });

@@ -150,3 +150,46 @@ describe("statement descriptions", () => {
     ).toBe("₦500,000.00 maximum project cost");
   });
 });
+
+describe("statement wording", () => {
+  const base = {
+    amountMinor: 2_000_000_000_00,
+    basisPoints: null,
+    currencyCode: "NGN",
+    qualifier: null,
+    period: null,
+    awardCount: null,
+    tierLabel: null,
+    sourceWording: "The total programme budget is NGN 2,000,000,000.",
+  };
+
+  it("names a programme budget as a budget, not as an award", () => {
+    const text = describeFundingStatement({ ...base, kind: "programme_budget" });
+    expect(text).toContain("total programme budget");
+    expect(text).not.toContain("award");
+  });
+
+  it("names a pool as a pool", () => {
+    const text = describeFundingStatement({ ...base, kind: "programme_pool" });
+    expect(text).toContain("total programme pool");
+  });
+
+  it("prints a rate as a percentage and never as money", () => {
+    const text = describeFundingStatement({
+      ...base,
+      kind: "funding_percentage",
+      amountMinor: null,
+      basisPoints: 6000,
+      currencyCode: null,
+      sourceWording: "Up to 60% of eligible costs.",
+    });
+    expect(text).toContain("60%");
+    expect(text).not.toContain("₦");
+  });
+
+  it("keeps a project-cost ceiling distinct from an award", () => {
+    const text = describeFundingStatement({ ...base, kind: "maximum_project_cost" });
+    expect(text).toContain("maximum project cost");
+    expect(text).not.toContain("maximum award");
+  });
+});
