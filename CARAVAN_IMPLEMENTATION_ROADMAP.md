@@ -998,3 +998,35 @@ are corrected (W-D12).
 4. **P19.4** Closed by P19.1a: the pilot drafts created before V-D3/V-D4 were re-derived from
    their pages, so no stale closing date remains (V-L3 → W-10).
 5. Then P18 scheduler, P19 browser journeys and frontend completion, P21 hosting and payments.
+
+---
+
+## Delivery record — Stage 5: funding statements, second-person publication and browser journeys (2026-12-03, branch `feat/caravan-foundation`)
+
+This stage closed three items that had been carried forward from earlier records. Nothing was
+redesigned; every change is additive to the existing architecture.
+
+1. **W-L8 — multi-figure funding (closed).** A page that states a rate, a pool and a cap no longer
+   collapses into one "amount". `opportunity_funding_statements` (migration 0030) stores each
+   figure with its own wording, currency, period, basis points, award count and tier label, and
+   `src/modules/opportunities/funding-statements.ts` renders them as statements. The remediation
+   plan reads the same table, so a restated figure rewrites wording instead of inventing an award.
+   Evidence: ledger §AC-01, §AC-10; `tests/unit/funding-statements.test.ts` (14),
+   `tests/db/funding-statements.test.ts` (9).
+2. **R-116 — second person for publication (closed to MITIGATED).** The reviewer who verified a
+   record cannot publish it: `publishOpportunity` refuses with `SECOND_PERSON_REQUIRED`, the
+   inspection reports the blocker before submit, and the audit row names both identities.
+   Evidence: ledger §AC-02, §AC-03; `tests/db/review-lifecycle.test.ts`.
+3. **P19 browser journeys (partly closed).** The suite now signs in. `npm run e2e:accounts` seeds
+   a scratch database with an applicant, an outsider, an operator and a reviewer limited to
+   `review_queue.read` + `review_opportunity.verify`; `tests/e2e/admin.spec.ts` proves a grant
+   opens one area and not others, `tests/e2e/organisation.spec.ts` proves an owner reaches every
+   workspace tab and another account gets a 404 for the URL, and `tests/e2e/responsive.spec.ts`
+   covers seven routes at seven widths. Two defects were found and fixed: the desktop header
+   overflowed between 1024 and 1279 px (now switches at `xl`), and `/admin` and `/account` dropped
+   the `?error=` reason from a refused redirect (both now render it). Evidence: ledger §AC-04…§AC-09.
+
+**Still open in P19:** contrast measurement, screen-reader pass, 200% zoom, reduced motion, and a
+visual review at intermediate widths (G-05, AC-L2). **Next milestone:** P18 hosted scheduling
+(the endpoint and console are ready; provisioning a cron and `DISCOVERY_SCHEDULER_SECRET` is a
+deployment decision), then the P21 launch gate.

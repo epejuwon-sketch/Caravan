@@ -188,8 +188,7 @@ export async function buildOpportunityInspection(
     issues.push({
       code: "publication_requires_second_reviewer",
       severity: "high",
-      message:
-        "You verified this record. A different reviewer must publish it.",
+      message: "You verified this record. A different reviewer must publish it.",
     });
   }
 

@@ -1141,3 +1141,32 @@ configured" line, and no record told a configured schedule from a working one.
 | AB-L1 | No hosted cron is provisioned in this environment, so the schedule reads `NOT_CONFIGURED` | Provisioning is a deployment decision with a secret and a platform account; the code and the console state are ready, and the console says so plainly instead of claiming a schedule |
 | AB-L2 | The endpoint runs at most 20 sources per call | A single HTTP request should not run an unbounded number of fetches; a daily pass with 20 sources covers the current register many times over, and the limit is a query parameter an operator can raise deliberately |
 | AB-L3 | A source that keeps failing stays `active` and is retried once per cadence | Automatic suspension would let one bad afternoon remove an official source; a reviewer decides. The console shows overdue and failure counts |
+
+## §AC — Stage 5: funding statements, second-person publication and signed-in browser journeys (2026-12-03, branch `feat/caravan-foundation`)
+
+Scope: three gaps that a launch review would have caught. The catalogue showed one "amount" for
+pages that state a rate, a pool and a cap; a single reviewer could verify and publish a record,
+which defeats the point of a second check; and the browser suite tested the public shell but never
+signed in, so no administrative or tenant journey was exercised end to end.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| AC-01 | A rate, a pool and a cap survive as separate statements, not one number | `tests/unit/funding-statements.test.ts`; `tests/db/funding-statements.test.ts` | `formatFunding` renders money, rate (basis points), range, pool, cap and "up to" statements with their own wording; a rate never prints as a cash award; statements round-trip through `opportunity_funding_statements` | TESTED |
+| AC-02 | The reviewer who verified a record cannot publish it | `tests/db/review-lifecycle.test.ts` | `publishOpportunity` answers `FORBIDDEN` with `SECOND_PERSON_REQUIRED`; the record stays `verified`; the audit row names the verifier and the refused publisher | TESTED |
+| AC-03 | The refusal is visible before the button is pressed | `src/modules/review/inspection.ts`; `tests/db/review-lifecycle.test.ts` | inspection reports the same blocker, so the record screen disables publication instead of failing on submit | TESTED |
+| AC-04 | A reviewer grant opens the queue and nothing else | `tests/e2e/admin.spec.ts` | signed in as a real reviewer with `review_queue.read` + `review_opportunity.verify`: `/admin` lists "Opportunity review" and does not list "Audit trail" or "Commercial administration"; `/review` renders the queue | VERIFIED (browser) |
+| AC-05 | A gated area explains itself and an applicant is turned away | `tests/e2e/admin.spec.ts` | `/admin/audit` redirects to `/admin?error=…` and the page now renders that reason; an applicant at `/admin` lands on `/account?error=…` with "Administrative access required" shown, and `/review` shows the reviewer gate rather than the queue | VERIFIED (browser) |
+| AC-06 | An owner reaches every workspace tab | `tests/e2e/organisation.spec.ts` | `/organisation` lists the workspace; overview, members, settings, reports and audit all answer below 400 for the owner | VERIFIED (browser) |
+| AC-07 | Another account cannot open a workspace by its URL | `tests/e2e/organisation.spec.ts` | an account in no organisation sees the empty state, and the owner's workspace URL answers `404` for it with no organisation content in the body | VERIFIED (browser) |
+| AC-08 | No public page overflows at any supported width | `tests/e2e/responsive.spec.ts` | seven routes × seven widths (360, 390, 430, 768, 1024, 1280, 1440) = 49 checks. Before the fix the header measured 1142 px inside a 1024 px viewport on every page; after moving the desktop nav from `lg` to `xl`, all 49 pass | VERIFIED (browser) |
+| AC-09 | Fixture accounts cannot reach a live database | `scripts/e2e-accounts.ts` | the script exits unless `E2E_FIXTURES_ALLOWED=1` and refuses `NODE_ENV=production`; every address ends `@caravan.test` and every name is prefixed "E2E" | TESTED |
+| AC-10 | The remediation plan reads the same statements the page shows | `tests/db/funding-statements.test.ts` | a source restating a pool rewrites that statement's wording and does not create an award | TESTED |
+| AC-11 | Every gate passes after Stage 5 | `npm run typecheck`; `npm run lint`; `npm run format:check`; `npm run test:unit`; `npm run test:db`; `npm run build`; `npx playwright test` | unit 674/674 (65 files); database 498/498 (45 files); build succeeded; 126 browser journeys passed; migrations 31/31 applied | VERIFIED |
+
+### Limitations recorded, not fixed
+
+| ID | Limitation | Why it is not a defect |
+|---|---|---|
+| AC-L1 | The second-person rule is enforced on the publisher, not on the verifying session | A reviewer who verified and later publishes under a different account is a personnel question, not a data one; the audit trail names both accounts so the pattern is visible |
+| AC-L2 | The responsive matrix measures overflow, not legibility | Overflow is mechanical and catches the phone failures that matter most; contrast, zoom and text scaling need a visual pass and a contrast tool (G-05) |
+| AC-L3 | Fixture accounts are seeded by a script, not by the product | There is no invitation flow yet (I-07); the script writes only in a scratch database and refuses production |
