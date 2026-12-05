@@ -65,10 +65,17 @@ describe("content honesty", () => {
   });
 
   it("labels legal documents as preliminary drafts", () => {
-    for (const document of [PRIVACY, TERMS, COOKIES]) {
+    const documents = [PRIVACY, TERMS, COOKIES];
+    for (const document of documents) {
       const text = JSON.stringify(document).toLowerCase();
       expect(text).toContain("not legal advice");
-      expect(document.draftDate).toBe("2026-12-03");
+      expect(document.draftDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+    // A draft date must never be in the future or malformed: a reader uses it to
+    // judge how current the notice is.
+    const today = new Date().toISOString().slice(0, 10);
+    for (const document of documents) {
+      expect(document.draftDate <= today).toBe(true);
     }
   });
 });
