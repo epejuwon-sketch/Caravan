@@ -40,7 +40,7 @@ jobs:
       AUTH_SECRET: ci-only-secret-value-never-used-outside-ci
       LOG_LEVEL: silent
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -87,7 +87,7 @@ jobs:
       LOG_LEVEL: silent
       CI: "true"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
