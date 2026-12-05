@@ -4,6 +4,10 @@ This document describes the security posture of the CARAVAN foundation build. It
 be accurate about what exists, not aspirational. Controls that are planned but absent are listed
 as gaps.
 
+Last verified against the code on 2026-12-05: `npm audit --omit=dev` reports zero
+vulnerabilities, response headers were read from a production build, and the API age gate was
+exercised over HTTP.
+
 ## Reporting a vulnerability
 
 Do not open a public issue for a suspected vulnerability. Report it privately to the repository
@@ -15,8 +19,9 @@ attached to a report.
 
 ## What this build protects
 
-The build now holds real accounts: email addresses, password hashes and session records. It does
-not yet hold application documents, payment data or opportunity data.
+The build holds real accounts (email addresses, password hashes, session records), applicant
+profiles, eligibility answers, readiness assessments and application records. It holds document
+metadata only: no upload endpoint exists, so no applicant file and no storage key is written.
 
 - **No secrets in the repository.** `.env.example` holds empty values only; `.env*` is ignored
   except the example. CI supplies its own throwaway values.
@@ -58,6 +63,28 @@ not yet hold application documents, payment data or opportunity data.
 | Auth audit trail                  | `src/modules/database/repositories.ts` (audit events)                  | Registration, verification, sign-in failures, resets, role changes and ownership transfers are recorded without secrets                                                                                                                      |
 | Dependency hygiene                | CI                                                                     | `npm audit --omit=dev` and dependency review on pull requests                                                                                                                                                                                |
 
+## Audit evidence, 2026-12-05
+
+| Check | Command or method | Result |
+| ----- | ----------------- | ------ |
+| Production dependency advisories | `npm audit --omit=dev` | 0 vulnerabilities |
+| Development dependency advisories | `npm audit` | 4 moderate, all in `esbuild` reached through `drizzle-kit`; not installed in the production image, accepted until `drizzle-kit` is upgraded |
+| Response headers | `curl -D -` against `next start` | CSP with nonce and `strict-dynamic`, HSTS, `nosniff`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, COOP/CORP, referrer and permissions policies present |
+| API age gate | `POST /api/auth/register` without `ageConfirmed` | `400 BAD_REQUEST` with the field error; no account created |
+| Route guard sweep | every `src/app/api/**/route.ts` reviewed | All private routes resolve an actor or a service credential; the only unguarded routes are NextAuth, health, the public catalogue, plans, reference data, contact (rate limited) and the two credential-checked machine endpoints |
+| Webhook authentication | `src/modules/commercial/billing/webhooks.ts` | Signature verified before parsing, compared in constant time, event claimed idempotently, invalid attempts audited |
+| Secret exposure | `git ls-files` filtered for `.env` | No environment file is tracked; `.env.example` holds empty values |
+
+### Privacy controls
+
+| Control | Where | State |
+| ------- | ----- | ----- |
+| Subject access export | `GET /api/v1/privacy/export`, `/account/privacy` | Implemented and tested: route, database isolation and browser journey |
+| Erasure | `POST /api/v1/privacy/delete`, `/account/privacy` | Implemented and tested; refuses rather than half-erases |
+| Erasure evidence | `audit_events` `privacy.erasure_completed` | Written with reason and counts |
+| Adult age attestation | `registerSchema`, `/register`, `auth.registered` metadata | Implemented and tested at the schema, API and browser level |
+| Processor and retention register | `docs/privacy/DATA_PROTECTION_PACKAGE.md` | Written; several categories remain `PROPOSED` or `BLOCKED` |
+
 ## Operations
 
 Enablement and recovery steps for rate limiting, second factor and retention are in
@@ -78,10 +105,13 @@ These are tracked in `CARAVAN_RISK_REGISTER.md` and close in later milestones.
 4. **CSRF protection is bespoke.** Auth APIs require a JSON content type and a same-origin
    `Origin`, and the session cookie is `SameSite=Lax`. Auth.js handles CSRF on its own routes.
    A formal review of this combination is still owed (P17).
-5. **No file upload path.** Document upload (P11) must implement type/size validation, malware
-   scanning, private storage and per-tenant access checks before it ships.
-6. **No admin console or admin roles.** `users.status` is the only lever; P15 owns the admin
-   surface, step-up authentication and its audit trail.
+5. **No file upload path.** `documents` rows and a read-only account endpoint exist, but there is
+   no upload endpoint, no storage adapter and no malware scan. Upload (P11) must add type and
+   magic-byte validation, size caps, private storage, a scanner and per-tenant access checks
+   before it ships.
+6. **Admin console exists, step-up does not.** `/admin` areas are gated by named permissions and
+   every privileged action is audited, but a stolen session is enough to act: there is no
+   re-authentication for sensitive admin actions and no separate admin account type.
 7. **No backups or restore drill.** Depends on the managed database decision (P17/P21).
 8. **No WAF or DDoS protection.** Depends on hosting (P21).
 9. **No scheduler.** Retention and discovery jobs run only when invoked; `checks.scheduler` reports
@@ -108,11 +138,15 @@ The account layer collects and stores:
 
 No password, raw token or raw IP address is stored. Before public launch:
 
-- A lawful basis and a consent record must exist for account data.
-- Retention and deletion periods must be defined and enforced; account deletion and export do
-  not exist yet.
+- A lawful basis and a consent record must exist for account data. The adult age attestation is
+  now recorded (`auth.registered` carries `ageConfirmed`); general consent to terms is not.
+- Retention: expired sign-in tokens and sessions are deleted by `scripts/retention-run.ts`
+  (`--execute` required). Other categories are catalogued with a status of `PROPOSED` or
+  `BLOCKED` in `docs/privacy/DATA_PROTECTION_PACKAGE.md`.
+- Export and erasure exist for account holders at `/account/privacy`; erasure refuses rather
+  than half-erases when an application, document or owned organisation would be orphaned.
 - Documents must be stored privately, encrypted at rest, scanned for malware and reachable only
-  through authorised, tenant-scoped access.
+  through authorised, tenant-scoped access before upload is enabled.
 
 ## Secrets management
 
