@@ -44,7 +44,7 @@ Prior update: Prompt 08/09 enterprise administration and commercial governance (
 | F-05 | Background job runner / scheduler | PARTIALLY_IMPLEMENTED | Discovery has a credential-gated HTTP trigger (`/api/cron/discovery`) that runs the same path as a manual pass and records `trigger = 'schedule'`; no queue, worker or hosted cron is provisioned | P18 |
 | F-06 | Object storage for user files | NOT_IMPLEMENTED | No storage adapter; `STORAGE_DRIVER=none` is reported as NOT_CONFIGURED | P11 |
 | F-07 | Observability (logs, errors, uptime) | PARTIALLY_IMPLEMENTED | Structured JSON logs with redaction, request IDs and health/readiness endpoints are tested; no error tracker, metrics or uptime monitor | P18 |
-| F-08 | Backup & restore | NOT_IMPLEMENTED | No managed database or backup configuration exists yet | P17 |
+| F-08 | Backup & restore | PARTIALLY_IMPLEMENTED | `npm run db:verify-restore` checks migrations, row counts, owner/membership/application integrity and audit continuity, and refuses the live URL; procedure and RPO/RTO proposals in `docs/operations/BACKUP_AND_RESTORE.md`. No managed database exists, so no backup and no drill | P21 |
 | F-09 | Repository governance (protection, scanning, licence, security policy) | PARTIALLY_IMPLEMENTED | `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, governance doc, ADR-001, Dependabot and CodeQL/dependency-review workflows exist; branch protection and licence remain owner decisions | P02 |
 | F-10 | Liveness endpoint (`GET /api/health`) | TESTED | 4 unit/API tests and an E2E assertion; never touches the database; no credentials in output (G-04, G-08) | P02 |
 | F-11 | Readiness endpoint (`GET /api/health/ready`) with per-subsystem states | TESTED | 9 database-backed tests cover READY, unreachable database (503), missing `DATABASE_URL` (503) and liveness independence (G-06) | P02 |
@@ -137,7 +137,7 @@ Prior update: Prompt 08/09 enterprise administration and commercial governance (
 
 | ID | Capability | Status | Evidence | Milestone |
 |---|---|---|---|---|
-| N-01 | Transactional email transport | NOT_IMPLEMENTED | No email provider | P12 |
+| N-01 | Transactional email transport | PARTIALLY_IMPLEMENTED | Resend adapter with timeout, bounded retry, idempotency key and header-injection refusal (`tests/unit/email-transport.test.ts`); outcomes in `email_deliveries` as a recipient digest (`tests/db/email-delivery.test.ts`). No provider account, so production delivery is unverified and registration answers `503` | P21 |
 | N-02 | Email templates and versioning | NOT_IMPLEMENTED | No templates | P12 |
 | N-03 | In-app notification centre | NOT_IMPLEMENTED | No code | P12 |
 | N-04 | Notification preferences and suppression | NOT_IMPLEMENTED | No code | P12 |
@@ -161,7 +161,7 @@ Prior update: Prompt 08/09 enterprise administration and commercial governance (
 
 | ID | Capability | Status | Evidence | Milestone |
 |---|---|---|---|---|
-| AD-01 | Admin authentication and MFA | PARTIALLY_IMPLEMENTED | Operator entry requires an active reviewer grant covering an administrative area and is refused otherwise (`tests/db/admin-overview.test.ts`); a second factor can be required per reviewer (`MFA_ENFORCEMENT=required`, I-04), but enforcement is a deployment setting and there is no separate administrative session policy | P15/P17 |
+| AD-01 | Admin authentication and MFA | PARTIALLY_IMPLEMENTED | Operator entry requires an active reviewer grant covering an administrative area and is refused otherwise (`tests/db/admin-overview.test.ts`); enforcement defaults to `required` in production, a spent TOTP is refused, and irreversible actions need a step-up (`tests/db/mfa-step-up.test.ts`). Still open: no operator has enrolled (no `MFA_ENCRYPTION_KEY`) and there is no separate administrative session policy | P21 |
 | AD-02 | Opportunity management UI | IMPLEMENTED | `/review` lists candidates by subject type and links to `/review/[subjectType]/[id]`; no browser test covers it | P15 |
 | AD-03 | Source verification console | IMPLEMENTED | Source review and governance remain CLI (`npm run source:govern`) plus the review detail page; no dedicated source console | P15 |
 | AD-04 | User & organisation management | IMPLEMENTED | `/admin/organisations` support list (no member personal data) and `/organisation/**` self-service with invitations, members, reports, audit and settings; no user impersonation or edit path | P15 |

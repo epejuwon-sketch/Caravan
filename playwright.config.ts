@@ -28,7 +28,13 @@ export default defineConfig({
           url: `${baseURL}/api/health`,
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,
-          env: { NODE_ENV: "production", AUTH_TRUST_HOST: "true" },
+          env: {
+            NODE_ENV: "production",
+            AUTH_TRUST_HOST: "true",
+            // Fixture accounts have no authenticator app. This is the documented
+            // migration escape hatch; staging and production must not set it.
+            MFA_ALLOW_UNENROLLED_PRIVILEGED: "true",
+          },
         },
       }),
 });

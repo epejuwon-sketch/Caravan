@@ -442,3 +442,31 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Legal copy lives in `src/content/legal.ts` and drifts silently. When a feature ships, update the
   terms and cookie notice in the same change; the browser test only asserts that a draft date
   exists, not that the content is true.
+
+## Gotchas learned in P21 (production hardening)
+
+- Readiness has two decisions. `status` (`READY`/`DEGRADED`/`NOT_READY`) is about traffic and
+  answers `503` only when the process cannot serve; `launch` (`GO`/`NO_GO`) is about whether this
+  build may be opened to the public and lists every blocker. Do not gate a health probe on
+  `launch`, and do not treat a `200` as a launch approval.
+- `MFA_ENFORCEMENT` has no schema default on purpose. Unset means `required` under
+  `NODE_ENV=production`. A test that expects optional behaviour must set it explicitly and call
+  `resetEnvCache()` afterwards.
+- `MFA_ALLOW_UNENROLLED_PRIVILEGED=true` is what lets the Playwright production server work:
+  fixture accounts have no authenticator app. Readiness reports `DEGRADED` while it is set; never
+  add it to a staging or production environment file.
+- Reviewer actions in `STEP_UP_PERMISSIONS` need `requireStepUp`, not just `requireReviewer`. A new
+  irreversible action belongs in that set, or it ships with session-only protection.
+- `X-Forwarded-For` is ignored unless `TRUST_PROXY_HEADERS=true`. Rate-limit tests that change the
+  flag must reset the env cache and must not rely on the header by default.
+- `DATABASE_ALLOW_INSECURE=true` is the only way a local PostgreSQL connection passes the launch
+  check; it lives in `.env.local` (gitignored). Removing it makes `launch` report a `database`
+  blocker, which is correct, not a bug.
+- `npm run db:verify-restore` refuses the live `DATABASE_URL` and fails on an empty database by
+  design. To try it locally, point `RESTORE_DATABASE_URL` at the test database and expect the
+  `audit_trail` check to fail on an empty one.
+- Email is `EMAIL_PROVIDER=resend` with `RESEND_API_KEY` and `EMAIL_FROM`; `console` writes to
+  `MAIL_OUTBOX_DIR` and is refused in production; `smtp` is recognised but unimplemented and is
+  reported as incomplete. Every attempt lands in `email_deliveries` as a recipient digest.
+- Migration count is 34. `tests/db/migrations.test.ts` and `tests/db/schema.test.ts` both assert
+  the inventory, so a new table or migration needs all three updated together.

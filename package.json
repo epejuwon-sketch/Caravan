@@ -2,7 +2,7 @@
   "name": "caravan",
   "version": "0.1.0",
   "private": true,
-  "description": "CARAVAN — funding and opportunities platform",
+  "description": "CARAVAN \u2014 funding and opportunities platform",
   "engines": {
     "node": ">=20.9.0"
   },
@@ -25,6 +25,7 @@
     "db:migrate": "tsx scripts/db-migrate.ts",
     "db:status": "tsx scripts/db-status.ts",
     "db:check": "tsx scripts/db-check.ts",
+    "db:verify-restore": "tsx --conditions=react-server scripts/verify-restore.ts",
     "db:reset": "tsx scripts/db-reset.ts",
     "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test:unit && npm run build",
     "db:seed": "tsx scripts/db-seed.ts",

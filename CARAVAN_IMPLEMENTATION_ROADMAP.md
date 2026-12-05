@@ -1069,3 +1069,26 @@ journeys, build exit 0, migrations 33/33, `npm audit --omit=dev` clean. Risk row
 **Blockers.** Provider accounts, legal review, hosting decision and the NDPC/ICO positions are all
 outside the repository. Each is listed in `CARAVAN_RISK_REGISTER.md` and in the capability
 register's BLOCKED table (B-05, B-06, B-08).
+
+**P21 in-repository work — delivered.** Steps 1 and 3 that can be built without an account are
+done:
+
+- Resend adapter with timeout, bounded retry, idempotency key, header-injection refusal and
+  `email_deliveries` persistence (recipient digest only). Registration and reset now fail on a
+  missing provider account, not on missing code.
+- Shared rate limiting hardened: `X-Forwarded-For` is honoured only under
+  `TRUST_PROXY_HEADERS=true`, malformed values are discarded, counters survive a restart, and an
+  unreachable store fails closed with a distinct error.
+- Second factor enforced by default in production, TOTP replay refused by a monotonic step, and
+  step-up required for publish, withdraw, verify, reject, `source.manage`, `commercial.manage`,
+  `platform.operate` and `data.governance`.
+- Database transport is reported by readiness (`TLS` / `INSECURE` / `NOT_CONFIGURED`) and an
+  unencrypted production connection blocks the launch decision.
+- `npm run db:verify-restore` performs the restore drill's verification half.
+- Runbooks: staging deployment, backup and restore, scheduler, incident response, credential
+  rotation, access review.
+
+**Still open after that work.** Provider account and verified sending domain; a managed database to
+migrate, back up and restore; a scheduler to call `/api/cron/discovery`; legal and data-protection
+sign-off; document upload; live billing. Readiness still reports `NO_GO` for launch, and the gate
+document records why.

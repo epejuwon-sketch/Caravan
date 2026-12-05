@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   checkRateLimit,
@@ -86,15 +86,39 @@ describe("rateLimitHeaders", () => {
 });
 
 describe("clientKey", () => {
-  it("uses the first forwarded address", () => {
+  const original = process.env.TRUST_PROXY_HEADERS;
+  afterEach(() => {
+    if (original === undefined) delete process.env.TRUST_PROXY_HEADERS;
+    else process.env.TRUST_PROXY_HEADERS = original;
+  });
+
+  it("uses the first forwarded address when a proxy is trusted", () => {
+    process.env.TRUST_PROXY_HEADERS = "true";
     const request = new Request("http://localhost/", {
       headers: { "x-forwarded-for": "203.0.113.7, 10.0.0.1" },
     });
     expect(clientKey(request)).toBe("203.0.113.7");
   });
 
+  it("ignores forwarding headers a caller could have written itself", () => {
+    delete process.env.TRUST_PROXY_HEADERS;
+    const request = new Request("http://localhost/", {
+      headers: { "x-forwarded-for": "203.0.113.7", "x-real-ip": "203.0.113.8" },
+    });
+    expect(clientKey(request)).toBe("untrusted-address");
+  });
+
+  it("refuses a header value that is not an address", () => {
+    process.env.TRUST_PROXY_HEADERS = "true";
+    const request = new Request("http://localhost/", {
+      headers: { "x-forwarded-for": "not-an-address; drop table" },
+    });
+    expect(clientKey(request)).toBe("untrusted-address");
+  });
+
   it("falls back to a stable marker when no address is present", () => {
+    process.env.TRUST_PROXY_HEADERS = "true";
     const request = new Request("http://localhost/");
-    expect(clientKey(request)).toBe("unknown");
+    expect(clientKey(request)).toBe("untrusted-address");
   });
 });

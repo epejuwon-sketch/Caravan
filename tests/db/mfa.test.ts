@@ -204,7 +204,9 @@ describe("MFA", () => {
     await confirmEnrolment(getDatabase(), actor, generateTotp(secret));
 
     await expectCode(disableMfa(getDatabase(), actor, "222222"), "FORBIDDEN");
-    await disableMfa(getDatabase(), actor, generateTotp(secret));
+    // The code used at enrolment is spent; the next step is what a live user
+    // would see after the window rolls over.
+    await disableMfa(getDatabase(), actor, generateTotp(secret, Date.now() + 30_000));
 
     const rows = await getDatabase()
       .select()

@@ -32,6 +32,8 @@ export const userMfa = pgTable(
     secretTag: varchar("secret_tag", { length: 32 }).notNull(),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     lastVerifiedAt: timestamp("last_verified_at", { withTimezone: true }),
+    /** Highest TOTP step accepted, so a code cannot be replayed in its window. */
+    lastTotpStep: integer("last_totp_step").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -40,6 +42,7 @@ export const userMfa = pgTable(
       "user_mfa_ciphertext_not_empty",
       sql`length(${table.secretCiphertext}) > 0 and length(${table.secretIv}) > 0 and length(${table.secretTag}) > 0`,
     ),
+    check("user_mfa_last_totp_step_non_negative", sql`${table.lastTotpStep} >= 0`),
   ],
 );
 

@@ -1,21 +1,24 @@
 import "server-only";
 
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
-
-import { getEnv, isProduction } from "@/modules/config/env";
+import type { Database } from "@/modules/database/client";
+import type { EmailPurpose } from "@/modules/email/contract";
+import {
+  deliverEmail,
+  describeEmailTransport,
+  type EmailTransportState,
+} from "@/modules/email/transport";
 
 /**
- * Authentication email transport.
+ * Authentication email.
  *
- * Production delivery is not implemented: no provider contract or credentials
- * exist. `outbox` writes the message to a local directory for development and
- * browser tests, is refused in production, and is never enabled by default.
- * Registration refuses to run when no transport is usable, so the platform
- * cannot silently create accounts nobody can verify.
+ * Message builders stay here; delivery, provider selection and the delivery
+ * record live in `src/modules/email`. Registration and password reset refuse to
+ * run when no transport is usable, so the platform cannot create accounts
+ * nobody can verify, and a send failure is returned as `delivered: false`
+ * rather than reported as success.
  */
 
-export type EmailTransportState = "not_configured" | "outbox";
+export type { EmailTransportState };
 
 export interface EmailMessage {
   readonly to: string;
@@ -26,55 +29,48 @@ export interface EmailMessage {
 export interface EmailResult {
   readonly delivered: boolean;
   readonly transport: EmailTransportState;
+  readonly errorCode?: string | undefined;
 }
 
 export function getEmailTransportState(): EmailTransportState {
-  const transport = getEnv("AUTH_EMAIL_TRANSPORT") ?? "none";
-  if (transport === "outbox" && !isProduction()) return "outbox";
-  return "not_configured";
+  return describeEmailTransport().state;
 }
 
 export function isAuthEmailConfigured(): boolean {
-  return getEmailTransportState() !== "not_configured";
+  const state = getEmailTransportState();
+  return state === "outbox" || state === "provider";
 }
 
-async function writeToOutbox(message: EmailMessage): Promise<void> {
-  const directory = path.resolve(
-    /*turbopackIgnore: true*/ process.cwd(),
-    getEnv("AUTH_MAIL_OUTBOX_DIR") ?? ".dev-mail",
-  );
-  await mkdir(directory, { recursive: true });
-  const file = path.join(directory, `${Date.now()}-${crypto.randomUUID()}.json`);
-  await writeFile(
-    file,
-    JSON.stringify(
-      {
-        to: message.to,
-        subject: message.subject,
-        text: message.text,
-        createdAt: new Date().toISOString(),
-      },
-      null,
-      2,
-    ),
-    { encoding: "utf8", mode: 0o600 },
-  );
+export interface SendOptions {
+  readonly db?: Database | undefined;
+  readonly purpose?: EmailPurpose | undefined;
+  readonly idempotencyKey?: string | undefined;
 }
 
 /**
- * Sends an authentication message. Throws only on transport failure; callers
- * must not treat a thrown error as "the account does not exist".
+ * Sends an authentication message. Throws only on header injection; a provider
+ * refusal or timeout is returned as `delivered: false`, so callers must not
+ * treat a thrown error as "the account does not exist".
  */
-export async function sendAuthEmail(message: EmailMessage): Promise<EmailResult> {
-  const transport = getEmailTransportState();
-  if (transport === "not_configured") {
-    return { delivered: false, transport };
-  }
-  if (/[\r\n]/.test(message.to) || /[\r\n]/.test(message.subject)) {
-    throw new Error("Refusing to send a message with header injection characters.");
-  }
-  await writeToOutbox(message);
-  return { delivered: true, transport };
+export async function sendAuthEmail(
+  message: EmailMessage,
+  options: SendOptions = {},
+): Promise<EmailResult> {
+  const result = await deliverEmail(
+    {
+      to: message.to,
+      subject: message.subject,
+      text: message.text,
+      purpose: options.purpose ?? "security_notice",
+      ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
+    },
+    { db: options.db },
+  );
+  return {
+    delivered: result.delivered,
+    transport: result.transport,
+    errorCode: result.errorCode,
+  };
 }
 
 export function verificationMessage(appUrl: string, token: string): EmailMessage {

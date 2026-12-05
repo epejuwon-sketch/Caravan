@@ -1209,3 +1209,46 @@ rather than measured. Nothing was deployed and no provider was contacted.
 | AD-L3 | Erasure of an account with an application, document or organisation is manual | Automating it would break the funding record or the team; the refusal names the operator path and is audited |
 | AD-L4 | No step-up authentication for sensitive admin actions | Every privileged action is audited and permission-gated, but a stolen session is enough; tracked as R-99 |
 | AD-L5 | Development-only `esbuild` advisories remain | The fix requires downgrading `drizzle-kit` to `0.18.1`, which breaks the migration toolchain; the package is not in the production image |
+
+## §AE — P21: email delivery, shared rate limiting, second-factor enforcement, restore drill and launch runbooks (2026-12-05, branch `feat/caravan-foundation`)
+
+Scope: close the code half of the P21 gate items that fail for reasons inside the repository.
+No provider account was created, no managed database was provisioned, nothing was deployed, and no
+charge or transfer was attempted. Readiness still reports `NO_GO` for launch.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| AE-01 | Transactional email has a real transport, not a placeholder | `tests/unit/email-transport.test.ts` | Resend adapter builds the request with an idempotency key, enforces a timeout, retries only on a retryable status, refuses header-injection characters in recipient and subject before any request is made, and never logs the body | TESTED |
+| AE-02 | Every email attempt is recorded without storing the address or body | `tests/db/email-delivery.test.ts` | `email_deliveries` stores provider, template, status, a SHA-256 recipient digest and a short error code; the raw address appears in no column. Migration `0033_p21_delivery_and_replay.sql`; `db:status` reports `UP_TO_DATE` at 34/34 | TESTED |
+| AE-03 | A second factor cannot be replayed inside its time window | `tests/db/mfa.test.ts`; `tests/db/mfa-step-up.test.ts` | The matched time step is persisted with the confirmation and the disablement; a second use of the same code inside the window is refused and audited as `mfa.replay_rejected` | TESTED |
+| AE-04 | Irreversible reviewer actions require a recent second factor | `tests/db/mfa-step-up.test.ts`; `tests/db/review-authorisation.test.ts` | Publish, withdraw, verify, reject, `source.manage`, `commercial.manage`, `platform.operate` and `data.governance` refuse an unverified or stale step-up; reads and reversible edits still accept a live session | TESTED |
+| AE-05 | Enforcement defaults to required in production without locking a keyless deployment out silently | `tests/db/mfa.test.ts`; readiness | `MFA_ENFORCEMENT` unset resolves to `required` under `NODE_ENV=production`; `MFA_ALLOW_UNENROLLED_PRIVILEGED=true` keeps the deployment operable and readiness reports `DEGRADED`, never `READY` | TESTED |
+| AE-06 | Rate-limit counters survive a process restart and are shared | `tests/db/rate-limit-postgres.test.ts` | A bucket filled before a restart still counts afterwards; an unreachable store raises `RateLimitStoreUnavailableError` and sensitive buckets fail closed | TESTED |
+| AE-07 | A spoofed forwarding header cannot move a caller into another bucket | `tests/unit/rate-limit.test.ts` | `X-Forwarded-For` is read only when `TRUST_PROXY_HEADERS=true`; malformed values are discarded; the stored key is a SHA-256 digest of `bucket:caller` | TESTED |
+| AE-08 | An unencrypted database connection blocks the launch decision | `tests/unit/database-transport.test.ts`; `tests/db/readiness.test.ts` | `databaseTransportSecurity()` reports `TLS`, `INSECURE` or `NOT_CONFIGURED`; readiness exposes it as `checks.database.transport` and adds a `database` blocker when production is not TLS | TESTED |
+| AE-09 | Traffic readiness and launch readiness are separate decisions | `tests/db/readiness.test.ts` | With a migrated local database the report is `status: READY` while `launch.decision: NO_GO` lists `email`, `mfa` and `scheduler`; the endpoint still answers `200` so a platform health check does not restart a healthy instance over a missing provider | TESTED |
+| AE-10 | A restore can be checked without touching the live database | `npm run db:verify-restore` against a local database | Refuses without `RESTORE_DATABASE_URL` and refuses when it equals `DATABASE_URL`; then checks migration count, presence of accounts, per-table row counts, document owner integrity, membership integrity, application integrity and audit continuity. Exit code is non-zero on any failure; an empty database fails by design | TESTED (local database, not a provider restore) |
+| AE-11 | The launch runbooks exist and name what they cannot yet prove | `docs/operations/` | Staging deployment, backup and restore, scheduler, incident response, credential rotation and access review, each with a known-gaps section; the readiness gate rows 14–16, 18, 20 and 23 now cite repository evidence instead of "not implemented" | DOCUMENTED |
+| AE-12 | Every gate passes at the end of P21 | `npm run format:check`; `npm run lint`; `npx tsc --noEmit`; `npx vitest run`; `npm run build`; `npx playwright test` | Prettier clean; ESLint clean; typecheck clean; 1236 tests in 115 files pass; build exit 0; 137 browser journeys pass | VERIFIED (local) |
+
+### Defects found and fixed during this stage
+
+| ID | Defect | Fix |
+|---|---|---|
+| AE-D1 | A TOTP code could be replayed within its own 30-second window, so an observed code was worth two authentications | The matched step is stored and compared on the next attempt; both confirmation and disablement refuse a spent code |
+| AE-D2 | An unset `MFA_ENFORCEMENT` had a schema default of `optional`, so a production deployment silently ran without a second factor | The default moved into code: `required` in production, `optional` elsewhere, with an explicit escape hatch that is reported as `DEGRADED` |
+| AE-D3 | A forwarded client address was trusted unconditionally, so any caller could mint a fresh rate-limit bucket per request | The header is honoured only under `TRUST_PROXY_HEADERS=true`, and only when it is a bare IP |
+| AE-D4 | Rate-limit state lived only in process memory, so a restart or a second instance reset every counter | Postgres-backed store with a restart-persistence test and a distinct error when the store is unreachable |
+| AE-D5 | Readiness answered `200`/`503` for traffic and had no way to express "serving, but not launchable" | A separate `launch` block with a blocker list; traffic status is unchanged |
+| AE-D6 | The restore drill had no executable verification step, so "we can restore" was an untested claim | `scripts/verify-restore.ts`, guarded against the live URL and against an empty database |
+
+### Limitations recorded, not fixed
+
+| ID | Limitation | Why it is not a defect |
+|---|---|---|
+| AE-L1 | No email has been delivered to a real inbox | No provider account or verified sending domain exists; the adapter is tested against an injected fetch only |
+| AE-L2 | The restore drill has not been run against a provider backup | No managed database exists; the script has only been run locally |
+| AE-L3 | `smtp` remains an unimplemented transport | It is reported as incomplete rather than silently accepted; Resend covers the requirement |
+| AE-L4 | No scheduler calls `/api/cron/discovery` | Requires a hosting decision and a secret; the route and its authentication are tested |
+| AE-L5 | Runbooks are unexercised | Written from the code, not from an incident or a deployment; each says so |
+| AE-L6 | `MFA_ALLOW_UNENROLLED_PRIVILEGED` is set in the Playwright production server | Fixture accounts have no authenticator app; it is documented as a migration escape hatch and readiness reports `DEGRADED` while it is on |

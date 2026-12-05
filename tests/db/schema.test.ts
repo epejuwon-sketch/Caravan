@@ -173,6 +173,7 @@ describe("schema inventory", () => {
       "eligibility_profile_sectors",
       "eligibility_profile_versions",
       "eligibility_profiles",
+      "email_deliveries",
       "evidence_decisions",
       "funding_categories",
       "funding_providers",

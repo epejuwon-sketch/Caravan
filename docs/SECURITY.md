@@ -57,7 +57,10 @@ metadata only: no upload endpoint exists, so no applicant file and no storage ke
 | Repository-level access control   | `src/modules/auth/access.ts`, `src/modules/database/repositories/`     | Every private read and write takes an `AccessContext`; a user actor is scoped to their own rows and their organisations; internal contexts name a purpose. 24 PostgreSQL isolation tests cover both directions (see `docs/AUTHORISATION.md`) |
 | Request hardening on auth APIs    | `src/modules/auth/http.ts`                                             | JSON content type required, same-origin assertion, 8 KiB body limit, per-route rate limits                                                                                                                                                   |
 | Shared rate limiting              | `src/lib/rate-limit.ts`, `src/modules/security/rate-limit-postgres.ts` | `RATE_LIMIT_BACKEND=postgres` stores SHA-256 bucket digests so counters survive restarts and work across instances; sensitive buckets fail closed when the store is unreachable                                                              |
-| Second factor                     | `src/modules/security/totp.ts`, `src/modules/security/mfa.ts`          | TOTP with ±1 step drift, replay refusal, AES-256-GCM secrets at rest, Argon2 recovery codes shown once, per-account attempt limit                                                                                                            |
+| Second factor                     | `src/modules/security/totp.ts`, `src/modules/security/mfa.ts`          | TOTP with ±1 step drift, replay refusal enforced by a monotonic step in the same UPDATE, AES-256-GCM secrets at rest, Argon2 recovery codes shown once, per-account attempt limit; required by default in production                         |
+| Step-up for irreversible actions  | `src/modules/review/authorisation.ts`                                  | Publishing, withdrawing, verifying, rejecting and the source/commercial/governance permissions require a second factor verified within `MFA_STEP_UP_MAX_AGE_SECONDS`                                                                         |
+| Email delivery integrity          | `src/modules/email/`                                                   | Resend adapter with timeout, bounded retry and an idempotency key; header injection refused before any request; outcomes recorded in `email_deliveries` as a recipient digest, never the address or body                                     |
+| Encrypted database connection     | `src/modules/config/env.ts`, readiness                                 | `sslmode` is read from `DATABASE_URL`; readiness reports the transport and the launch gate fails when a production connection is unencrypted                                                                                                 |
 | Data retention                    | `src/modules/retention/service.ts`, `scripts/retention-run.ts`         | Dry-run by default in code, explicit `--execute`, per-category counts recorded in `retention_runs`                                                                                                                                           |
 | Log redaction                     | `src/lib/logger.ts`, `src/lib/redact.ts`                               | Tokens, cookies, passwords, keys and URLs with credentials are redacted before logging                                                                                                                                                       |
 | Auth audit trail                  | `src/modules/database/repositories.ts` (audit events)                  | Registration, verification, sign-in failures, resets, role changes and ownership transfers are recorded without secrets                                                                                                                      |
@@ -95,9 +98,9 @@ are in `docs/operations/PRODUCTION_READINESS_GATE.md`; it currently records a NO
 
 These are tracked in `CARAVAN_RISK_REGISTER.md` and close in later milestones.
 
-1. **No transactional email provider.** Registration and password reset are refused with
-   `503 NOT_CONFIGURED` unless `AUTH_EMAIL_TRANSPORT=outbox`, which is development-only. A
-   production deployment cannot complete sign-up until a provider is connected.
+1. **No transactional email account.** A Resend adapter exists and is tested, but no provider
+   account or verified sending domain is provisioned, so registration and password reset are
+   refused with `503 NOT_CONFIGURED` in production. The development outbox is refused there.
 2. **`style-src 'unsafe-inline'`.** Scripts are nonce-bound, but inline styles are permitted
    because the current UI relies on style attributes. Tightening this is part of P17.
 3. **Rate limiting defaults to process-local.** `RATE_LIMIT_BACKEND=postgres` provides a shared
@@ -110,15 +113,18 @@ These are tracked in `CARAVAN_RISK_REGISTER.md` and close in later milestones.
    no upload endpoint, no storage adapter and no malware scan. Upload (P11) must add type and
    magic-byte validation, size caps, private storage, a scanner and per-tenant access checks
    before it ships.
-6. **Admin console exists, step-up does not.** `/admin` areas are gated by named permissions and
-   every privileged action is audited, but a stolen session is enough to act: there is no
-   re-authentication for sensitive admin actions and no separate admin account type.
+6. **Admin step-up covers irreversible actions only.** Reviewer permissions that publish,
+   withdraw, verify, reject or change sources and commercial terms require a second factor
+   verified inside the step-up window; ordinary admin reads and edits still accept a live
+   session. There is no separate admin account type.
 7. **No backups or restore drill.** Depends on the managed database decision (P17/P21).
 8. **No WAF or DDoS protection.** Depends on hosting (P21).
 9. **No scheduler.** Retention and discovery jobs run only when invoked; `checks.scheduler` reports
    `NOT_CONFIGURED`.
-10. **Second factor is optional and unenrolled.** `MFA_ENFORCEMENT=required` exists, but no account
-    has enrolled because no operator has set `MFA_ENCRYPTION_KEY` outside development.
+10. **Second factor is enforced but unenrolled.** Enforcement defaults to `required` in
+    production, but no account has enrolled because no operator has set `MFA_ENCRYPTION_KEY`
+    outside development. `MFA_ALLOW_UNENROLLED_PRIVILEGED` keeps such a deployment operable and is
+    reported as `DEGRADED`, never as ready.
 11. **No secret manager.** Secrets are environment variables. Rotation procedure is documented
     in the governance file but not automated.
 12. **No security headers on static assets.** The proxy matcher excludes `_next/static`; those
@@ -154,8 +160,8 @@ No password, raw token or raw IP address is stored. Before public launch:
 - Local: `.env.local`, never committed, mode `0600`.
 - CI: repository secrets, scoped to the workflow, never echoed.
 - Production: the hosting platform's secret store; no secret in an image or in the repository.
-- Rotation: rotate `AUTH_SECRET`, database credentials and provider keys immediately if exposed,
-  and on a schedule recorded in the operations runbook (P21).
+- Rotation: procedure and verification steps in `docs/operations/CREDENTIAL_ROTATION.md`. Rotate
+  immediately if exposed; no schedule is automated yet.
 
 ## Review expectations
 

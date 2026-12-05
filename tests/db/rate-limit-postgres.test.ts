@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { checkRateLimit, RateLimitStoreUnavailableError } from "@/lib/rate-limit";
 import { getDatabase, getSqlClient } from "@/modules/database/client";
 import { runMigrations } from "@/modules/database/migrations";
 import { PostgresRateLimitStore } from "@/modules/security/rate-limit-postgres";
@@ -49,6 +50,37 @@ describe("shared rate-limit store", () => {
       select count(*)::int as count from rate_limit_counters
     `;
     expect(rows[0]?.count).toBe(0);
+  });
+
+  it("keeps counting after a process restart", async () => {
+    const now = Date.now();
+    const first = new PostgresRateLimitStore(getDatabase());
+    await first.increment("restart", 60_000, now);
+
+    // A new instance stands in for a restarted process: nothing is cached
+    // locally, so the count must come back from the shared table.
+    const second = new PostgresRateLimitStore(getDatabase());
+    const resumed = await second.increment("restart", 60_000, now + 1_000);
+    expect(resumed.count).toBe(2);
+  });
+
+  it("fails closed for a sensitive bucket when the store throws", async () => {
+    const broken = {
+      increment: async () => {
+        throw new Error("connection refused");
+      },
+      reset: async () => {},
+      prune: async () => {},
+      ping: async () => false,
+    };
+    await expect(
+      checkRateLimit({
+        key: "auth-signin:1.2.3.4",
+        limit: 5,
+        windowMs: 60_000,
+        store: broken,
+      }),
+    ).rejects.toBeInstanceOf(RateLimitStoreUnavailableError);
   });
 
   it("keeps separate buckets independent", async () => {

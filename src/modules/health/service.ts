@@ -2,7 +2,11 @@ import "server-only";
 
 import { schedulerConfigured } from "@/modules/discovery/scheduling/trigger";
 import { isAuthUsable } from "@/modules/auth/readiness";
-import { getConfigReadiness, getEnv } from "@/modules/config/env";
+import {
+  databaseTransportSecurity,
+  getConfigReadiness,
+  getEnv,
+} from "@/modules/config/env";
 import { getPaymentStatus } from "@/modules/config/payments";
 import {
   configuredRateLimitBackend,
@@ -10,6 +14,10 @@ import {
   type RateLimitBackend,
 } from "@/lib/rate-limit";
 import { isMfaConfigured } from "@/modules/security/secrets";
+import { mfaEnforcement, mfaEscapeHatchOpen } from "@/modules/security/mfa";
+import { describeEmailTransport } from "@/modules/email/transport";
+import { emailDeliveries } from "@/modules/database/schema";
+import { and, desc, eq, gte } from "drizzle-orm";
 import {
   getDatabase,
   isDatabaseConfigured,
@@ -24,6 +32,7 @@ import { APP_COMMIT, APP_NAME, APP_VERSION, runtimeEnvironment } from "@/lib/ver
  */
 export type CheckState =
   | "READY"
+  | "CONFIGURED_NOT_VERIFIED"
   | "DEGRADED"
   | "NOT_CONFIGURED"
   | "INCOMPLETE"
@@ -34,8 +43,19 @@ export type CheckState =
 
 export type OverallStatus = "READY" | "DEGRADED" | "NOT_READY";
 
+export interface LaunchBlocker {
+  readonly check: string;
+  readonly state: string;
+  readonly why: string;
+}
+
 export interface ReadinessReport {
   readonly status: OverallStatus;
+  /** Traffic readiness is not launch readiness; the two are reported apart. */
+  readonly launch: {
+    readonly decision: "GO" | "NO_GO";
+    readonly blockers: readonly LaunchBlocker[];
+  };
   readonly checkedAt: string;
   readonly service: {
     readonly name: string;
@@ -52,6 +72,7 @@ export interface ReadinessReport {
     };
     readonly database: {
       readonly state: CheckState;
+      readonly transport: "TLS" | "INSECURE" | "NOT_CONFIGURED";
       readonly latencyMs?: number;
       readonly code?: string;
     };
@@ -68,7 +89,12 @@ export interface ReadinessReport {
       readonly safe: boolean;
     };
     readonly storage: { readonly state: CheckState; readonly detail: string };
-    readonly email: { readonly state: CheckState; readonly detail: string };
+    readonly email: {
+      readonly state: CheckState;
+      readonly provider: string;
+      readonly detail: string;
+      readonly verifiedAt?: string;
+    };
     readonly rateLimit: {
       readonly state: CheckState;
       readonly backend: RateLimitBackend;
@@ -78,6 +104,7 @@ export interface ReadinessReport {
     };
     readonly mfa: {
       readonly state: CheckState;
+      readonly escapeHatch: boolean;
       readonly configured: boolean;
       readonly enforcement: "optional" | "required";
       readonly detail: string;
@@ -108,27 +135,78 @@ function checkStorage(): { state: CheckState; detail: string } {
   return { state: "READY", detail: `Storage driver: ${driver}.` };
 }
 
-function checkEmail(): { state: CheckState; detail: string } {
-  const provider = getEnv("EMAIL_PROVIDER") ?? "none";
-  if (provider === "none") {
+const EMAIL_VERIFICATION_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Email readiness reads the same resolver the sender uses, then asks the
+ * delivery table whether a message has actually left the building. Configured
+ * credentials alone are CONFIGURED_NOT_VERIFIED, never READY.
+ */
+async function checkEmail(
+  databaseReady: boolean,
+): Promise<ReadinessReport["checks"]["email"]> {
+  const transport = describeEmailTransport();
+  if (transport.state === "not_configured") {
     return {
       state: "NOT_CONFIGURED",
-      detail: "Transactional email is not enabled in this stage.",
+      provider: transport.provider,
+      detail: transport.detail,
     };
   }
-  if (!getEnv("EMAIL_FROM")) {
+  if (transport.state === "incomplete") {
     return {
       state: "INCOMPLETE",
-      detail: `EMAIL_PROVIDER=${provider} requires EMAIL_FROM.`,
+      provider: transport.provider,
+      detail: transport.detail,
     };
   }
-  if (provider === "resend" && !getEnv("RESEND_API_KEY")) {
-    return { state: "INCOMPLETE", detail: "resend requires RESEND_API_KEY." };
+  if (transport.state === "outbox") {
+    return { state: "READY", provider: transport.provider, detail: transport.detail };
   }
-  if (provider === "smtp" && !getEnv("SMTP_URL")) {
-    return { state: "INCOMPLETE", detail: "smtp requires SMTP_URL." };
+  if (!databaseReady) {
+    return {
+      state: "CONFIGURED_NOT_VERIFIED",
+      provider: transport.provider,
+      detail: `${transport.detail} Delivery history is unavailable while the database is down.`,
+    };
   }
-  return { state: "READY", detail: `Email provider: ${provider}.` };
+  try {
+    const [last] = await getDatabase()
+      .select({ createdAt: emailDeliveries.createdAt })
+      .from(emailDeliveries)
+      .where(
+        and(
+          eq(emailDeliveries.status, "sent"),
+          gte(
+            emailDeliveries.createdAt,
+            new Date(Date.now() - EMAIL_VERIFICATION_WINDOW_MS),
+          ),
+        ),
+      )
+      .orderBy(desc(emailDeliveries.createdAt))
+      .limit(1);
+    if (!last) {
+      return {
+        state: "CONFIGURED_NOT_VERIFIED",
+        provider: transport.provider,
+        detail:
+          "The provider is configured but no successful delivery is on record. Send one verification message and confirm it arrives before relying on registration.",
+      };
+    }
+    return {
+      state: "READY",
+      provider: transport.provider,
+      detail: `${transport.detail} Last successful delivery: ${last.createdAt.toISOString()}.`,
+      verifiedAt: last.createdAt.toISOString(),
+    };
+  } catch {
+    return {
+      state: "CONFIGURED_NOT_VERIFIED",
+      provider: transport.provider,
+      detail:
+        "The provider is configured but the delivery table could not be read, so delivery is unproven.",
+    };
+  }
 }
 
 async function checkRateLimitBackend(): Promise<ReadinessReport["checks"]["rateLimit"]> {
@@ -170,27 +248,45 @@ async function checkRateLimitBackend(): Promise<ReadinessReport["checks"]["rateL
 
 function checkMfa(): ReadinessReport["checks"]["mfa"] {
   const configured = isMfaConfigured();
-  const enforcement =
-    getEnv("MFA_ENFORCEMENT") === "required"
-      ? ("required" as const)
-      : ("optional" as const);
+  const enforcement = mfaEnforcement();
+  const escapeHatch = mfaEscapeHatchOpen();
+
   if (!configured) {
     return {
       state: "NOT_CONFIGURED",
       configured,
       enforcement,
+      escapeHatch,
       detail:
         "MFA_ENCRYPTION_KEY is not set, so second-factor enrolment is refused. Administrative accounts rely on a password only.",
+    };
+  }
+  if (enforcement !== "required") {
+    return {
+      state: "DEGRADED",
+      configured,
+      enforcement,
+      escapeHatch,
+      detail:
+        "Second factor is configured but not required for privileged access. Set MFA_ENFORCEMENT=required once every operator has enrolled.",
+    };
+  }
+  if (escapeHatch) {
+    return {
+      state: "DEGRADED",
+      configured,
+      enforcement,
+      escapeHatch,
+      detail:
+        "MFA_ALLOW_UNENROLLED_PRIVILEGED is set, so privileged access without a second factor is allowed. Enrol every operator and remove the flag.",
     };
   }
   return {
     state: "READY",
     configured,
     enforcement,
-    detail:
-      enforcement === "required"
-        ? "Second factor is configured and required for privileged access."
-        : "Second factor is configured but optional. Set MFA_ENFORCEMENT=required after operators enrol.",
+    escapeHatch,
+    detail: "Second factor is configured and required for privileged access.",
   };
 }
 
@@ -246,6 +342,7 @@ export async function getReadiness(): Promise<ReadinessReport> {
   const rateLimit = await checkRateLimitBackend();
   const mfa = checkMfa();
   const scheduler = checkScheduler();
+  const email = await checkEmail(databaseState === "READY");
 
   if (rateLimit.backend === "postgres" && rateLimit.state !== "READY") {
     blocking.push("rateLimit");
@@ -254,8 +351,68 @@ export async function getReadiness(): Promise<ReadinessReport> {
     blocking.push("mfa");
   }
 
+  const launchBlockers: LaunchBlocker[] = [];
+  if (config.state !== "READY")
+    launchBlockers.push({
+      check: "config",
+      state: config.state,
+      why: "Required configuration is missing or invalid.",
+    });
+  if (databaseState !== "READY")
+    launchBlockers.push({
+      check: "database",
+      state: databaseState,
+      why: "The database does not answer.",
+    });
+  else if (databaseTransportSecurity() !== "TLS")
+    launchBlockers.push({
+      check: "database",
+      state: "INSECURE",
+      why: "The connection to PostgreSQL is not encrypted. Add sslmode=require to DATABASE_URL.",
+    });
+  if (migrations.state !== "UP_TO_DATE")
+    launchBlockers.push({
+      check: "migrations",
+      state: migrations.state,
+      why: "The schema is not current.",
+    });
+  if (!authUsable)
+    launchBlockers.push({
+      check: "auth",
+      state: "NOT_CONFIGURED",
+      why: "No sign-in method is configured.",
+    });
+  if (email.state !== "READY")
+    launchBlockers.push({
+      check: "email",
+      state: email.state,
+      why: "Nobody can complete registration or a password reset without a working transport.",
+    });
+  if (rateLimit.state !== "READY")
+    launchBlockers.push({
+      check: "rateLimit",
+      state: rateLimit.state,
+      why: "Limits must be shared and reachable before more than one instance runs.",
+    });
+  if (mfa.state !== "READY" || mfa.enforcement !== "required")
+    launchBlockers.push({
+      check: "mfa",
+      state: mfa.state,
+      why: "Privileged accounts must have a verified second factor.",
+    });
+  if (scheduler.state === "NOT_CONFIGURED")
+    launchBlockers.push({
+      check: "scheduler",
+      state: scheduler.state,
+      why: "Scheduled discovery is not armed, so source freshness depends on manual runs.",
+    });
+
   const report: ReadinessReport = {
     status: "READY",
+    launch: {
+      decision: launchBlockers.length === 0 ? "GO" : "NO_GO",
+      blockers: launchBlockers,
+    },
     checkedAt: new Date().toISOString(),
     service: {
       name: APP_NAME,
@@ -272,6 +429,7 @@ export async function getReadiness(): Promise<ReadinessReport> {
       },
       database: {
         state: databaseState,
+        transport: databaseTransportSecurity(),
         ...(ping.ok ? { latencyMs: ping.latencyMs } : {}),
         ...(ping.code ? { code: ping.code } : {}),
       },
@@ -288,7 +446,7 @@ export async function getReadiness(): Promise<ReadinessReport> {
         safe: payments.safe,
       },
       storage: checkStorage(),
-      email: checkEmail(),
+      email,
       rateLimit,
       mfa,
       scheduler,

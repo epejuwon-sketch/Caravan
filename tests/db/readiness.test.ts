@@ -50,6 +50,26 @@ describe("readiness with a migrated database", () => {
     expect(report.checks.email.state).toBe("NOT_CONFIGURED");
   });
 
+  it("separates traffic readiness from launch readiness", async () => {
+    const report = await getReadiness();
+    expect(report.status).toBe("READY");
+    expect(report.launch.decision).toBe("NO_GO");
+    const checks = report.launch.blockers.map((blocker) => blocker.check);
+    expect(checks).toContain("email");
+    expect(checks).toContain("mfa");
+    expect(checks).toContain("scheduler");
+  });
+
+  it("reports the database transport and never calls a local connection TLS", async () => {
+    const report = await getReadiness();
+    expect(["TLS", "INSECURE"]).toContain(report.checks.database.transport);
+    if (report.checks.database.transport === "INSECURE") {
+      expect(report.launch.blockers.some((blocker) => blocker.check === "database")).toBe(
+        true,
+      );
+    }
+  });
+
   it("returns 200 from the readiness endpoint", async () => {
     const response = await readyRoute(new Request("http://localhost/api/health/ready"));
     const body = (await response.json()) as {

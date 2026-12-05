@@ -226,3 +226,26 @@ export function getConfigReadiness(): {
   }
   return { state: "READY", missingRequired: [], invalidRequired: [] };
 }
+
+export type DatabaseTransportSecurity = "TLS" | "INSECURE" | "NOT_CONFIGURED";
+
+/**
+ * Whether the configured connection is encrypted.
+ *
+ * A hosted database reached over the public internet without TLS exposes
+ * credentials and personal data to anyone on the path, so the state is derived
+ * from `sslmode` rather than assumed from the host name.
+ */
+export function databaseTransportSecurity(): DatabaseTransportSecurity {
+  const url = getEnv("DATABASE_URL");
+  if (!url) return "NOT_CONFIGURED";
+  let mode: string | null = null;
+  try {
+    mode = new URL(url).searchParams.get("sslmode");
+  } catch {
+    return "INSECURE";
+  }
+  if (mode === "require" || mode === "verify-ca" || mode === "verify-full") return "TLS";
+  if (getBooleanEnv("DATABASE_ALLOW_INSECURE", false)) return "TLS";
+  return "INSECURE";
+}

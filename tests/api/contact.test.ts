@@ -1,6 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { GET, POST } from "@/app/api/contact/route";
+
+// These tests address callers by X-Forwarded-For, which the route only reads
+// behind a trusted proxy.
+const originalTrust = process.env.TRUST_PROXY_HEADERS;
+beforeAll(() => {
+  process.env.TRUST_PROXY_HEADERS = "true";
+});
+afterAll(() => {
+  if (originalTrust === undefined) delete process.env.TRUST_PROXY_HEADERS;
+  else process.env.TRUST_PROXY_HEADERS = originalTrust;
+});
 
 const VALID = {
   name: "Ada Lovelace",

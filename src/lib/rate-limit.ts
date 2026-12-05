@@ -145,12 +145,30 @@ export function rateLimitHeaders(result: RateLimitResult): Record<string, string
   };
 }
 
-/** Best-effort client identity for anonymous endpoints. Never used for auth. */
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
+const IPV6 = /^[0-9a-f:]{2,45}$/i;
+
+function plausibleAddress(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > 45) return null;
+  return IPV4.test(trimmed) || IPV6.test(trimmed) ? trimmed : null;
+}
+
+/**
+ * Client identity for anonymous endpoints. Never used for authentication.
+ *
+ * Forwarding headers are only read when `TRUST_PROXY_HEADERS=true`, because a
+ * caller that can set them can otherwise mint a fresh bucket per request and
+ * bypass every limit. Without a trusted proxy the key is constant, so all
+ * anonymous callers share one stricter bucket instead of an unlimited one.
+ */
 export function clientKey(request: Request): string {
+  if (process.env.TRUST_PROXY_HEADERS !== "true") return "untrusted-address";
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
+    const first = plausibleAddress(forwarded.split(",")[0]);
     if (first) return first;
   }
-  return request.headers.get("x-real-ip") ?? "unknown";
+  return plausibleAddress(request.headers.get("x-real-ip")) ?? "untrusted-address";
 }

@@ -185,10 +185,10 @@ async function sendVerificationEmail(
   });
 
   try {
-    const result = await sendAuthEmail({
-      ...verificationMessage(appUrl(), token),
-      to: email,
-    });
+    const result = await sendAuthEmail(
+      { ...verificationMessage(appUrl(), token), to: email },
+      { db, purpose: "email_verification", idempotencyKey: `verify:${hash}` },
+    );
     if (!result.delivered) {
       await audit(db, { eventType: "auth.verification_email_unavailable", userId });
     }
@@ -278,10 +278,10 @@ export async function requestPasswordReset(
   });
 
   try {
-    const result = await sendAuthEmail({
-      ...passwordResetMessage(appUrl(), token),
-      to: account.email,
-    });
+    const result = await sendAuthEmail(
+      { ...passwordResetMessage(appUrl(), token), to: account.email },
+      { db, purpose: "password_reset", idempotencyKey: `reset:${hash}` },
+    );
     if (!result.delivered) {
       await audit(db, {
         eventType: "auth.password_reset_email_unavailable",

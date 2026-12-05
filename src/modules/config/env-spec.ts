@@ -51,6 +51,14 @@ export const ENV_SPECS: readonly EnvSpec[] = [
     description: "PostgreSQL connection string. Server-side only.",
   },
   {
+    key: "DATABASE_ALLOW_INSECURE",
+    classification: "OPTIONAL",
+    kind: "boolean",
+    defaultValue: "false",
+    description:
+      "Local development only. Allows a production DATABASE_URL without sslmode=require; readiness reports the connection as insecure.",
+  },
+  {
     key: "DATABASE_POOL_MAX",
     classification: "OPTIONAL",
     kind: "integer",
@@ -83,7 +91,7 @@ export const ENV_SPECS: readonly EnvSpec[] = [
     allowedValues: ["none", "outbox"],
     defaultValue: "none",
     description:
-      "Authentication email transport. 'outbox' writes messages to a local directory for development and tests. Production delivery is not implemented.",
+      "Development alias for the local mail outbox, refused in production. EMAIL_PROVIDER is the switch that selects a real provider.",
   },
   {
     key: "AUTH_MAIL_OUTBOX_DIR",
@@ -159,6 +167,29 @@ export const ENV_SPECS: readonly EnvSpec[] = [
     description: "Email provider API key. Server-side only.",
   },
   {
+    key: "EMAIL_TIMEOUT_MS",
+    classification: "OPTIONAL",
+    kind: "integer",
+    defaultValue: "10000",
+    description:
+      "Per-attempt timeout for a provider send. A timeout is retried, never reported as delivered.",
+  },
+  {
+    key: "EMAIL_MAX_ATTEMPTS",
+    classification: "OPTIONAL",
+    kind: "integer",
+    defaultValue: "3",
+    description:
+      "Total attempts for a transient provider failure. Bounded so a retry storm cannot form.",
+  },
+  {
+    key: "EMAIL_RETRY_BASE_MS",
+    classification: "OPTIONAL",
+    kind: "integer",
+    defaultValue: "250",
+    description: "Base delay for exponential backoff between email attempts.",
+  },
+  {
     key: "SMTP_URL",
     classification: "OPTIONAL",
     kind: "secret",
@@ -227,13 +258,28 @@ export const ENV_SPECS: readonly EnvSpec[] = [
       "Base64 32-byte key used to encrypt TOTP secrets at rest. Required to enrol MFA.",
   },
   {
+    key: "MFA_ALLOW_UNENROLLED_PRIVILEGED",
+    classification: "OPTIONAL",
+    kind: "boolean",
+    defaultValue: "false",
+    description:
+      "Migration escape hatch. When 'true' in production, privileged access without a second factor is allowed and readiness reports DEGRADED. Remove it once every operator has enrolled.",
+  },
+  {
+    key: "MFA_STEP_UP_MAX_AGE_SECONDS",
+    classification: "OPTIONAL",
+    kind: "integer",
+    defaultValue: "600",
+    description:
+      "How long a verified second factor counts for a step-up action such as publishing or withdrawing an opportunity.",
+  },
+  {
     key: "MFA_ENFORCEMENT",
     classification: "OPTIONAL",
     kind: "enum",
     allowedValues: ["optional", "required"],
-    defaultValue: "optional",
     description:
-      "`required` refuses privileged access to accounts without a verified second factor. Enable only after operators have enrolled.",
+      "`required` refuses privileged access to accounts without a verified second factor. Unset means required in production and optional elsewhere.",
   },
   {
     key: "BILLING_LIVE_ENABLED",

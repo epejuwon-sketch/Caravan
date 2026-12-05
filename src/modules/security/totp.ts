@@ -68,9 +68,37 @@ export function generateTotp(
 }
 
 /**
- * Accepts the current step and one step either side, which tolerates clock
- * drift without widening the window enough to make guessing practical.
+ * Returns the absolute TOTP step the code matched, or null.
+ *
+ * The step is returned so the caller can refuse a replay: a code stays valid
+ * for its whole window, and without this the same six digits can be used again
+ * until the window closes.
  */
+export function verifyTotpStep(
+  secret: string,
+  code: string,
+  options: TotpOptions & {
+    readonly timestampMs?: number;
+    readonly window?: number;
+  } = {},
+): number | null {
+  const candidate = code.replace(/\s/g, "");
+  if (!/^\d{6}$/.test(candidate)) return null;
+  const window = options.window ?? 1;
+  const periodMs = (options.periodSeconds ?? 30) * 1000;
+  const now = options.timestampMs ?? Date.now();
+  const currentStep = Math.floor(now / periodMs);
+  for (let offset = -window; offset <= window; offset += 1) {
+    const step = currentStep + offset;
+    const expected = generateTotp(secret, step * periodMs, options);
+    const a = Buffer.from(candidate);
+    const b = Buffer.from(expected);
+    if (a.length === b.length && timingSafeEqual(a, b)) return step;
+  }
+  return null;
+}
+
+/** Accepts the current step and one step either side, tolerating clock drift. */
 export function verifyTotp(
   secret: string,
   code: string,
@@ -79,18 +107,7 @@ export function verifyTotp(
     readonly window?: number;
   } = {},
 ): boolean {
-  const candidate = code.replace(/\s/g, "");
-  if (!/^\d{6}$/.test(candidate)) return false;
-  const window = options.window ?? 1;
-  const period = (options.periodSeconds ?? 30) * 1000;
-  const now = options.timestampMs ?? Date.now();
-  for (let step = -window; step <= window; step += 1) {
-    const expected = generateTotp(secret, now + step * period, options);
-    const a = Buffer.from(candidate);
-    const b = Buffer.from(expected);
-    if (a.length === b.length && timingSafeEqual(a, b)) return true;
-  }
-  return false;
+  return verifyTotpStep(secret, code, options) !== null;
 }
 
 export function totpUri(options: {

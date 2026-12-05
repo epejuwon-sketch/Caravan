@@ -8,7 +8,7 @@ import type { Actor } from "@/modules/auth/actor";
 import type { Database } from "@/modules/database/client";
 import { recordAuditEvent } from "@/modules/database/repositories/audit";
 import * as repo from "@/modules/database/repositories/review";
-import { assertMfaSatisfied } from "@/modules/security/mfa";
+import { assertMfaSatisfied, requireStepUp } from "@/modules/security/mfa";
 import {
   reviewAssignments,
   users,
@@ -28,6 +28,22 @@ export interface ReviewerContext {
   readonly email: string;
   readonly permissions: readonly ReviewerPermission[];
 }
+
+/**
+ * Permissions whose effect cannot be undone by the person who caused it:
+ * a publication, a withdrawal, a verification and the commercial record.
+ * These require a recently verified second factor, not just an open session.
+ */
+const STEP_UP_PERMISSIONS: ReadonlySet<ReviewerPermission> = new Set([
+  "review_opportunity.verify",
+  "review_opportunity.reject",
+  "review_opportunity.publish",
+  "review_opportunity.withdraw",
+  "source.manage",
+  "commercial.manage",
+  "platform.operate",
+  "data.governance",
+]);
 
 export interface ReviewerAccess {
   readonly status: "active" | "suspended" | "revoked";
@@ -78,6 +94,7 @@ export async function requireReviewer(
     });
   }
   await assertMfaSatisfied(db, actor);
+  if (STEP_UP_PERMISSIONS.has(permission)) await requireStepUp(db, actor);
   return { userId: actor.userId, email: actor.email, permissions: access.permissions };
 }
 
