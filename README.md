@@ -25,50 +25,65 @@ All prices are recommendations awaiting owner approval, and nothing described th
 
 **Status: foundation build (v0.1.0), not deployed.** The site explains the platform, the seven
 applicant pathways and the verification standard, and it states plainly what does not exist. People
-can register, verify their email address, sign in, manage a basic profile and sign out. A catalogue,
-a discovery pipeline and a human review workflow exist in code, but **there is no opportunity record
-in any environment** — every published record ever rendered came from a synthetic test fixture.
-There are no real funding records, no document upload, no notifications, no live billing and no
-deployment, and transactional email delivery is not connected to a provider. Nothing in this repository should be
-read as a working funding service.
+can register, sign in, manage a profile, enrol a second factor, manage an organisation workspace and
+sign out. A catalogue, a discovery pipeline and a human review workflow exist in code, but **there is
+no opportunity record in any environment** — every published record ever rendered came from a
+synthetic test fixture. There are no real funding records, no document upload, no notifications and
+no live billing. Transactional email has a real transport but no provider account, so registration
+cannot complete on a deployment. Nothing in this repository should be read as a working funding
+service.
+
+`GET /api/health/ready` separates the two questions that matter. `status` says whether this process
+can serve traffic; `launch` says whether the build may be opened to the public and lists every
+blocker. Today it reports `READY` and `NO_GO`, with `email`, `rateLimit`, `mfa` and `scheduler`
+outstanding — each needs a provider, a secret or a hosting decision, not code.
 
 ## What exists today
 
-| Area                                                                 | State                              |
-| -------------------------------------------------------------------- | ---------------------------------- |
-| Next.js 16 application shell (App Router, TypeScript strict)         | Implemented                        |
-| Environment contract with classification and validation              | Implemented                        |
-| PostgreSQL 17 connection, Drizzle migrations, baseline migration     | Implemented                        |
-| Core domain schema: 93 tables, constraints, publication guard        | Implemented (no data)              |
-| Reference seed (currencies, countries, regions, vocabularies)        | Implemented                        |
-| Readiness model with honest per-subsystem states                     | Implemented                        |
-| `GET /api/health` (liveness) and `GET /api/health/ready` (readiness) | Implemented                        |
-| Security headers, nonce-based CSP, request IDs, structured logging   | Implemented                        |
-| Registration, email verification, sign-in, password reset            | Implemented (outbox mail only)     |
-| Server-side sessions, revocation, account lockout                    | Implemented                        |
-| Organisation roles, permission matrix, resource ownership checks     | Implemented                        |
-| Account area (`/account`) and account APIs                           | Implemented                        |
-| Public website: 7 pathways, about, how it works, legal drafts        | Implemented                        |
-| SEO: canonical metadata, Open Graph image, sitemap, robots           | Implemented                        |
-| Contact form with shared client/server validation                    | Implemented (no delivery)          |
-| Unit, database and browser test suites                               | Implemented                        |
-| Funding-provider and opportunity registry with evidence and review   | Implemented (no data)              |
-| Public opportunity catalogue with search and published-only reads    | Implemented (no data)              |
-| Discovery: source registry, SSRF-safe retrieval, connectors, dedupe  | Implemented (disabled, no data)    |
-| Curated CSV/JSON opportunity import (draft-only)                     | Implemented                        |
-| Reviewer console (`/review`), verification workflow, source recheck  | Implemented (CLI provisioning)     |
-| Applicant readiness assessment (`/readiness`)                        | Implemented                        |
-| Application workspace: lifecycle, checklist, tasks, budget, awards   | Implemented                        |
-| Document metadata registry (no upload, no storage driver)            | Implemented (metadata only)        |
-| Billing: plans, prices, subscriptions, invoices, provider events     | Implemented (sandbox, no charge)   |
-| Admin console (`/admin`): users, organisations, commercial, audit    | Implemented                        |
-| Second factor (TOTP), recovery codes, `/account/security`            | Implemented (needs a key)          |
-| Shared rate-limit store (`RATE_LIMIT_BACKEND=postgres`)              | Implemented                        |
-| Retention runs with dry-run and recorded counts                      | Implemented (manual, no scheduler) |
-| Notifications and transactional email delivery                       | Not implemented                    |
+| Area                                                                 | State                               |
+| -------------------------------------------------------------------- | ----------------------------------- |
+| Next.js 16 application shell (App Router, TypeScript strict)         | Implemented                         |
+| Environment contract with classification and validation              | Implemented                         |
+| PostgreSQL 17 connection, Drizzle migrations, baseline migration     | Implemented                         |
+| Core domain schema: 96 tables, constraints, publication guard        | Implemented (no data)               |
+| Reference seed (currencies, countries, regions, vocabularies)        | Implemented                         |
+| Readiness model with honest per-subsystem states                     | Implemented                         |
+| `GET /api/health` (liveness) and `GET /api/health/ready` (readiness) | Implemented                         |
+| Security headers, nonce-based CSP, request IDs, structured logging   | Implemented                         |
+| Registration, email verification, sign-in, password reset            | Implemented (no provider account)   |
+| Server-side sessions, revocation, account lockout                    | Implemented                         |
+| Organisation roles, permission matrix, resource ownership checks     | Implemented                         |
+| Account area (`/account`) and account APIs                           | Implemented                         |
+| Public website: 7 pathways, about, how it works, legal drafts        | Implemented                         |
+| SEO: canonical metadata, Open Graph image, sitemap, robots           | Implemented                         |
+| Contact form with shared client/server validation                    | Implemented (no delivery)           |
+| Unit, database and browser test suites                               | Implemented                         |
+| Funding-provider and opportunity registry with evidence and review   | Implemented (no data)               |
+| Public opportunity catalogue with search and published-only reads    | Implemented (no data)               |
+| Discovery: source registry, SSRF-safe retrieval, connectors, dedupe  | Implemented (disabled, no data)     |
+| Curated CSV/JSON opportunity import (draft-only)                     | Implemented                         |
+| Reviewer console (`/review`), verification workflow, source recheck  | Implemented (CLI provisioning)      |
+| Applicant readiness assessment (`/readiness`)                        | Implemented                         |
+| Application workspace: lifecycle, checklist, tasks, budget, awards   | Implemented                         |
+| Document metadata registry (no upload, no storage driver)            | Implemented (metadata only)         |
+| Billing: plans, prices, subscriptions, invoices, provider events     | Implemented (sandbox, no charge)    |
+| Admin console (`/admin`): users, organisations, commercial, audit    | Implemented                         |
+| Second factor (TOTP), recovery codes, `/account/security`            | Implemented (needs a key)           |
+| Enforced second factor, replay refusal, step-up for reviewer actions | Implemented (nobody enrolled yet)   |
+| Shared rate-limit store (`RATE_LIMIT_BACKEND=postgres`)              | Implemented                         |
+| Retention runs with dry-run and recorded counts                      | Implemented (manual, no scheduler)  |
+| Transactional email: Resend transport, retry, delivery log           | Implemented (no provider account)   |
+| Launch gate: `launch.decision` with named blockers                   | Implemented (`NO_GO`)               |
+| Restore verification (`npm run db:verify-restore`)                   | Implemented (never run on a backup) |
+| Operations runbooks (deploy, backup, scheduler, incident)            | Written, never exercised            |
+| Notifications (in-app and email on events)                           | Not implemented                     |
 
 The `/status` page renders the live readiness report, including subsystems that are
 deliberately not configured yet.
+
+The build carries 1,237 tests across 115 files and 137 browser journeys; both suites pass against a
+local PostgreSQL 17 instance and a production build. None of it has run against a managed database,
+a real email provider or a payment provider.
 
 ## Requirements
 
@@ -89,23 +104,24 @@ Full instructions, including database creation, test databases and troubleshooti
 
 ## Commands
 
-| Command                          | Purpose                                                |
-| -------------------------------- | ------------------------------------------------------ |
-| `npm run dev`                    | Development server                                     |
-| `npm run build` / `npm start`    | Production build and server                            |
-| `npm run lint`                   | ESLint                                                 |
-| `npm run typecheck`              | `tsc --noEmit`                                         |
-| `npm run test:unit`              | Unit and API tests (no database)                       |
-| `npm run test:db`                | Database integration tests (needs `TEST_DATABASE_URL`) |
-| `npm run test:e2e`               | Playwright browser tests (needs a build)               |
-| `npm run test:e2e:auth`          | Authentication browser tests (test database, outbox)   |
-| `npm run db:generate`            | Generate a migration from schema changes               |
-| `npm run db:seed`                | Seed reference data only (idempotent)                  |
-| `npm run db:migrate`             | Apply pending migrations                               |
-| `npm run db:status` / `db:check` | Read-only migration and connectivity checks            |
-| `npm run reviewer:provision`     | Grant, suspend or revoke reviewer authority (CLI only) |
-| `npm run review:sweep`           | Classify source changes and open recheck tasks         |
-| `npm run verify`                 | Format check, lint, typecheck, unit tests, build       |
+| Command                          | Purpose                                                 |
+| -------------------------------- | ------------------------------------------------------- |
+| `npm run dev`                    | Development server                                      |
+| `npm run build` / `npm start`    | Production build and server                             |
+| `npm run lint`                   | ESLint                                                  |
+| `npm run typecheck`              | `tsc --noEmit`                                          |
+| `npm run test:unit`              | Unit and API tests (no database)                        |
+| `npm run test:db`                | Database integration tests (needs `TEST_DATABASE_URL`)  |
+| `npm run test:e2e`               | Playwright browser tests (needs a build)                |
+| `npm run test:e2e:auth`          | Authentication browser tests (test database, outbox)    |
+| `npm run db:generate`            | Generate a migration from schema changes                |
+| `npm run db:seed`                | Seed reference data only (idempotent)                   |
+| `npm run db:migrate`             | Apply pending migrations                                |
+| `npm run db:status` / `db:check` | Read-only migration and connectivity checks             |
+| `npm run reviewer:provision`     | Grant, suspend or revoke reviewer authority (CLI only)  |
+| `npm run review:sweep`           | Classify source changes and open recheck tasks          |
+| `npm run verify`                 | Format check, lint, typecheck, unit tests, build        |
+| `npm run db:verify-restore`      | Check a restored database without touching the live one |
 
 ## Documentation
 

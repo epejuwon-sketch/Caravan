@@ -52,3 +52,7 @@ drizzle/meta/_journal.json.bak
 /.dev-mail/
 /.dev-mail-e2e/
 ai-evaluation-results.json
+
+# repository transfer bundles and agent scratch space
+*.bundle
+/.agent_tmp/
