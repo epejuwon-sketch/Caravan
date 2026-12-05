@@ -24,8 +24,11 @@ import type { PublisherRule } from "./publishers/types";
 
 export interface StoredAmount {
   readonly kind: FundingAmountKind;
-  readonly amountMinor: number;
-  readonly currencyCode: string;
+  readonly amountMinor: number | null;
+  readonly basisPoints?: number | null;
+  readonly currencyCode: string | null;
+  readonly period?: string | null;
+  readonly awardCount?: number | null;
   readonly tierLabel: string | null;
   readonly qualifier: string | null;
   readonly sourceWording: string;
@@ -49,8 +52,11 @@ export interface DraftSnapshot {
 
 export interface PlannedAmount {
   readonly kind: FundingAmountKind;
-  readonly amountMinor: number;
-  readonly currencyCode: string;
+  readonly amountMinor: number | null;
+  readonly basisPoints?: number | null;
+  readonly currencyCode: string | null;
+  readonly period?: string | null;
+  readonly awardCount?: number | null;
   readonly tierLabel: string | null;
   readonly qualifier: string | null;
   readonly sourceWording: string;
@@ -86,12 +92,18 @@ function desiredAmounts(extraction: ExtractedOpportunity): PlannedAmount[] {
       ...shared,
       kind: "minimum",
       amountMinor: tier.minMinor,
+      basisPoints: null,
+      period: null,
+      awardCount: null,
       sortOrder: order++,
     });
     rows.push({
       ...shared,
       kind: "maximum",
       amountMinor: tier.maxMinor,
+      basisPoints: null,
+      period: null,
+      awardCount: null,
       sortOrder: order++,
     });
   }
@@ -99,7 +111,10 @@ function desiredAmounts(extraction: ExtractedOpportunity): PlannedAmount[] {
     rows.push({
       kind: statement.kind,
       amountMinor: statement.amountMinor,
+      basisPoints: statement.basisPoints,
       currencyCode: statement.currencyCode,
+      period: statement.period,
+      awardCount: statement.awardCount,
       tierLabel: null,
       qualifier: statement.qualifier,
       sourceWording: statement.wording.slice(0, 500),
@@ -117,8 +132,11 @@ function sameAmounts(
   const key = (row: StoredAmount | PlannedAmount) =>
     [
       row.kind,
-      row.amountMinor,
-      row.currencyCode,
+      row.amountMinor ?? "",
+      row.basisPoints ?? "",
+      row.currencyCode ?? "",
+      row.period ?? "",
+      row.awardCount ?? "",
       row.tierLabel ?? "",
       row.qualifier ?? "",
       row.sourceWording,
@@ -192,7 +210,8 @@ export function planDraftRemediation(input: {
 
   // A page that states no figure may simply be a partial render; leaving the
   // existing statements alone is safer than deleting evidence of what it said.
-  const amounts = desired.length > 0 ? desired : draft.amounts.map((row) => ({ ...row }));
+  const amounts: readonly PlannedAmount[] =
+    desired.length > 0 ? desired : draft.amounts.map((row) => ({ ...row }));
   const amountsChanged = desired.length > 0 && !sameAmounts(draft.amounts, desired);
 
   const effectiveOpens = (patch.opensAt as Date | null | undefined) ?? draft.opensAt;

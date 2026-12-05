@@ -442,6 +442,13 @@ export const fundingAmountKind = pgEnum("funding_amount_kind", [
   "typical",
   "per_beneficiary",
   "programme_pool",
+  "maximum_project_cost",
+  "eligible_cost_minimum",
+  "eligible_cost_maximum",
+  "match_requirement",
+  "per_project",
+  "per_applicant",
+  "funding_percentage",
   "stated",
   "other",
 ]);

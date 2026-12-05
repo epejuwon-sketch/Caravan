@@ -593,14 +593,21 @@ export async function createDraftFromCandidate(
   // Every amount the page states is kept as its own statement. They are never
   // merged into a range, and the normalised amount columns stay untouched.
   for (const [index, statement] of extraction.funding.statements.entries()) {
-    if (!vocabulary.currencies.has(statement.currencyCode)) continue;
+    // A money statement needs a currency we know; a rate statement needs none.
+    if (statement.amountMinor !== null) {
+      if (statement.currencyCode === null) continue;
+      if (!vocabulary.currencies.has(statement.currencyCode)) continue;
+    }
     await repo.addFundingAmount(db, context, {
       opportunityId: created.id,
       kind: statement.kind,
       amountMinor: statement.amountMinor,
+      basisPoints: statement.basisPoints,
       currencyCode: statement.currencyCode,
       beneficiaryCategory: statement.beneficiaryCategory,
       qualifier: statement.qualifier,
+      period: statement.period,
+      awardCount: statement.awardCount,
       sourceWording: statement.wording,
       evidenceId: awardEvidenceId,
       sortOrder: extraction.funding.tiers.length * 2 + index,

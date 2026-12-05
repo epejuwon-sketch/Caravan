@@ -181,7 +181,10 @@ async function main(): Promise<void> {
         .select({
           kind: opportunityFundingAmounts.kind,
           amountMinor: opportunityFundingAmounts.amountMinor,
+          basisPoints: opportunityFundingAmounts.basisPoints,
           currencyCode: opportunityFundingAmounts.currencyCode,
+          period: opportunityFundingAmounts.period,
+          awardCount: opportunityFundingAmounts.awardCount,
           tierLabel: opportunityFundingAmounts.tierLabel,
           qualifier: opportunityFundingAmounts.qualifier,
           sourceWording: opportunityFundingAmounts.sourceWording,

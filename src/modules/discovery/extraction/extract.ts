@@ -96,12 +96,33 @@ export interface ExtractedOpportunity {
   readonly excerpt: string;
 }
 
+export type FundingStatementKind =
+  | "minimum"
+  | "maximum"
+  | "fixed"
+  | "per_beneficiary"
+  | "programme_pool"
+  | "maximum_project_cost"
+  | "match_requirement"
+  | "per_project"
+  | "funding_percentage";
+
+/**
+ * One figure the page states, with what the wording says it means. A statement
+ * is money (`amountMinor` + `currencyCode`) or a rate (`basisPoints`), never
+ * both: "60% of eligible costs" is not an amount.
+ */
 export interface FundingStatement {
-  readonly kind: "minimum" | "maximum" | "fixed" | "per_beneficiary" | "programme_pool";
-  readonly amountMinor: number;
-  readonly currencyCode: string;
+  readonly kind: FundingStatementKind;
+  readonly amountMinor: number | null;
+  readonly basisPoints: number | null;
+  readonly currencyCode: string | null;
   readonly qualifier: string | null;
   readonly beneficiaryCategory: string | null;
+  /** What the figure is measured over when the page says so: per year, total. */
+  readonly period: string | null;
+  /** How many awards the figure covers, when the page states a count. */
+  readonly awardCount: number | null;
   readonly wording: string;
 }
 
@@ -129,16 +150,84 @@ const BENEFICIARY_WORDS =
 function statementKind(amount: {
   kind: "fixed" | "min" | "max";
   qualifier: string | null;
-}): FundingStatement["kind"] {
-  if (amount.qualifier === "per_beneficiary") return "per_beneficiary";
-  if (amount.qualifier === "programme_pool") return "programme_pool";
-  if (amount.qualifier === "maximum") return "maximum";
-  if (amount.qualifier === "minimum") return "minimum";
-  return amount.kind === "fixed"
-    ? "fixed"
-    : amount.kind === "min"
-      ? "minimum"
-      : "maximum";
+}): FundingStatementKind {
+  switch (amount.qualifier) {
+    case "per_beneficiary":
+      return "per_beneficiary";
+    case "programme_pool":
+      return "programme_pool";
+    case "maximum_project_cost":
+      return "maximum_project_cost";
+    case "match_requirement":
+      return "match_requirement";
+    case "per_project":
+      return "per_project";
+    case "maximum":
+      return "maximum";
+    case "minimum":
+      return "minimum";
+    default:
+      return amount.kind === "fixed"
+        ? "fixed"
+        : amount.kind === "min"
+          ? "minimum"
+          : "maximum";
+  }
+}
+
+/** "per year", "per month", "total" — only when the wording states it. */
+function periodOf(context: string): string | null {
+  if (/\bper (?:year|annum|annually)\b|\bannual(?:ly)?\b/i.test(context))
+    return "per_year";
+  if (/\bper month|monthly\b/i.test(context)) return "per_month";
+  if (/\bper quarter|quarterly\b/i.test(context)) return "per_quarter";
+  if (/\b(?:in )?total\b|\boverall\b/i.test(context)) return "total";
+  return null;
+}
+
+/** Percentages that describe funding, never an interest rate or an equity stake. */
+const PERCENTAGE = /(\d{1,3}(?:\.\d{1,2})?)\s*(?:%|per ?cent\b)/gi;
+const NOT_FUNDING_RATE =
+  /\b(?:interest|apr|equity|stake|discount|inflation|vat|tax|fee)\b/i;
+const FUNDING_RATE_CONTEXT =
+  /\bcosts?\b|\bexpenditure\b|\bproject\b|\bfunding\b|\bgrant\b|\bcontribution\b/i;
+
+/**
+ * Reads stated percentages such as "up to 60% of eligible project costs" or
+ * "a 25% match is required". The percentage is kept as basis points, so it can
+ * never be mistaken for a cash award.
+ */
+export function percentageStatements(text: string): readonly FundingStatement[] {
+  const seen = new Set<string>();
+  const statements: FundingStatement[] = [];
+  for (const match of text.matchAll(PERCENTAGE)) {
+    const percent = Number(match[1]);
+    if (!Number.isFinite(percent) || percent <= 0 || percent > 100) continue;
+    const index = match.index ?? 0;
+    const { excerpt } = sentenceAround(text, index, match[0].length);
+    if (NOT_FUNDING_RATE.test(excerpt)) continue;
+    if (!FUNDING_RATE_CONTEXT.test(excerpt)) continue;
+    const kind: FundingStatementKind =
+      /\b(?:match(?:ing)?|co-?funding|contribution)\b/i.test(excerpt)
+        ? "match_requirement"
+        : "funding_percentage";
+    const basisPoints = Math.round(percent * 100);
+    const key = `${kind}:${basisPoints}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    statements.push({
+      kind,
+      amountMinor: null,
+      basisPoints,
+      currencyCode: null,
+      qualifier: null,
+      beneficiaryCategory: null,
+      period: periodOf(excerpt),
+      awardCount: null,
+      wording: excerpt,
+    });
+  }
+  return statements;
 }
 
 function fundingStatements(money: MoneyExtraction): readonly FundingStatement[] {
@@ -153,9 +242,12 @@ function fundingStatements(money: MoneyExtraction): readonly FundingStatement[] 
     statements.push({
       kind,
       amountMinor: amount.minorUnits,
+      basisPoints: null,
       currencyCode: amount.currencyCode,
       qualifier: amount.qualifier,
       beneficiaryCategory: beneficiary ? beneficiary.toLowerCase() : null,
+      period: periodOf(amount.context),
+      awardCount: null,
       wording: amount.context.length > 0 ? amount.context : amount.raw,
     });
   }
@@ -270,11 +362,15 @@ function fundingFields(
     readonly tiers: readonly FundingTier[];
     readonly rates: readonly FundingRate[];
     readonly instrument: FundingClassification;
+    readonly text: string;
   },
 ): ExtractedOpportunity["funding"] {
   // When a publisher names tiers, the same figures are already recorded with
   // their label and range; repeating them as loose statements would double-count.
-  const statements = extras.tiers.length > 0 ? [] : fundingStatements(money);
+  const statements = [
+    ...(extras.tiers.length > 0 ? [] : fundingStatements(money)),
+    ...percentageStatements(extras.text),
+  ];
   const shared = {
     tiers: extras.tiers,
     rates: extras.rates,
@@ -476,6 +572,7 @@ export function extractOpportunity(
       tiers: options.tiers ?? [],
       rates: options.rates ?? [],
       instrument: classification,
+      text: document.text ?? "",
     }),
     countries:
       countries.codes.length === 0

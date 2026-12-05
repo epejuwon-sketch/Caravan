@@ -37,6 +37,15 @@ const QUALIFIER_PATTERNS: readonly [AmountQualifier, RegExp][] = [
     /\b(?:total (?:fund|pool|budget)|programme (?:pool|budget|fund)|pool of|fund size)\b/i,
   ],
   [
+    "match_requirement",
+    /\b(?:match(?:ing)?[- ](?:fund(?:s|ing)?|contribution)|co-?funding|matched funding|match of)\b/i,
+  ],
+  [
+    "maximum_project_cost",
+    /\b(?:maximum|total|max\.?)\s+(?:project|eligible|grant[- ]eligible)\s+costs?\b/i,
+  ],
+  ["per_project", /\bper (?:project|award|grant|application)\b/i],
+  [
     "per_beneficiary",
     /\bper (?:beneficiary|beneficiar(?:y|ies)|person|applicant|business|enterprise|sme|msme|group|cooperative|student|woman|youth)\b/i,
   ],
@@ -107,7 +116,14 @@ export interface ParsedAmount {
 }
 
 export type AmountQualifier =
-  "per_beneficiary" | "programme_pool" | "maximum" | "minimum" | null;
+  | "per_beneficiary"
+  | "programme_pool"
+  | "match_requirement"
+  | "maximum_project_cost"
+  | "per_project"
+  | "maximum"
+  | "minimum"
+  | null;
 
 export interface MoneyExtraction {
   readonly amounts: readonly ParsedAmount[];

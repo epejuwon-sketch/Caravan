@@ -350,10 +350,15 @@ export async function listEvidenceClaims(
 export interface AddFundingAmountInput {
   readonly opportunityId: string;
   readonly kind: FundingAmountKind;
-  readonly amountMinor: number;
-  readonly currencyCode: string;
+  /** Money statements set this and `currencyCode`; rate statements set neither. */
+  readonly amountMinor?: number | null;
+  /** A stated percentage in hundredths of a percent: 6000 is 60%. */
+  readonly basisPoints?: number | null;
+  readonly currencyCode?: string | null;
   readonly beneficiaryCategory?: string | null;
   readonly qualifier?: string | null;
+  readonly period?: string | null;
+  readonly awardCount?: number | null;
   /** The named tier this figure belongs to, when the publisher names one. */
   readonly tierLabel?: string | null;
   readonly sourceWording: string;
@@ -398,10 +403,13 @@ export async function replaceFundingAmounts(
       rows.map((row) => ({
         opportunityId,
         kind: row.kind,
-        amountMinor: row.amountMinor,
-        currencyCode: row.currencyCode,
+        amountMinor: row.amountMinor ?? null,
+        basisPoints: row.basisPoints ?? null,
+        currencyCode: row.currencyCode ?? null,
         beneficiaryCategory: row.beneficiaryCategory ?? null,
         qualifier: row.qualifier ?? null,
+        period: row.period ?? null,
+        awardCount: row.awardCount ?? null,
         tierLabel: row.tierLabel ?? null,
         sourceWording: row.sourceWording,
         evidenceId: row.evidenceId ?? null,
@@ -426,10 +434,13 @@ export async function addFundingAmount(
   await db.insert(opportunityFundingAmounts).values({
     opportunityId: input.opportunityId,
     kind: input.kind,
-    amountMinor: input.amountMinor,
-    currencyCode: input.currencyCode,
+    amountMinor: input.amountMinor ?? null,
+    basisPoints: input.basisPoints ?? null,
+    currencyCode: input.currencyCode ?? null,
     beneficiaryCategory: input.beneficiaryCategory ?? null,
     qualifier: input.qualifier ?? null,
+    period: input.period ?? null,
+    awardCount: input.awardCount ?? null,
     tierLabel: input.tierLabel ?? null,
     sourceWording: input.sourceWording,
     evidenceId: input.evidenceId ?? null,

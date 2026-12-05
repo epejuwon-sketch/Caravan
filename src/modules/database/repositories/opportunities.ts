@@ -604,10 +604,14 @@ export interface PublishedDocumentRequirement {
 
 export interface PublishedFundingStatement {
   readonly kind: string;
-  readonly amountMinor: number;
-  readonly currencyCode: string;
+  /** Null for a rate statement, which carries `basisPoints` instead. */
+  readonly amountMinor: number | null;
+  readonly basisPoints: number | null;
+  readonly currencyCode: string | null;
   readonly beneficiaryCategory: string | null;
   readonly qualifier: string | null;
+  readonly period: string | null;
+  readonly awardCount: number | null;
   /** The publisher's own name for the tier this figure belongs to. */
   readonly tierLabel: string | null;
   readonly sourceWording: string;
@@ -674,9 +678,12 @@ export async function findPublishedOpportunityBySlug(
       .select({
         kind: opportunityFundingAmounts.kind,
         amountMinor: opportunityFundingAmounts.amountMinor,
+        basisPoints: opportunityFundingAmounts.basisPoints,
         currencyCode: opportunityFundingAmounts.currencyCode,
         beneficiaryCategory: opportunityFundingAmounts.beneficiaryCategory,
         qualifier: opportunityFundingAmounts.qualifier,
+        period: opportunityFundingAmounts.period,
+        awardCount: opportunityFundingAmounts.awardCount,
         tierLabel: opportunityFundingAmounts.tierLabel,
         sourceWording: opportunityFundingAmounts.sourceWording,
       })

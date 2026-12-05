@@ -211,6 +211,13 @@
       "when": 1796680000000,
       "tag": "0029_publisher_sections",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796680000001,
+      "tag": "0030_odd_gideon",
+      "breakpoints": true
     }
   ]
 }

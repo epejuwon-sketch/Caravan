@@ -16,6 +16,7 @@ import { getDatabase } from "@/modules/database/client";
 import { listPublishedCriteria } from "@/modules/database/repositories/eligibility";
 import { listCountries } from "@/modules/database/repositories/geography";
 import { listApplicantTypes } from "@/modules/database/repositories/reference";
+import { describeFundingStatement } from "@/modules/opportunities/funding-statements";
 import type { EligibilityCriterion } from "@/modules/database/schema";
 import {
   computeAvailability,
@@ -300,27 +301,12 @@ export default async function OpportunityPage({ params }: RouteParams) {
               {detail.fundingStatements.length > 0 ? (
                 <ul className="mt-3 space-y-2 text-xs leading-relaxed text-caravan-muted">
                   {detail.fundingStatements.map((statement, index) => (
-                    <li key={`${statement.kind}-${statement.amountMinor}-${index}`}>
-                      {statement.tierLabel ? (
-                        <span className="text-caravan-ink">{statement.tierLabel}: </span>
-                      ) : null}
+                    <li
+                      key={`${statement.kind}-${statement.amountMinor ?? ""}-${statement.basisPoints ?? ""}-${index}`}
+                    >
                       <span className="text-caravan-ink">
-                        {formatFunding({
-                          fundingMinMinor: null,
-                          fundingMaxMinor: null,
-                          fixedAwardMinor: statement.amountMinor,
-                          currencyCode: statement.currencyCode,
-                        })}
-                      </span>{" "}
-                      {statement.kind === "per_beneficiary"
-                        ? "per beneficiary"
-                        : statement.kind === "programme_pool"
-                          ? "total programme pool"
-                          : statement.kind === "maximum"
-                            ? "maximum"
-                            : statement.kind === "minimum"
-                              ? "minimum"
-                              : ""}
+                        {describeFundingStatement(statement)}
+                      </span>
                       {statement.qualifier
                         ? ` (${statement.qualifier.replaceAll("_", " ")})`
                         : ""}
