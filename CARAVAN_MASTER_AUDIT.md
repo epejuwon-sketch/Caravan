@@ -1134,3 +1134,73 @@ feature was removed.
   schedule, and confirm `/admin/discovery` moves from `NOT_CONFIGURED` to `VERIFIED` after the
   first successful run. Acceptance: a stored `discovery_runs` row with `trigger = 'schedule'`, the
   console showing `VERIFIED`, and readiness still `READY`.
+
+## 24. P21 update — production hardening and the launch gate's remaining blockers (2026-12-05, branch `feat/caravan-foundation`, HEAD `7f867fd`)
+
+### 24.1 What changed, and what did not
+
+| Area | Finding before this stage | Change | Evidence |
+|---|---|---|---|
+| Transactional email | Adapter absent; readiness `email: NOT_CONFIGURED` for want of code | Resend adapter with timeout, bounded retry, idempotency key and header-injection refusal; `email_deliveries` records a recipient digest, never the address or body (migration 0033) | Ledger §AE-01, §AE-02 |
+| Second factor | Optional in code; a TOTP code could be replayed inside its own 30-second window | Enforcement defaults to `required` in production; the matched step is persisted so a spent code is refused and audited; step-up required for publish, withdraw, verify, reject, `source.manage`, `commercial.manage`, `platform.operate`, `data.governance` | Ledger §AE-03…§AE-05 |
+| Rate limiting | Postgres store existed but client addressing trusted `X-Forwarded-For` unconditionally | Header honoured only under `TRUST_PROXY_HEADERS=true` and only for a bare IP; restart persistence and fail-closed behaviour covered by tests | Ledger §AE-06, §AE-07 |
+| Readiness | One `status` answering `200`/`503`, with no way to say "serving, not launchable" | `status` (traffic) and `launch` (`GO`/`NO_GO` with blockers) are separate; the database transport is reported and an unencrypted production connection blocks launch without ever being mislabelled TLS | Ledger §AE-08, §AE-09 |
+| Restore drill | Claimed, not executable | `npm run db:verify-restore` checks migrations, row counts, owner/membership/application integrity and audit continuity, and refuses the live URL | Ledger §AE-10 |
+| Operations | No runbooks | Staging deployment, backup and restore, scheduler, incident response, credential rotation, access review | Ledger §AE-11 |
+
+No architecture was replaced, no table was dropped, no authentication path changed shape, and no
+working feature was removed. Frontend work was not started: the only UI-adjacent change is the
+`/status` page rendering the same readiness data it already rendered.
+
+### 24.2 Final report for this stage
+
+- **Project version.** `0.1.0` (`package.json`). Readiness serves the same version and reports
+  `commit: "unknown"` because no build-time commit variable is injected in this environment.
+- **Branch and commit.** `feat/caravan-foundation`, HEAD `7f867fd` (`ac60141` is the substantive
+  P21 commit; `7f867fd` fixes the transport report). Working tree clean.
+- **Existing architecture.** Unchanged: Next.js 16 App Router, React 19, strict TypeScript;
+  25 domain modules under `src/modules`; PostgreSQL 17 through Drizzle with 34 forward-only
+  migrations; Auth.js v5 credentials sessions backed by `auth_sessions`; repository-layer
+  `AccessContext` on every private read; append-only audit and review tables enforced by database
+  triggers. 88 API route handlers, 52 pages.
+- **Existing capabilities.** As recorded in §23, plus: real transactional-email transport with
+  delivery history, enforced second factor with replay refusal and step-up, shared rate limiting,
+  an explicit launch decision, and an executable restore verification.
+- **Database and migration status.** `npm run db:status` → `UP_TO_DATE`, 34 applied of 34
+  expected. Local PostgreSQL 17.12 only; never applied to a managed provider.
+- **API and integration inventory.** 88 route handlers (unchanged). Integration state as reported
+  by readiness: auth `READY`; database `READY` with transport reported; payments `NOT_CONFIGURED`
+  (`liveEnabled: false`, `safe: true`); storage `NOT_CONFIGURED`; email `NOT_CONFIGURED`;
+  rateLimit `NOT_CONFIGURED` (`memory`, not shared); mfa `NOT_CONFIGURED` (no
+  `MFA_ENCRYPTION_KEY`); scheduler `NOT_CONFIGURED` (secret unset). No live provider call was made
+  and no charge, transfer or purchase was attempted.
+- **Security findings.** Two real defects found and fixed: TOTP replay inside the accepted window
+  (AE-D1) and a readiness report that called a plaintext connection TLS when the acknowledgement
+  flag was set (AE-D7). Two hardening changes: untrusted `X-Forwarded-For` (AE-D3) and an
+  `MFA_ENFORCEMENT` schema default that let production run without a second factor (AE-D2). No
+  critical or high finding is open in code; the remaining high risks are configuration and
+  evidence: no provider account, no managed database, no backup, no enrolled operator, no
+  scheduler, no legal sign-off.
+- **Test results.** `npx vitest run`: 1237 tests in 115 files pass. `npx playwright test`: 137
+  journeys pass against a production build. `npm run typecheck`, `npm run lint`,
+  `npm run format:check`, `npm run build`: exit 0. `npm audit --omit=dev`: 0 vulnerabilities.
+  `npm run db:verify-restore` ran against a local database and reported per-check results.
+- **Deployment status.** Not deployed. Readiness answers `200` with `status: READY` and
+  `launch.decision: NO_GO`; the four launch blockers are `email`, `rateLimit`, `mfa` and
+  `scheduler`, each of which needs a provider, a secret or a hosting decision.
+- **Outstanding defects.** No screen-reader pass (R-222); `style-src 'unsafe-inline'`; bespoke
+  CSRF on auth APIs; no document upload, so no malware scanning; no WAF or DDoS protection; no
+  load or penetration test; admin step-up covers irreversible actions only; no session-list UI.
+- **Recommended sequence.** (1) Choose the managed PostgreSQL and complete a staging deployment
+  using `docs/operations/STAGING_DEPLOYMENT.md`; (2) connect Resend with a verified sending domain
+  and prove one real registration and one reset; (3) set `RATE_LIMIT_BACKEND=postgres`,
+  `MFA_ENCRYPTION_KEY`, `MFA_ENFORCEMENT=required` and enrol every operator; (4) arm the scheduler
+  with `DISCOVERY_SCHEDULER_SECRET`; (5) run the first restore drill and record it; (6) legal and
+  data-protection sign-off; (7) document upload; (8) live billing last.
+- **Exact first implementation milestone.** Stand up staging on the chosen managed PostgreSQL and
+  close gate items 5 and 18: apply all 34 migrations there, then restore a provider snapshot into
+  a separate database and run `npm run db:verify-restore` against it. Acceptance: `db:status`
+  reports `UP_TO_DATE` 34/34 on staging, `/api/health/ready` reports `database.transport: "TLS"`
+  and a `GO`/`NO_GO` decision with `email`, `rateLimit`, `mfa` and `scheduler` as the only
+  remaining blockers, and the drill record holds the restore output with every integrity check
+  `ok: true`.
