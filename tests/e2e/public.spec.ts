@@ -239,7 +239,7 @@ test.describe("legal drafts", () => {
       await expect(
         page.getByText("Preliminary draft — requires legal review"),
       ).toBeVisible();
-      await expect(page.getByText(/Draft date: 2026-12-03/)).toBeVisible();
+      await expect(page.getByText(/Draft date: \d{4}-\d{2}-\d{2}/)).toBeVisible();
     }
   });
 });

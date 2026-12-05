@@ -123,7 +123,7 @@ export const TERMS: LegalDocument = {
   title: "Terms of use",
   summary:
     "The basis on which you may use CARAVAN, and the limits of what it provides. Preliminary draft.",
-  draftDate: "2026-12-03",
+  draftDate: "2026-12-05",
   sections: [
     {
       id: "status",
@@ -165,7 +165,8 @@ export const TERMS: LegalDocument = {
       id: "accounts",
       heading: "Accounts, applications and documents",
       paragraphs: [
-        "Accounts, organisation profiles, application tracking and document upload are not available. When they become available, additional terms covering acceptable use, document handling and security responsibilities will apply.",
+        "You must be 18 or over to create an account, and registration asks you to confirm it. Accounts, organisation profiles, applicant profiles, eligibility checks, readiness assessments and application tracking are available. Document records can be listed but file upload is not enabled in this build.",
+        "You are responsible for keeping your password and any second factor secure, and for the accuracy of the information you enter. You can download a copy of your data and erase your account from the account area; erasure is refused where an application, a document record or an organisation you own depends on the account, and those requests go to the operator.",
       ],
     },
     {
@@ -212,7 +213,7 @@ export const COOKIES: LegalDocument = {
   title: "Cookie notice",
   summary:
     "The cookies CARAVAN uses today (none for tracking) and what is planned. Preliminary draft.",
-  draftDate: "2026-12-03",
+  draftDate: "2026-12-05",
   sections: [
     {
       id: "what",
@@ -225,14 +226,14 @@ export const COOKIES: LegalDocument = {
       id: "today",
       heading: "What this build uses",
       paragraphs: [
-        "This build sets no analytics, advertising or preference cookies. Browsing the public website does not require a cookie, and no consent banner is shown because there is nothing to consent to.",
+        "This build sets no analytics, advertising or preference cookies. Browsing the public website does not require a cookie. Signed-in users receive one strictly necessary session cookie that keeps them signed in; it is HTTP-only, SameSite=Lax and marked Secure over HTTPS. No consent banner is shown because nothing beyond that essential cookie is set.",
       ],
     },
     {
       id: "essential",
-      heading: "Essential cookies (when accounts launch)",
+      heading: "Essential cookies",
       paragraphs: [
-        "When authentication ships, a strictly necessary session cookie will be required to keep you signed in and to protect against cross-site request forgery. Essential cookies do not require consent where they are necessary to provide the service you requested.",
+        "The session cookie is required to keep you signed in and, together with an origin check on account endpoints, to protect against cross-site request forgery. Essential cookies do not require consent where they are necessary to provide the service you requested.",
       ],
     },
     {
@@ -246,7 +247,7 @@ export const COOKIES: LegalDocument = {
       id: "control",
       heading: "Managing cookies",
       paragraphs: [
-        "You can block or delete cookies in your browser settings. Blocking essential cookies will prevent sign-in once accounts exist, but has no effect on this build.",
+        "You can block or delete cookies in your browser settings. Blocking the session cookie prevents sign-in and ends any signed-in session.",
       ],
     },
     {

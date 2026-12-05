@@ -103,7 +103,7 @@ export function PrivacyPanel({ email }: { email: string }) {
         <button
           type="submit"
           disabled={!ready || status.kind === "working"}
-          className="rounded-full bg-caravan-danger px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="rounded-full bg-caravan-danger px-5 py-2 text-sm font-semibold text-caravan-black disabled:opacity-50"
         >
           {status.kind === "working" ? "Erasing…" : "Erase my account"}
         </button>
