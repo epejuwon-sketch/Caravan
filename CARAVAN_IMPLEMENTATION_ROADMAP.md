@@ -939,8 +939,13 @@ are corrected (W-D12).
    their turn comes: add an entry to the manifest, run `plan`, then `apply`.
 2. **P19.2** Landed for both approved Nigerian publishers: article body over navigation, tiered
    amounts modelled with the publisher's labels, hubs and archives refused, evidence clamped.
-   **P19.2a** section model for a page that publishes several calls (the Adaptation Fund page
-   carries two REOIs). **P19.2b** re-derive funding rows for existing drafts in
+   **P19.2a** Landed: a page that publishes several calls is split at the publisher's own
+   heading, so the Adaptation Fund page now produces one record per REOI with its own text,
+   evidence, deadline and application link, and re-ingestion does not merge or duplicate them.
+   Evidence: ledger §Z, migration `0029`, `tests/unit/discovery-publisher-sections.test.ts`,
+   `tests/db/discovery-publishers.test.ts`. Carried forward: only the BOI rule declares sections
+   (Z-L3), and a page that states several calls without a stable heading stays one record (Z-L1).
+   **P19.2b** re-derive funding rows for existing drafts in
    `drafts:remediate`, so the LSETF draft created before the rule stops carrying stale figures.
    **P19.2c** the funding-type keyword priority (`award` still outranks `grant`, W-L2).
    Publishing from a Nigerian source stays blocked until its rule is reviewed against the

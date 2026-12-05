@@ -4,6 +4,7 @@ import { extractPublisherContent, type PublisherContent } from "./content";
 import { classifyPageType, type PageClassification } from "./page-type";
 import type { PublisherRule } from "./types";
 import { boiRule } from "./rules/boi";
+import { extractSections, type PublisherSection } from "./sections";
 import { lsetfRule } from "./rules/lsetf";
 
 /**
@@ -46,6 +47,8 @@ export interface PublisherPage {
   readonly document: SourceDocument;
   readonly tiers: readonly FundingTier[];
   readonly rates: readonly PublisherRate[];
+  /** Distinct calls on this page; empty when the page is one record. */
+  readonly sections: readonly PublisherSection[];
 }
 
 export interface PublisherRate {
@@ -156,5 +159,6 @@ export function evaluatePublisherPage(input: {
     updatedAt: null,
     links: content.links,
   };
-  return { rule: input.rule, content, pageType, document, tiers, rates };
+  const sections = extractSections(input.rule, content);
+  return { rule: input.rule, content, pageType, document, tiers, rates, sections };
 }

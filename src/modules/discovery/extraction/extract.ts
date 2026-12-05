@@ -394,6 +394,12 @@ export interface ExtractionOptions {
   readonly rates?: readonly FundingRate[];
   /** True when the page marks the dates it states as a past or superseded cycle. */
   readonly historicalCycle?: boolean;
+  /**
+   * Programme-level text to read the funding instrument from, when the record
+   * covers one call of a page that states several. The instrument belongs to
+   * the programme; amounts, dates and eligibility still come from the call.
+   */
+  readonly instrumentText?: string;
 }
 
 export function extractOpportunity(
@@ -409,9 +415,12 @@ export function extractOpportunity(
   const countries = classifyCountries(corpus);
   const applicants = classifyApplicantTypes(corpus);
   const categories = classifyCategories(corpus);
-  const classification = classifyFundingInstrument(corpus);
+  const instrumentCorpus = options.instrumentText
+    ? `${options.instrumentText}\n${corpus}`
+    : corpus;
+  const classification = classifyFundingInstrument(instrumentCorpus);
   const vocabularyType =
-    classifyLabelledFundingType(corpus) ??
+    classifyLabelledFundingType(instrumentCorpus) ??
     classifyOpportunityType(`${document.title ?? ""} ${corpus.slice(0, 2000)}`);
   const type =
     classification.instrument === "unknown" ? vocabularyType : classification.instrument;

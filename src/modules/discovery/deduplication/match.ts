@@ -25,6 +25,8 @@ export type MatchMethod =
 
 export interface CandidateIdentity {
   readonly canonicalUrl: string;
+  /** Which call on the page, when the page states several. "" for one record. */
+  readonly sectionKey?: string;
   readonly title: string | null;
   readonly providerName: string | null;
   readonly applicationUrl: string | null;
@@ -33,6 +35,8 @@ export interface CandidateIdentity {
 export interface ExistingOpportunityIdentity {
   readonly id: string;
   readonly canonicalUrls: readonly string[];
+  /** Index-aligned with `canonicalUrls`; "" when that source was the whole page. */
+  readonly sectionKeys?: readonly string[];
   readonly title: string;
   readonly providerName: string;
   readonly applicationUrl: string | null;
@@ -59,20 +63,35 @@ export function assessDuplicate(
   existing: readonly ExistingOpportunityIdentity[],
 ): MatchResult {
   let best: MatchResult = NO_MATCH;
+  const candidateSection = candidate.sectionKey ?? "";
+  let samePage: { id: string; sectionKey: string } | null = null;
 
   for (const record of existing) {
-    const canonicalHit = record.canonicalUrls.some(
-      (url) => url.toLowerCase() === candidate.canonicalUrl.toLowerCase(),
-    );
+    let canonicalHit = false;
+    let differentCallOnSamePage = false;
+    for (const [index, url] of record.canonicalUrls.entries()) {
+      if (url.toLowerCase() !== candidate.canonicalUrl.toLowerCase()) continue;
+      const existingSection = record.sectionKeys?.[index] ?? "";
+      if (existingSection === candidateSection) {
+        canonicalHit = true;
+        break;
+      }
+      differentCallOnSamePage = true;
+      samePage = { id: record.id, sectionKey: existingSection };
+    }
     if (canonicalHit) {
       return {
         outcome: "exact_duplicate",
         method: "canonical_url",
         scoreBasisPoints: 1000,
         matchedOpportunityId: record.id,
-        evidence: { canonicalUrl: candidate.canonicalUrl },
+        evidence: { canonicalUrl: candidate.canonicalUrl, sectionKey: candidateSection },
       };
     }
+    // Two calls on one page share wording by construction, so title similarity
+    // between them says nothing about identity. Record the relationship and do
+    // not compare titles across the section boundary.
+    if (differentCallOnSamePage) continue;
 
     const title = candidate.title;
     if (!title) continue;
@@ -144,6 +163,21 @@ export function assessDuplicate(
         evidence: { titleScore, providerScore, relatedBy: "provider" },
       };
     }
+  }
+
+  if (best.outcome === "no_match" && samePage) {
+    return {
+      outcome: "related",
+      method: "canonical_url",
+      scoreBasisPoints: 1000,
+      matchedOpportunityId: samePage.id,
+      evidence: {
+        canonicalUrl: candidate.canonicalUrl,
+        sectionKey: candidateSection,
+        existingSectionKey: samePage.sectionKey,
+        relatedBy: "same_page_different_call",
+      },
+    };
   }
 
   return best;

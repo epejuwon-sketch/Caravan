@@ -20,7 +20,39 @@ export interface MigrationStatus {
   readonly detail?: string;
 }
 
+/**
+ * drizzle-kit stamps each journal entry with the wall clock, so an entry
+ * generated after a hand-edited one can carry an earlier timestamp. The
+ * migrator then treats it as already applied and skips it without an error,
+ * leaving the schema silently behind the code. Refuse to run in that state.
+ */
+async function assertJournalOrdered(): Promise<void> {
+  let entries: { idx?: number; when?: number }[];
+  try {
+    const raw = await readFile(
+      path.join(MIGRATIONS_FOLDER, "meta", "_journal.json"),
+      "utf8",
+    );
+    entries =
+      (JSON.parse(raw) as { entries?: { idx?: number; when?: number }[] }).entries ?? [];
+  } catch {
+    return;
+  }
+  for (let index = 1; index < entries.length; index += 1) {
+    const previous = entries[index - 1];
+    const current = entries[index];
+    if ((current?.when ?? 0) <= (previous?.when ?? 0)) {
+      throw new MigrationGuardError(
+        `Migration journal is out of order at entry ${current?.idx ?? index}: ` +
+          `"when" ${current?.when} does not follow ${previous?.when}. ` +
+          "The migrator would skip it silently; correct the journal before running.",
+      );
+    }
+  }
+}
+
 export async function runMigrations(db: Database): Promise<void> {
+  await assertJournalOrdered();
   await migrate(db, {
     migrationsFolder: MIGRATIONS_FOLDER,
     migrationsSchema: MIGRATIONS_SCHEMA,

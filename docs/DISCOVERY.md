@@ -552,3 +552,41 @@ source governance limits retrieval are marked `stored-only` and reported as
 skipped rather than fetched. Output includes per-case agreement, dropped and
 duplicate claims, latency and cost; it is written to `ai-evaluation-results.json`
 (git-ignored) and never to an opportunity.
+
+## 17. One page, several calls
+
+Some publishers state more than one call on a single page. The Bank of Industry
+Adaptation Fund page, for example, carries two concurrent Requests for
+Expressions of Interest (EE1 and EE2), each with its own role, requirements,
+closing time and application link. Treating the page as one record attaches one
+call's facts to the other, so the rule — not the extractor — decides where one
+call ends and the next begins.
+
+**Declaring sections.** A publisher rule may set `sections`:
+
+- `headingPattern` — the publisher's own heading text that starts a call
+  (BOI: `Executing Entity N (EEN):`).
+- `headingLevels` — the heading ranks that may carry it.
+- `minSections` — below this count the page stays one record, so a publisher
+  running a single call is unaffected.
+- `minLength` — a section shorter than this is dropped rather than drafted.
+- `includePreamble` — whether the text above the first heading is kept.
+
+A section ends at the next heading of the same or a higher rank, so a trailing
+"Enquiries" block is not read as part of the last call.
+
+**What a section becomes.** One candidate, one draft, one pending source. The
+candidate's identity is `(source, canonical URL, section key)`: the page URL is
+the evidence, and the section key is what tells two calls apart. Re-observing the
+page marks each candidate as a duplicate of its own record; it never merges the
+calls or creates a third. Two records on one page are reported as `related`
+(`same_page_different_call`) so a reviewer can see the link, and title similarity
+is not computed across the section boundary because two calls on one page share
+wording by construction.
+
+**What the section keeps from the programme.** The instrument only. A facility
+described as "partially repayable" and naming "Large Grants" is recorded as both
+`loan` and `grant` on each call, because that is a fact about the programme.
+Amounts, dates, eligibility and application links come from the call's own text;
+a figure stated only in the programme narrative is `not_stated` for the call
+rather than copied across.

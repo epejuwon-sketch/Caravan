@@ -11,7 +11,9 @@ import {
   discoveryCandidates,
   discoveryRunErrors,
   opportunities,
+  opportunityEvidence,
   opportunityFundingAmounts,
+  opportunitySources,
 } from "@/modules/database/schema";
 import { seedReferenceData } from "@/modules/database/seed/reference-data";
 import { runSource } from "@/modules/discovery/ingestion/pipeline";
@@ -266,7 +268,9 @@ describe("publisher rule: Bank of Industry", () => {
     );
 
     expect(result.status).toBe("succeeded");
-    expect(result.counts.draftCount).toBe(1);
+    // The page states two concurrent REOIs, each with its own heading, so it
+    // becomes two records — not one record that mixes both calls (R-192).
+    expect(result.counts.draftCount).toBe(2);
 
     const errors = await getDatabase()
       .select()
@@ -283,10 +287,121 @@ describe("publisher rule: Bank of Industry", () => {
       .select()
       .from(discoveryCandidates)
       .where(eq(discoveryCandidates.sourceId, sourceId));
-    // Stored canonical URLs drop the trailing slash.
-    expect(candidates.map((row) => row.canonicalUrl)).toEqual([
-      BOI_ADAPTATION_URL.replace(/\/$/, ""),
-    ]);
+    // Both calls live on the same page, so the canonical URL is the page's;
+    // the section key is what tells them apart.
+    expect(candidates).toHaveLength(2);
+    expect(
+      candidates.every(
+        (row) => row.canonicalUrl === BOI_ADAPTATION_URL.replace(/\/$/, ""),
+      ),
+    ).toBe(true);
+    expect(new Set(candidates.map((row) => row.sectionKey)).size).toBe(2);
+    expect(candidates.map((row) => row.sectionLabel)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("Executing Entity 1 (EE1)"),
+        expect.stringContaining("Executing Entity 2 (EE2)"),
+      ]),
+    );
+
+    const drafts = await getDatabase()
+      .select()
+      .from(opportunities)
+      .orderBy(asc(opportunities.title));
+    expect(drafts).toHaveLength(2);
+    expect(drafts[0]?.title).toContain("Executing Entity 1 (EE1)");
+    expect(drafts[1]?.title).toContain("Executing Entity 2 (EE2)");
+    // Each record cites the page it came from, with its own call recorded.
+    for (const draft of drafts) {
+      const [source] = await getDatabase()
+        .select()
+        .from(opportunitySources)
+        .where(eq(opportunitySources.opportunityId, draft.id));
+      expect(source?.canonicalUrl).toBe(BOI_ADAPTATION_URL.replace(/\/$/, ""));
+      expect(source?.sectionKey).toBeTruthy();
+    }
+  });
+
+  it("re-ingests the same page without duplicating either call", async () => {
+    const sourceId = await registerSourceFixture(BOI_SOURCE);
+    const fetcher = fetcherFor({
+      [BOI_LISTING_URL]: page(LISTING, BOI_LISTING_URL),
+      [BOI_ADAPTATION_URL]: page(fixture("boi-adaptation-fund.html"), BOI_ADAPTATION_URL),
+    });
+    const source = await sourceFor(sourceId);
+    await runSource(
+      getDatabase(),
+      systemContext("discovery"),
+      source,
+      { trigger: "manual" },
+      {
+        fetcher,
+      },
+    );
+    const second = await runSource(
+      getDatabase(),
+      systemContext("discovery"),
+      source,
+      { trigger: "manual" },
+      { fetcher },
+    );
+
+    expect(second.counts.draftCount).toBe(0);
+    expect(second.counts.duplicateCount).toBe(2);
+    const drafts = await getDatabase().select().from(opportunities);
+    expect(drafts).toHaveLength(2);
+    const candidates = await getDatabase()
+      .select()
+      .from(discoveryCandidates)
+      .where(eq(discoveryCandidates.sourceId, sourceId));
+    expect(candidates).toHaveLength(2);
+    // Re-observation marks each candidate as a duplicate of its own record; it
+    // never merges the two calls or creates a third.
+    expect(candidates.every((row) => row.status === "duplicate")).toBe(true);
+  });
+
+  it("keeps each call's evidence inside its own section", async () => {
+    const sourceId = await registerSourceFixture(BOI_SOURCE);
+    await runSource(
+      getDatabase(),
+      systemContext("discovery"),
+      await sourceFor(sourceId),
+      { trigger: "manual" },
+      {
+        fetcher: fetcherFor({
+          [BOI_LISTING_URL]: page(LISTING, BOI_LISTING_URL),
+          [BOI_ADAPTATION_URL]: page(
+            fixture("boi-adaptation-fund.html"),
+            BOI_ADAPTATION_URL,
+          ),
+        }),
+      },
+    );
+
+    const drafts = await getDatabase()
+      .select()
+      .from(opportunities)
+      .orderBy(asc(opportunities.title));
+    const [first, second] = drafts;
+    expect(first?.title).toContain("Executing Entity 1 (EE1)");
+    expect(second?.title).toContain("Executing Entity 2 (EE2)");
+
+    const claimsFor = async (id: string) =>
+      (
+        await getDatabase()
+          .select()
+          .from(opportunityEvidence)
+          .where(eq(opportunityEvidence.opportunityId, id))
+      )
+        .map((row) => row.excerpt ?? "")
+        .join(" ");
+
+    const firstClaims = await claimsFor(first!.id);
+    const secondClaims = await claimsFor(second!.id);
+    expect(firstClaims).not.toContain("independently verify");
+    expect(secondClaims).not.toContain("pipeline development");
+    // Both cite the page; neither invents a per-call award the page never stated.
+    expect(firstClaims.length).toBeGreaterThan(0);
+    expect(secondClaims.length).toBeGreaterThan(0);
   });
 
   it("refuses a category hub as a listing instead of drafting one page of many products", async () => {

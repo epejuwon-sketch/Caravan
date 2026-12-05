@@ -1049,3 +1049,38 @@ the live leg is recorded as NOT_CONFIGURED rather than passed.
 | Y-L4 | The admin page's live-test button is disabled while the provider is unconfigured | A simulated success would be worse than no button; the API and the page both explain why |
 | Y-L5 | `prompt_version` is a constant, not a stored prompt body | The prompt text lives in code; the version identifies it, which is enough to compare results across builds |
 | Y-L6 | The browser suite needs `npm run e2e:fixtures` against the same database before the catalogue filter spec passes | The fixtures are labelled "E2E Fixture" and the script refuses to run in production or without `E2E_FIXTURES_ALLOWED=1`; without them six instrument-filter tests fail on an empty catalogue, which is an environment step, not a code defect |
+
+## §Z — Stage 2: one page, several calls (2026-12-03, branch `feat/caravan-foundation`)
+
+Scope: a publisher page that states more than one call is split at the publisher's own heading, so
+each call becomes its own record with its own text, evidence and quality gate. The trigger is the
+Bank of Industry Adaptation Fund page, which states two concurrent REOIs (EE1 and EE2). Before this
+stage the page produced one record, so one call's role, requirements and closing time were attached
+to the other — a data-integrity defect, not a cosmetic one.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| Z-01 | The rule, not the extractor, decides what counts as a separate call | `tests/unit/discovery-publisher-sections.test.ts` | the page is split only at headings matching the rule's `headingPattern`; a page whose headings are "Delivery structure" or "Key facts" is not split, and a page with a single matching heading stays one record (`minSections: 2`) | TESTED |
+| Z-02 | A section ends at the next heading of the same or higher rank | `tests/unit/discovery-publisher-sections.test.ts` | EE2's text stops at "Apply for one role only"; the "Enquiries" paragraph and its email address appear in neither call's text | TESTED |
+| Z-03 | Each call keeps only its own wording | `tests/unit/discovery-publisher-sections.test.ts`; `tests/db/discovery-publishers.test.ts` | EE1's text does not contain "independently verify" and EE2's does not contain "pipeline development"; the same holds for the stored evidence excerpts | TESTED |
+| Z-04 | One page produces two drafts, both citing the page | `tests/db/discovery-publishers.test.ts` | the trimmed copy of the live page yields `draftCount: 2`; both candidates carry the page's canonical URL and distinct `section_key` values; each draft has one pending source naming the page and its own section | TESTED |
+| Z-05 | Re-observing the page neither merges the calls nor creates a third record | `tests/db/discovery-publishers.test.ts` | the second run reports `draftCount: 0`, `duplicateCount: 2`; the candidate rows are marked `duplicate`; the opportunity count stays at two | TESTED |
+| Z-06 | Two calls on one page are recorded as related, never as one record | `tests/unit/discovery-normalisation.test.ts` | a candidate whose page matches but whose section differs returns `related` with `relatedBy: same_page_different_call`; the same section returns `exact_duplicate`; title similarity is not computed across the section boundary | TESTED |
+| Z-07 | The programme's instrument is read from the programme text, not guessed per call | `tests/db/discovery-publishers.test.ts` | the adaptation-fund record still carries `loan` and `grant` components ("partially repayable", "Large Grants"), which the page states above the call headings; amounts, dates and eligibility still come from the call's own text | TESTED |
+| Z-08 | The section is part of the record's identity in the database | migration `0029`; `tests/db/discovery-publishers.test.ts` | `discovery_candidates` and `opportunity_sources` hold `section_key` (default `''`) and `section_label`; the candidate uniqueness index is now `(source_id, canonical_url, section_key)`; applied 30/30 | VERIFIED (local database) |
+| Z-09 | Every gate passes after Stage 2 | `npm run typecheck`; `npm run lint`; `npm run format:check`; `npm run test:unit`; `npm run test:db` | unit + API 645/645 (62 files); database 475/475 (42 files); typecheck, lint and format clean | VERIFIED |
+
+### Defects found and fixed during this stage
+
+| ID | Defect | Fix |
+|---|---|---|
+| Z-D1 | The same silent-skip defect as Y-D2 recurred: `drizzle-kit generate` stamped `0029` with a timestamp earlier than `0028`, so the runner skipped it and reported "1 migration(s) not applied" while exiting without an error | the journal entry was corrected, and `runMigrations` now validates that journal `when` values increase strictly before calling the migrator, so a future out-of-order entry fails loudly instead of leaving the schema behind the code |
+| Z-D2 | Two calls on one page share most of their wording, so title similarity scored them as a possible duplicate even though they are distinct records | a record whose canonical URL matches with a different section is now excluded from title comparison and reported as `related` |
+
+### Limitations recorded, not fixed
+
+| ID | Limitation | Why it is not a defect |
+|---|---|---|
+| Z-L1 | Section splitting is per-publisher configuration; a page that states several calls without a stable heading is still one record | The pattern is a publisher fact, reviewed like the rest of the rule. Guessing structure from layout would be the fabrication this platform exists to avoid; the rule's `notes` and version record the decision |
+| Z-L2 | A split section's description is shorter than the whole page's, so a reader sees the call, not the programme narrative | The programme narrative is not a per-call fact. The record's title names both the fund and the call, and the source link is the page |
+| Z-L3 | Only the Bank of Industry rule declares sections | It is the only publisher in the register observed to state concurrent calls on one page; LSETF's page states one programme |

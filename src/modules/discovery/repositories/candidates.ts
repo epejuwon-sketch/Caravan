@@ -44,6 +44,7 @@ export async function findCandidateByUrl(
   context: AccessContext,
   sourceId: string,
   canonicalUrl: string,
+  sectionKey = "",
 ): Promise<DiscoveryCandidate | null> {
   requireSystemContext(context, ["admin_console", "discovery", "background_job"]);
   const [row] = await db
@@ -53,6 +54,7 @@ export async function findCandidateByUrl(
       and(
         eq(discoveryCandidates.sourceId, sourceId),
         eq(discoveryCandidates.canonicalUrl, canonicalUrl),
+        eq(discoveryCandidates.sectionKey, sectionKey),
       ),
     )
     .limit(1);
@@ -71,6 +73,7 @@ export async function upsertCandidate(
     context,
     input.sourceId,
     draft.canonicalUrl,
+    draft.sectionKey ?? "",
   );
 
   if (!existing) {
@@ -81,6 +84,8 @@ export async function upsertCandidate(
         sourceId: input.sourceId,
         originalUrl: draft.originalUrl,
         canonicalUrl: draft.canonicalUrl,
+        sectionKey: draft.sectionKey ?? "",
+        sectionLabel: draft.sectionLabel ?? null,
         retrievedAt: input.retrievedAt,
         httpStatus: draft.httpStatus,
         contentSha256: draft.contentSha256,
@@ -123,6 +128,7 @@ export async function upsertCandidate(
     .set({
       runId: input.runId,
       originalUrl: draft.originalUrl,
+      sectionLabel: draft.sectionLabel ?? null,
       retrievedAt: input.retrievedAt,
       httpStatus: draft.httpStatus,
       contentSha256: draft.contentSha256,

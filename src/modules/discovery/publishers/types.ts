@@ -22,6 +22,19 @@ export type PublisherPageType =
   | "listing"
   | "unknown";
 
+export interface PublisherSectionRule {
+  /** The publisher's wording that starts a distinct call. */
+  readonly headingPattern: RegExp;
+  /** Heading levels the marker may appear at. */
+  readonly headingLevels: readonly [number, number];
+  /** Fewer matching headings than this means the page is one record. */
+  readonly minSections: number;
+  /** Body text a section must state to stand on its own. */
+  readonly minLength: number;
+  /** Repeat the page preamble (funder, fund) in each section's text. */
+  readonly includePreamble: boolean;
+}
+
 export interface PublisherRule {
   readonly id: string;
   /** Semantic version of this rule. Stored with every extraction it governs. */
@@ -92,6 +105,13 @@ export interface PublisherRule {
     /** Minimum weighted score for a candidate to become a draft. */
     readonly minScore: number;
   };
+
+  /**
+   * Distinct calls published on one page. Present only where the publisher
+   * uses its own marker for a separate call; a page without that marker is one
+   * record, whatever headings it carries.
+   */
+  readonly sections?: PublisherSectionRule;
 
   /** Multi-tier amount extraction, when the publisher lists named tiers. */
   readonly tiers?: {

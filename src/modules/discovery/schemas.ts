@@ -195,6 +195,9 @@ export const candidateDraftSchema = z.object({
   extractionMethod: z.enum([...discoveryRetrievalMethod, "curated_import"]),
   extractionStatus: z.enum(["extracted", "partial", "failed", "unsupported"]),
   evidenceExcerpt: z.string().max(2000).nullable(),
+  /** Which call on the page, when the page states several. "" for one record. */
+  sectionKey: z.string().trim().max(120).default(""),
+  sectionLabel: z.string().trim().max(300).nullable().default(null),
   extracted: extractedOpportunitySchema,
 });
 /** A candidate's extraction, plus the publisher rule's quality assessment. */
@@ -213,7 +216,12 @@ export type ExtractedWithQuality = ExtractedOpportunity & {
   };
 };
 
-export type CandidateDraft = Omit<z.infer<typeof candidateDraftSchema>, "extracted"> & {
+export type CandidateDraft = Omit<
+  z.infer<typeof candidateDraftSchema>,
+  "extracted" | "sectionKey" | "sectionLabel"
+> & {
+  readonly sectionKey?: string;
+  readonly sectionLabel?: string | null;
   readonly extracted: ExtractedWithQuality;
 };
 

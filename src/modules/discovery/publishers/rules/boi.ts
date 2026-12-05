@@ -26,7 +26,7 @@ import type { PublisherRule } from "../types";
  */
 export const boiRule: PublisherRule = {
   id: "boi",
-  version: "1.1.0",
+  version: "1.2.0",
   publisher: "Bank of Industry",
   sourceSlugs: ["bank-of-industry"],
   domains: ["boi.ng"],
@@ -95,11 +95,23 @@ export const boiRule: PublisherRule = {
     hosts: ["onlineportal.boi.ng", "rapid.boi.ng", "boi.ng"],
   },
 
+  // The Adaptation Fund page states two concurrent REOIs (EE1, EE2), each with
+  // its own role, requirements and closing time. One record for the page would
+  // attribute one call's eligibility to the other, so the page is split at the
+  // publisher's own "Executing Entity N (EEN):" headings.
+  sections: {
+    headingPattern: /^Executing Entity \d+ \(EE\d+\)\s*:/i,
+    headingLevels: [2, 4],
+    minSections: 2,
+    minLength: 150,
+    includePreamble: false,
+  },
+
   quality: {
     minDescriptionLength: 200,
     minScore: 0.75,
   },
 
   notes:
-    "One programme per page. /sustainability/<fund>/ pages are candidates; /who-we-serve/, /products/ and /thematic-area/ hubs, /sector/ shells, news, events and corporate pages are refused. Application portals are linked, never fetched.",
+    "One programme per page, except where the publisher states several concurrent calls: those are split at the Executing Entity headings. /sustainability/<fund>/ pages are candidates; /who-we-serve/, /products/ and /thematic-area/ hubs, /sector/ shells, news, events and corporate pages are refused. Application portals are linked, never fetched.",
 };

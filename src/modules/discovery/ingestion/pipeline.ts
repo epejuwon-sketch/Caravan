@@ -40,8 +40,11 @@ import {
   isFound,
   locateExcerpt,
   type ExtractedOpportunity,
+  type FundingRate,
+  type FundingTier,
   type SourceDocument,
 } from "../extraction/extract";
+import type { PublisherContent } from "../publishers/content";
 import {
   assessDuplicate,
   type ExistingOpportunityIdentity,
@@ -138,24 +141,32 @@ export async function loadExistingIdentities(
       opportunityId: opportunitySources.opportunityId,
       sourceUrl: opportunitySources.sourceUrl,
       canonicalUrl: opportunitySources.canonicalUrl,
+      sectionKey: opportunitySources.sectionKey,
     })
     .from(opportunitySources)
     .limit(5000);
 
-  const byOpportunity = new Map<string, string[]>();
+  const byOpportunity = new Map<string, { url: string; sectionKey: string }[]>();
   for (const source of sources) {
     const list = byOpportunity.get(source.opportunityId) ?? [];
-    list.push(source.canonicalUrl ?? source.sourceUrl);
+    list.push({
+      url: source.canonicalUrl ?? source.sourceUrl,
+      sectionKey: source.sectionKey,
+    });
     byOpportunity.set(source.opportunityId, list);
   }
 
-  return rows.map((row) => ({
-    id: row.id,
-    canonicalUrls: byOpportunity.get(row.id) ?? [],
-    title: row.title,
-    providerName: row.providerName,
-    applicationUrl: row.applicationUrl,
-  }));
+  return rows.map((row) => {
+    const own = byOpportunity.get(row.id) ?? [];
+    return {
+      id: row.id,
+      canonicalUrls: own.map((entry) => entry.url),
+      sectionKeys: own.map((entry) => entry.sectionKey),
+      title: row.title,
+      providerName: row.providerName,
+      applicationUrl: row.applicationUrl,
+    };
+  });
 }
 
 function providerFor(extraction: ExtractedOpportunity, source: DiscoverySource): string {
@@ -262,6 +273,17 @@ export function fundingFields(extraction: ExtractedOpportunity) {
   };
 }
 
+interface PageUnit {
+  readonly document: SourceDocument;
+  readonly content: PublisherContent | null;
+  readonly tiers: readonly FundingTier[];
+  readonly rates: readonly FundingRate[];
+  /** Empty when the page is one record; the call's key when it is not. */
+  readonly sectionKey: string;
+  readonly sectionLabel: string | null;
+  readonly contentSha256: string;
+}
+
 function buildCandidateDraft(
   document: SourceDocument,
   extraction: ExtractedOpportunity,
@@ -345,6 +367,9 @@ export interface DraftContext {
   readonly document: SourceDocument;
   readonly extraction: ExtractedOpportunity;
   readonly contentSha256: string;
+  /** Which call on the page, when the page states several. */
+  readonly sectionKey?: string;
+  readonly sectionLabel?: string | null;
   readonly now: Date;
 }
 
@@ -445,6 +470,8 @@ export async function createDraftFromCandidate(
     reliability: source.reliability,
     retrievedAt: draft.now,
     contentSha256: draft.contentSha256,
+    sectionKey: draft.sectionKey ?? "",
+    sectionLabel: draft.sectionLabel ?? null,
   });
 
   const claims: {
@@ -866,53 +893,120 @@ export async function runSource(
         };
       }
 
-      const extraction = extractOpportunity(sourceDocument, {
-        ...(evaluation ? { tiers: evaluation.tiers, rates: evaluation.rates } : {}),
-        ...(rule && evaluation
-          ? {
-              historicalCycle: rule.dates.historicalCycle.some((p) =>
-                p.test(evaluation!.content.text),
+      // One page may state several concurrent calls. Each becomes its own unit
+      // with its own text, evidence and quality gate; a page without the
+      // publisher's call marker stays a single unit.
+      const units: readonly PageUnit[] =
+        evaluation && evaluation.sections.length >= 2
+          ? evaluation.sections.map((section) => ({
+              document: {
+                ...evaluation.document,
+                title: section.content.title,
+                text: section.content.text,
+                links: section.content.links,
+              },
+              content: section.content,
+              tiers: evaluation.tiers,
+              rates: evaluation.rates,
+              sectionKey: section.key,
+              sectionLabel: section.label,
+              contentSha256: sha256Hex(
+                `${pageUrl}#${section.key}\n${section.content.text}`,
               ),
-            }
-          : {}),
-      });
-      const draft = buildCandidateDraft(
-        sourceDocument,
-        extraction,
-        contentSha256,
-        httpStatus,
-      );
+            }))
+          : [
+              {
+                document: sourceDocument,
+                content: evaluation?.content ?? null,
+                tiers: evaluation?.tiers ?? [],
+                rates: evaluation?.rates ?? [],
+                sectionKey: "",
+                sectionLabel: null,
+                contentSha256,
+              },
+            ];
 
-      if (rule && evaluation) {
-        const assessment = assessCandidate({
-          rule,
-          content: evaluation.content,
-          extraction,
-          pageType: evaluation.pageType,
-          today: now.toISOString().slice(0, 10),
+      for (const unit of units) {
+        const extraction = extractOpportunity(unit.document, {
+          ...(unit.content ? { tiers: unit.tiers, rates: unit.rates } : {}),
+          ...(unit.sectionKey && evaluation
+            ? { instrumentText: evaluation.content.text }
+            : {}),
+          ...(rule && unit.content
+            ? {
+                historicalCycle: rule.dates.historicalCycle.some((p) =>
+                  p.test(unit.content!.text),
+                ),
+              }
+            : {}),
         });
-        const withQuality = {
-          ...draft,
-          extracted: {
-            ...draft.extracted,
-            quality: {
-              ...assessment,
-              ruleId: rule.id,
-              ruleVersion: rule.version,
-            },
-          },
+        const draft = {
+          ...buildCandidateDraft(
+            unit.document,
+            extraction,
+            unit.contentSha256,
+            httpStatus,
+          ),
+          sectionKey: unit.sectionKey,
+          sectionLabel: unit.sectionLabel,
         };
-        if (!assessment.passed) {
-          counts.rejectedCount += 1;
+
+        if (rule && evaluation && unit.content) {
+          const assessment = assessCandidate({
+            rule,
+            content: unit.content,
+            extraction,
+            pageType: evaluation.pageType,
+            today: now.toISOString().slice(0, 10),
+          });
+          const withQuality = {
+            ...draft,
+            extracted: {
+              ...draft.extracted,
+              quality: {
+                ...assessment,
+                ruleId: rule.id,
+                ruleVersion: rule.version,
+              },
+            },
+          };
+          if (!assessment.passed) {
+            counts.rejectedCount += 1;
+            await recordError(
+              "extraction",
+              `quality_${assessment.rejectionReasons[0] ?? "score"}`,
+              `The candidate did not pass the ${rule.id} v${rule.version} quality gate: ${assessment.rejectionReasons.join(", ") || `score ${assessment.score}`}.`,
+              unit.document.url,
+            );
+            if (!options.dryRun) {
+              const saved = await discoveryRepo.upsertCandidate(db, context, {
+                ...withQuality,
+                runId: run.id,
+                sourceId: source.id,
+                retrievedAt: listing.retrievedAt,
+              });
+              await discoveryRepo.setCandidateStatus(
+                db,
+                context,
+                saved.candidate.id,
+                "error",
+              );
+            }
+            continue;
+          }
+          Object.assign(draft, withQuality);
+        }
+
+        if (draft.extractionStatus === "failed") {
           await recordError(
             "extraction",
-            `quality_${assessment.rejectionReasons[0] ?? "score"}`,
-            `The candidate did not pass the ${rule.id} v${rule.version} quality gate: ${assessment.rejectionReasons.join(", ") || `score ${assessment.score}`}.`,
-            sourceDocument.url,
+            "no_title",
+            "The page did not state a title.",
+            unit.document.url,
           );
           if (!options.dryRun) {
             const saved = await discoveryRepo.upsertCandidate(db, context, {
-              ...withQuality,
+              ...draft,
               runId: run.id,
               sourceId: source.id,
               retrievedAt: listing.retrievedAt,
@@ -926,108 +1020,87 @@ export async function runSource(
           }
           continue;
         }
-        Object.assign(draft, withQuality);
-      }
 
-      if (draft.extractionStatus === "failed") {
-        await recordError(
-          "extraction",
-          "no_title",
-          "The page did not state a title.",
-          sourceDocument.url,
-        );
-        if (!options.dryRun) {
-          const saved = await discoveryRepo.upsertCandidate(db, context, {
-            ...draft,
-            runId: run.id,
-            sourceId: source.id,
-            retrievedAt: listing.retrievedAt,
-          });
-          await discoveryRepo.setCandidateStatus(
-            db,
-            context,
-            saved.candidate.id,
-            "error",
-          );
-        }
-        continue;
-      }
+        counts.extractedCount += 1;
+        if (options.dryRun) continue;
 
-      counts.extractedCount += 1;
-      if (options.dryRun) continue;
-
-      const saved = await discoveryRepo.upsertCandidate(db, context, {
-        ...draft,
-        runId: run.id,
-        sourceId: source.id,
-        retrievedAt: listing.retrievedAt,
-      });
-      if (saved.changed) counts.changedCount += 1;
-
-      const match = assessDuplicate(
-        {
-          canonicalUrl: draft.canonicalUrl,
-          title: draft.title,
-          providerName: draft.providerName,
-          applicationUrl: isFound(extraction.applicationUrl)
-            ? extraction.applicationUrl.value
-            : null,
-        },
-        existing,
-      );
-
-      if (match.outcome !== "no_match" && match.matchedOpportunityId) {
-        await discoveryRepo.recordMatch(db, context, {
-          candidateId: saved.candidate.id,
-          matchedOpportunityId: match.matchedOpportunityId,
-          method: match.method ?? "title_similarity",
-          scoreBasisPoints: match.scoreBasisPoints,
-          evidence: match.evidence,
+        const saved = await discoveryRepo.upsertCandidate(db, context, {
+          ...draft,
+          runId: run.id,
+          sourceId: source.id,
+          retrievedAt: listing.retrievedAt,
         });
+        if (saved.changed) counts.changedCount += 1;
 
-        // "related" means the same provider ran a different programme. That is
-        // context for a reviewer, not a reason to suppress a new draft.
-        if (match.outcome !== "related") {
-          await discoveryRepo.setCandidateStatus(
-            db,
-            context,
-            saved.candidate.id,
-            match.outcome === "possible_duplicate" ? "related" : "duplicate",
-          );
-          counts.duplicateCount += 1;
-          continue;
+        const match = assessDuplicate(
+          {
+            canonicalUrl: draft.canonicalUrl,
+            sectionKey: unit.sectionKey,
+            title: draft.title,
+            providerName: draft.providerName,
+            applicationUrl: isFound(extraction.applicationUrl)
+              ? extraction.applicationUrl.value
+              : null,
+          },
+          existing,
+        );
+
+        if (match.outcome !== "no_match" && match.matchedOpportunityId) {
+          await discoveryRepo.recordMatch(db, context, {
+            candidateId: saved.candidate.id,
+            matchedOpportunityId: match.matchedOpportunityId,
+            method: match.method ?? "title_similarity",
+            scoreBasisPoints: match.scoreBasisPoints,
+            evidence: match.evidence,
+          });
+
+          // "related" means the same provider ran a different programme. That is
+          // context for a reviewer, not a reason to suppress a new draft.
+          if (match.outcome !== "related") {
+            await discoveryRepo.setCandidateStatus(
+              db,
+              context,
+              saved.candidate.id,
+              match.outcome === "possible_duplicate" ? "related" : "duplicate",
+            );
+            counts.duplicateCount += 1;
+            continue;
+          }
         }
-      }
 
-      const opportunityId = await createDraftFromCandidate({
-        db,
-        context,
-        source,
-        vocabulary,
-        canonicalUrl: draft.canonicalUrl,
-        document: sourceDocument,
-        extraction,
-        contentSha256,
-        now,
-      });
-
-      if (opportunityId) {
-        await discoveryRepo.linkCandidateToOpportunity(
+        const opportunityId = await createDraftFromCandidate({
           db,
           context,
-          saved.candidate.id,
-          opportunityId,
-        );
-        counts.draftCount += 1;
-        existing.push({
-          id: opportunityId,
-          canonicalUrls: [draft.canonicalUrl],
-          title: draft.title ?? "",
-          providerName: draft.providerName ?? source.name,
-          applicationUrl: isFound(extraction.applicationUrl)
-            ? extraction.applicationUrl.value
-            : null,
+          source,
+          vocabulary,
+          canonicalUrl: draft.canonicalUrl,
+          document: unit.document,
+          extraction,
+          contentSha256: unit.contentSha256,
+          sectionKey: unit.sectionKey,
+          sectionLabel: unit.sectionLabel,
+          now,
         });
+
+        if (opportunityId) {
+          await discoveryRepo.linkCandidateToOpportunity(
+            db,
+            context,
+            saved.candidate.id,
+            opportunityId,
+          );
+          counts.draftCount += 1;
+          existing.push({
+            id: opportunityId,
+            canonicalUrls: [draft.canonicalUrl],
+            sectionKeys: [unit.sectionKey],
+            title: draft.title ?? "",
+            providerName: draft.providerName ?? source.name,
+            applicationUrl: isFound(extraction.applicationUrl)
+              ? extraction.applicationUrl.value
+              : null,
+          });
+        }
       }
     }
 

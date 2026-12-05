@@ -44,6 +44,9 @@ export const opportunitySources = pgTable(
     sourceUrl: text("source_url").notNull(),
     /** Stable form of the URL when the publisher exposes one. */
     canonicalUrl: text("canonical_url"),
+    /** Which call on that page this record came from, when it is one of several. */
+    sectionKey: varchar("section_key", { length: 120 }).notNull().default(""),
+    sectionLabel: varchar("section_label", { length: 300 }),
     sourceTitle: varchar("source_title", { length: 300 }).notNull(),
     sourceType: evidenceSourceType("source_type").notNull(),
     publisherName: varchar("publisher_name", { length: 200 }),

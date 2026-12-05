@@ -83,6 +83,9 @@ export interface AddSourceInput {
   readonly retrievedAt?: Date;
   readonly lastCheckedAt?: Date;
   readonly contentSha256?: string | null;
+  /** Which call on the page, when the page states several. */
+  readonly sectionKey?: string;
+  readonly sectionLabel?: string | null;
 }
 
 export async function addSource(
@@ -109,6 +112,8 @@ export async function addSource(
       retrievedAt: input.retrievedAt ?? now,
       lastCheckedAt: input.lastCheckedAt ?? input.retrievedAt ?? now,
       contentSha256: input.contentSha256 ?? null,
+      sectionKey: input.sectionKey ?? "",
+      sectionLabel: input.sectionLabel ?? null,
     })
     .returning();
 

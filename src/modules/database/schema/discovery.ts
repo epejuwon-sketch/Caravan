@@ -400,6 +400,13 @@ export const discoveryCandidates = pgTable(
       }),
     originalUrl: text("original_url").notNull(),
     canonicalUrl: text("canonical_url").notNull(),
+    /**
+     * Which call on the page this candidate is. A publisher page can carry
+     * several distinct calls; an empty key means the page is one record.
+     */
+    sectionKey: varchar("section_key", { length: 120 }).notNull().default(""),
+    /** The publisher's own heading for that call, kept for evidence. */
+    sectionLabel: varchar("section_label", { length: 300 }),
     retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
     httpStatus: integer("http_status"),
     contentSha256: varchar("content_sha256", { length: 64 }).notNull(),
@@ -426,6 +433,7 @@ export const discoveryCandidates = pgTable(
     uniqueIndex("discovery_candidates_source_url_unique_idx").on(
       table.sourceId,
       table.canonicalUrl,
+      table.sectionKey,
     ),
     index("discovery_candidates_run_idx").on(table.runId, table.status),
     index("discovery_candidates_status_idx").on(table.status, table.lastSeenAt),

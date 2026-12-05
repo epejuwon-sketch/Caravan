@@ -225,6 +225,59 @@ describe("duplicate assessment", () => {
     expect(result).toMatchObject({ outcome: "exact_duplicate", method: "canonical_url" });
   });
 
+  it("treats two calls on one page as related, not as the same record", () => {
+    const sectioned = [
+      {
+        id: "00000000-0000-0000-0000-0000000000ee",
+        canonicalUrls: ["https://www.boi.ng/sustainability/adaptation-fund"],
+        sectionKeys: ["executing-entity-1-ee1-programme-management"],
+        title: "Adaptation Fund — Executing Entity 1 (EE1)",
+        providerName: "Bank of Industry",
+        applicationUrl: null,
+      },
+    ];
+    const result = assessDuplicate(
+      {
+        canonicalUrl: "https://www.boi.ng/sustainability/adaptation-fund",
+        sectionKey: "executing-entity-2-ee2-independent-verification",
+        title: "Adaptation Fund — Executing Entity 2 (EE2)",
+        providerName: "Bank of Industry",
+        applicationUrl: null,
+      },
+      sectioned,
+    );
+    // Same page, different call: the reviewer sees the link, and the second
+    // call is still allowed to become its own draft.
+    expect(result.outcome).toBe("related");
+    expect(result.evidence).toMatchObject({
+      relatedBy: "same_page_different_call",
+    });
+  });
+
+  it("still matches the same call on a sectioned page exactly", () => {
+    const sectioned = [
+      {
+        id: "00000000-0000-0000-0000-0000000000ee",
+        canonicalUrls: ["https://www.boi.ng/sustainability/adaptation-fund"],
+        sectionKeys: ["executing-entity-1-ee1-programme-management"],
+        title: "Adaptation Fund — Executing Entity 1 (EE1)",
+        providerName: "Bank of Industry",
+        applicationUrl: null,
+      },
+    ];
+    const result = assessDuplicate(
+      {
+        canonicalUrl: "https://www.boi.ng/sustainability/adaptation-fund",
+        sectionKey: "executing-entity-1-ee1-programme-management",
+        title: "Adaptation Fund — Executing Entity 1 (EE1)",
+        providerName: "Bank of Industry",
+        applicationUrl: null,
+      },
+      sectioned,
+    );
+    expect(result).toMatchObject({ outcome: "exact_duplicate", method: "canonical_url" });
+  });
+
   it("matches the same provider and title exactly", () => {
     const result = assessDuplicate(
       {

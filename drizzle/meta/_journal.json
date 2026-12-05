@@ -204,6 +204,13 @@
       "when": 1796600000000,
       "tag": "0028_thick_donald_blake",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796680000000,
+      "tag": "0029_publisher_sections",
+      "breakpoints": true
     }
   ]
 }
