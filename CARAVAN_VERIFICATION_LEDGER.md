@@ -858,3 +858,52 @@ and export with two independent gates.
 | U-D6 | The rate-limit store test used a raw `execute()` whose result type has no `rows`, breaking `tsc` | `Property 'rows' does not exist on type 'never'` | the assertion uses the typed `getSqlClient()` template |
 | U-D7 | The authenticated browser suite exhausted the 5-per-hour register limit because every scenario shared one caller bucket | page showed "Too many attempts. Try again later." on the ninth scenario | `tests/e2e-auth/helpers.ts` sets a per-account `x-forwarded-for`, so each scenario gets its own bucket; no production limit was changed |
 | U-D8 | `totp.ts` failed typecheck on possibly-undefined array reads | `TS2532: Object is possibly 'undefined'` at lines 65–70 | explicit guards on the step slice |
+
+## §V — Prompt 11: global source registry, AI review intelligence and end-to-end pilot (2026-12-04, branch `feat/caravan-foundation`)
+
+Evidence gathered on 2026-12-04/05 against the local development database
+(`caravan_dev`), live fetches of two publishers, and the full automated suites.
+The AI layer is exercised with an injected analyser in tests and is **not**
+configured with a live key, so no model call is claimed here.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| V-01 | The source registry can hold more than the Nigerian seed without activating anything | `select country_code, status, count(*) from discovery_sources` | 41 rows: 30 `discovered`, 9 `paused`, 2 `active`; NG 10, GB 4, US 4, CA/AU/NZ 2 each, and 1 each for AE, BR, CL, IN, JP, KR, MX, SA, SG; 8 multi-country/global entries | VERIFIED |
+| V-02 | Migration `0026` adds the AI audit tables and every migration applies | `npm run db:status`; `tests/db/migrations.test.ts`; `tests/db/schema.test.ts` | `UP_TO_DATE`, 27 applied of 27 expected; 95 public tables including `ai_invocations` and `ai_suggestions` | VERIFIED |
+| V-03 | An AI claim without a verbatim quote in the retrieved document is discarded, not softened | `tests/unit/intelligence-gemini.test.ts`; `verifyClaims` in `gemini/analyse.ts` | dropped reasons `no_quote`, `quote_not_in_source`, `empty_value`; only located quotes survive | TESTED |
+| V-04 | A model suggestion never publishes an opportunity | `src/modules/intelligence/service.ts` | the call writes `ai_invocations` / `ai_suggestions` and returns them to a reviewer; no opportunity row is created on any path | IMPLEMENTED (code read, no live model call) |
+| V-05 | A run that throws is recorded as `failed` with its reason instead of staying `running` | live pilot: `Failed query: insert into "opportunities" …` | run row `status = failed`, `error_summary = The run stopped unexpectedly: …`, counts preserved (3 retrieved / 3 extracted / 0 drafts) | VERIFIED |
+| V-06 | A run left `running` by a killed process is reclaimed by the next run of that source | `tests/db/discovery.test.ts` › "reclaims a run abandoned by a dead process…" | abandoned run marked `failed` with `Run abandoned: …`, `finishedAt` set; the new run starts `running` | TESTED |
+| V-07 | A second run is refused while a fresh one is active | `tests/db/discovery.test.ts` › "refuses a second run while a fresh one is active" | `CONFLICT` | TESTED |
+| V-08 | A listing page's own link, fragments and skip links are not treated as opportunity documents | `tests/unit/discovery-connectors.test.ts` (14 tests) | skip-link (`#main-content`), fragment-only and self-referencing URLs excluded; only detail paths accepted | TESTED |
+| V-09 | A date outside a plausible range is rejected rather than stored | `tests/unit/discovery-normalisation.test.ts` (37 tests) | year `1016` and similar are `invalid`, not `found` | TESTED |
+| V-10 | The labelled date is read from the text that follows the label | `tests/unit/discovery-normalisation.test.ts` › "labelled dates"; live fetch of the CEF page | page text `Opening date : 8 March 2017 … Closing date : 31 March 2035` yields `closes = 2035-03-31`, `opens = 2017-03-08` (was `closes = 2017-03-08`) | VERIFIED |
+| V-11 | A generated slug always satisfies `opportunities_slug_format` | live insert that previously raised `23514`; `tests/unit/discovery-normalisation.test.ts` › "never leaves a double hyphen…" | `…blef-gov--9ebe784d` (double hyphen) no longer produced; the 5-document pilot run completes | VERIFIED |
+| V-12 | The page title wins over a cookie-banner heading | live fetch of `find-government-grants…/connect-fund-1`; `extractOpportunity` | `title = "Connect Fund - GOV-UK Find a grant"` instead of `"Cookies on Find a grant"` | VERIFIED |
+| V-13 | The full end-to-end pilot runs against a real publisher without an operator in the loop | `runSource` for `find-a-grant-uk`, `maxDocuments 5` | `succeeded`; 5 retrieved, 5 extracted, 3 drafts, 0 failed | VERIFIED |
+| V-14 | Both suites, typecheck, lint and formatting pass together | `npx vitest run --project unit`; `--project db`; `npx tsc --noEmit`; `npm run lint`; `npm run format:check` | unit + API 509/509 (50 files); db 435/435 (38 files); all gates exit 0 | VERIFIED |
+
+### Defects found and fixed during this stage
+
+| ID | Defect | Evidence | Fix |
+|---|---|---|---|
+| V-D1 | A run whose insert threw stayed `running` forever, so the source could never be run again | `discovery_runs` row with `status = running`, `finished_at` null, no error after a crashed pilot | `runSource` wraps the document loop and records `failed` with the error message before rethrowing |
+| V-D2 | An orphaned `running` row from a killed process blocked its source permanently | pilot run started before the fix stayed `running`; the next `startRun` returned `CONFLICT` | `startRun` reclaims runs whose `coalesce(started_at, created_at)` is older than 30 minutes, inside the same transaction that claims the source row (V-06) |
+| V-D3 | Every opportunity whose slug exceeded the base length failed to insert | `PostgresError 23514 … violates check constraint "opportunities_slug_format"`; failing row slug ended `…-gov--9ebe784d` | truncation now happens before the hash suffix and trailing hyphens are trimmed (`slugWithSuffix`) (V-11) |
+| V-D4 | The closing date was taken from the opening date printed immediately before the label | CEF draft `closes_at = 2017-03-08` while the page says `Closing date : 31 March 2035` | the cue window reads forward from the label first, with a short look-back only for the reverse layout (V-10) |
+| V-D5 | An impossible year could be stored as a closing date | draft `closes_at = 1016-11-02` from a cookie-banner page | `parseDate` bounds the accepted year range (V-09) |
+| V-D6 | Listing-page navigation was ingested as opportunity documents | candidates titled `Skip to main content` and the listing URL itself | connector excludes the listing page, fragment-only links and skip links (V-08) |
+| V-D7 | A cookie-banner `h2` beat the page `h1` as the title | drafts titled `Cookies on Find a grant` | title precedence is page `h1` → document title → first heading (V-12) |
+| V-D8 | `tests/api/auth-boundary.test.ts` depended on the caller's shell: an exported `AUTH_SECRET` turned the "unconfigured" assertions into 500s | `expected 500 to be 503` in a shell that exported the secret; passed with `env -u AUTH_SECRET` | the test deletes `AUTH_SECRET` and calls `resetEnvCache()` around each case |
+| V-D9 | The schema and seed tests still asserted the pre-expansion inventory | `expected [ 'administrative_regions', …(94) ] to deeply equal […(92) ]`; `expected [… 15 codes] to deeply equal [ 'GB', 'NG' ]` | inventory updated to 95 tables and the 15 reference countries |
+
+### Limitations recorded, not fixed
+
+| ID | Limitation | Why it is not a defect |
+|---|---|---|
+| V-L1 | Titles keep the publisher's site suffix (`Community and Environment Fund (CEF) … - GOV-UK Find a grant`) | Cosmetic; the reviewer edits the title before publishing. A site-suffix stripper needs cross-page context, so it is scheduled with the extraction work rather than guessed here |
+| V-L2 | A page that publishes no `og:site_name` and no `h1` can still fall back to a banner heading | The title precedence fix covers the pages that have an `h1`; the remaining cases need a per-publisher rule (roadmap P19.2) |
+| V-L3 | The three drafts created before V-D3 and V-D4 were fixed still carry the wrong closing dates | They are `draft` rows, invisible to the public catalogue; the pilot is re-run after the fix and the stale rows are evidence, not published data. An operator must discard or re-derive them before publishing |
+| V-L4 | `summary` and `description` can still contain cookie-banner and navigation text | Unpublished drafts; recorded under R-176 |
+| V-L5 | The AI path was exercised with an injected analyser only | No Gemini key is configured in this environment; the live call is untested (R-177) |
+| V-L6 | 30 of 41 registered sources remain `discovered` and cannot run | Governance review is per source by design (F-03); running them is P19.1 |

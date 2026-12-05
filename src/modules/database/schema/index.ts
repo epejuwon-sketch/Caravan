@@ -22,3 +22,4 @@ export * from "./assessments";
 export * from "./funding-amounts";
 export * from "./readiness";
 export * from "./commercial";
+export * from "./intelligence";

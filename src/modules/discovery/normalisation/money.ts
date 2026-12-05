@@ -195,7 +195,10 @@ export function extractMoney(text: string): MoneyExtraction {
     const scale = scaleWord ? (SCALES[scaleWord] ?? 1n) : 1n;
 
     const minorUnits = toMinorUnits(numberText, currencyCode, scale);
-    if (minorUnits === null) continue;
+    // A zero or negative amount is not a funding statement: it is usually a
+    // currency symbol in a navigation element or a placeholder such as "£0".
+    // Emitting it would create a claim the schema rejects and a reviewer cannot use.
+    if (minorUnits === null || minorUnits <= 0) continue;
 
     const prefix = text.slice(Math.max(index - 40, 0), index);
     const window = sentenceAround(text, index, raw.length);

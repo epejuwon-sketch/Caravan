@@ -1,13 +1,32 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { GET, POST } from "@/app/api/auth/[...nextauth]/route";
+import { resetEnvCache } from "@/modules/config/env";
 
 type FailureBody = {
   ok: boolean;
   error: { code: string; message: string; requestId: string };
 };
 
+/**
+ * The suite asserts the unconfigured branch, so the caller's environment must
+ * not be able to supply a secret. A developer shell that exports AUTH_SECRET
+ * would otherwise turn these into 500s from a half-configured handler.
+ */
 describe("auth boundary without a usable configuration", () => {
+  const saved = process.env.AUTH_SECRET;
+
+  beforeEach(() => {
+    delete process.env.AUTH_SECRET;
+    resetEnvCache();
+  });
+
+  afterEach(() => {
+    if (saved === undefined) delete process.env.AUTH_SECRET;
+    else process.env.AUTH_SECRET = saved;
+    resetEnvCache();
+  });
+
   it("responds 503 instead of pretending to authenticate", async () => {
     const response = await GET(new Request("http://localhost/api/auth/session"));
     const body = (await response.json()) as FailureBody;

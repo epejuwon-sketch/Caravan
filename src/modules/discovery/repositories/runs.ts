@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 
 import { AppError } from "@/lib/errors";
 import { requireSystemContext, type AccessContext } from "@/modules/auth/access";
@@ -21,6 +21,9 @@ import {
  * a crashed process is reaped after a timeout rather than blocking the source
  * for ever.
  */
+
+/** A run older than this cannot still be executing; its process has gone. */
+export const STALE_RUN_MS = 30 * 60 * 1000;
 
 export interface StartRunInput {
   readonly sourceId: string;
@@ -52,6 +55,21 @@ export async function startRun(
     if (source.status !== "active") {
       throw new AppError("Only an active source can be run.", { code: "CONFLICT" });
     }
+
+    await tx
+      .update(discoveryRuns)
+      .set({
+        status: "failed",
+        finishedAt: new Date(),
+        errorSummary: "Run abandoned: the process never recorded a completion.",
+      })
+      .where(
+        and(
+          eq(discoveryRuns.sourceId, input.sourceId),
+          inArray(discoveryRuns.status, ["queued", "running"]),
+          sql`coalesce(${discoveryRuns.startedAt}, ${discoveryRuns.createdAt}) < ${new Date(Date.now() - STALE_RUN_MS).toISOString()}::timestamptz`,
+        ),
+      );
 
     const [live] = await tx
       .select({ id: discoveryRuns.id })

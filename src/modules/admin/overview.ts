@@ -37,6 +37,7 @@ const OVERVIEW_PERMISSIONS = [
   "application.review",
   "readiness.review",
   "commercial.manage",
+  "source.read",
 ] as const;
 
 export interface AdminOverview {

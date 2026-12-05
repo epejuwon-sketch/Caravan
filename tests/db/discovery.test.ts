@@ -408,6 +408,54 @@ describe("ingestion", () => {
   });
 });
 
+describe("run bookkeeping", () => {
+  it("reclaims a run abandoned by a dead process instead of blocking the source", async () => {
+    const source = await register();
+    const db = getDatabase();
+    const [abandoned] = await db
+      .insert(discoveryRuns)
+      .values({
+        sourceId: source.id,
+        trigger: "manual",
+        status: "running",
+        initiatedBy: "background_job",
+        startedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
+      })
+      .returning();
+
+    const run = await discoveryRepo.startRun(db, DISCOVERY, {
+      sourceId: source.id,
+      trigger: "manual",
+    });
+
+    const [reclaimed] = await db
+      .select()
+      .from(discoveryRuns)
+      .where(eq(discoveryRuns.id, abandoned!.id));
+    expect(reclaimed?.status).toBe("failed");
+    expect(reclaimed?.errorSummary).toMatch(/abandoned/i);
+    expect(reclaimed?.finishedAt).toBeInstanceOf(Date);
+    expect(run.status).toBe("running");
+  });
+
+  it("refuses a second run while a fresh one is active", async () => {
+    const source = await register();
+    await discoveryRepo.startRun(getDatabase(), DISCOVERY, {
+      sourceId: source.id,
+      trigger: "manual",
+    });
+
+    const error = (await captureError(
+      discoveryRepo.startRun(getDatabase(), DISCOVERY, {
+        sourceId: source.id,
+        trigger: "manual",
+      }),
+    )) as { code?: string };
+
+    expect(error.code).toBe("CONFLICT");
+  });
+});
+
 describe("curated import", () => {
   const CSV = `title,url,provider,summary,deadline,amount,currency,countries,applicantTypes,categories,applicationUrl
 Community Grant,https://example.org/grants/community,Example Foundation,A grant for community enterprises.,2027-06-30,2000000,NGN,NG,ngos,grants,https://example.org/grants/community/apply

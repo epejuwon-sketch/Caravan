@@ -43,6 +43,17 @@ export function slugify(input: string): string {
     .slice(0, 120);
 }
 
+/**
+ * A slug plus a short disambiguating hash.
+ *
+ * Truncation happens before the hash is appended, and any hyphen left by the
+ * cut is removed: the database requires single hyphens between segments.
+ */
+export function slugWithSuffix(input: string, suffix: string, maxBase = 100): string {
+  const base = slugify(input).slice(0, maxBase).replace(/-+$/, "") || "entry";
+  return `${base}-${suffix}`;
+}
+
 export function truncate(input: string, max: number): string {
   if (input.length <= max) return input;
   return `${input.slice(0, Math.max(max - 1, 0)).trimEnd()}…`;

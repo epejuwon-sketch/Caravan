@@ -332,3 +332,20 @@ been exercised against a live funder page.
 | F-25 | Readiness reports security subsystems honestly | VERIFIED | `checks.rateLimit`, `checks.mfa`, `checks.scheduler` in `GET /api/health/ready`; `/status` rows; `tests/unit/health.test.ts`, `tests/e2e/security.spec.ts` (6 tests) | Prompt 10 |
 | F-26 | Scheduled execution of retention and discovery jobs | NOT_IMPLEMENTED | `checks.scheduler` reports `NOT_CONFIGURED`; both jobs are manual (`retention:run`, `discovery:run`) | P18 |
 | F-27 | Second factor enforced for privileged accounts | PARTIALLY_IMPLEMENTED | `MFA_ENFORCEMENT=required` exists and is reported by readiness; no operator has enrolled because no production key is set | P17 |
+
+## Global discovery registry and AI review intelligence (Prompt 11)
+
+| ID | Capability | Status | Evidence | Stage |
+|---|---|---|---|---|
+| F-28 | Registry of 41 sources across 15 countries plus global programmes, each with an allow-list and lifecycle status | IMPLEMENTED | `select country_code, status, count(*) from discovery_sources` → 30 `discovered`, 9 `paused`, 2 `active` (V-01) | Prompt 11 |
+| F-29 | AI extraction that discards any claim whose quote is not in the document | TESTED | `src/modules/intelligence/gemini/analyse.ts` `verifyClaims`; `tests/unit/intelligence-gemini.test.ts` (V-03) | Prompt 11 |
+| F-30 | Per-call AI audit trail (`ai_invocations`, `ai_suggestions`) with model, latency, outcome and dropped claims | TESTED | migration `0026_ai_intelligence.sql`; `src/modules/intelligence/repository.ts`; `tests/db` inventory (V-02) | Prompt 11 |
+| F-31 | AI suggestions reach a reviewer only; nothing publishes automatically | IMPLEMENTED | `analyseSourceForReviewer` returns claims; no write to `opportunities` or `verification_status` (V-04) | Prompt 11 |
+| F-32 | Failed and abandoned runs are recorded, and an abandoned run is reclaimed | TESTED | `runSource` error path; `startRun` stale-run reclaim; `tests/db/discovery.test.ts` (2 tests) (V-05 … V-07) | Prompt 11 |
+| F-33 | End-to-end pilot against a live government publisher | VERIFIED | `find-a-grant-uk`: 5 retrieved, 5 extracted, 3 drafts, 0 failed (V-13) | Prompt 11 |
+| F-34 | Label-aware opening and closing dates with plausible-year bounds | VERIFIED | `extractNearCue` reads forward from the label; live CEF page yields `2017-03-08` / `2035-03-31` (V-09, V-10) | Prompt 11 |
+| F-35 | Constraint-safe slugs for long publisher titles | TESTED | `slugWithSuffix`; regression test asserts `^[a-z0-9]+(?:-[a-z0-9]+)*$` (V-11) | Prompt 11 |
+| F-36 | Listing-page navigation excluded from candidate documents | TESTED | `connectors/index.ts`; `tests/unit/discovery-connectors.test.ts` 14 tests (V-08) | Prompt 11 |
+| F-37 | Per-publisher title rules that drop the site suffix and the banner fallback | NOT_IMPLEMENTED | titles still end `- GOV-UK Find a grant`; V-L1, V-L2 | P19.2 |
+| F-38 | Live Gemini call in this environment | BLOCKED | no `GEMINI_API_KEY`; only the injected-analyser path is tested (V-L5) | P19.3 |
+| F-39 | Governance review and activation of the 30 `discovered` sources | NOT_IMPLEMENTED | all 30 are `discovered`; activation needs terms and robots findings per source (F-03, V-L6) | P19.1 |

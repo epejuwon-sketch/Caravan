@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { assessDuplicate } from "@/modules/discovery/deduplication/match";
 import { similarityBasisPoints } from "@/modules/discovery/deduplication/similarity";
-import { extractDeadline, parseDate } from "@/modules/discovery/normalisation/date";
+import {
+  extractDeadline,
+  extractOpeningDate,
+  parseDate,
+} from "@/modules/discovery/normalisation/date";
+import { slugWithSuffix } from "@/modules/discovery/normalisation/text";
 import { extractMoney } from "@/modules/discovery/normalisation/money";
 import { canonicaliseUrl, resolveUrl } from "@/modules/discovery/normalisation/url";
 import {
@@ -274,5 +279,43 @@ describe("text helpers", () => {
     expect(slugify("Women's Tech & Innovation Grant")).toBe(
       "womens-tech-innovation-grant",
     );
+  });
+});
+
+describe("slugWithSuffix", () => {
+  it("never leaves a double hyphen when the base is truncated", () => {
+    const slug = slugWithSuffix(
+      "GOV-UK Find a grant Community and Environment Fund (CEF) and Business and Local Economy Fund (BLEF) - GOV-UK Find a grant",
+      "9ebe784d",
+    );
+    expect(slug.endsWith("-9ebe784d")).toBe(true);
+    expect(slug).not.toContain("--");
+    expect(slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+  });
+
+  it("falls back to a usable base when the input has no letters", () => {
+    expect(slugWithSuffix("—", "abcd1234")).toBe("entry-abcd1234");
+  });
+});
+
+describe("labelled dates", () => {
+  const page =
+    "Opening date : 8 March 2017, 12:01am (Midnight) Closing date : 31 March 2035, 11:59pm (Midnight)";
+
+  it("takes the date after the closing label, not the opening date before it", () => {
+    expect(extractDeadline(page)).toMatchObject({ iso: "2035-03-31", status: "found" });
+  });
+
+  it("takes the date after the opening label", () => {
+    expect(extractOpeningDate(page)).toMatchObject({
+      iso: "2017-03-08",
+      status: "found",
+    });
+  });
+
+  it("still reads a date printed before its label", () => {
+    expect(extractDeadline("31 March 2035 (closing date)")).toMatchObject({
+      iso: "2035-03-31",
+    });
   });
 });

@@ -9,11 +9,28 @@ import type { SourceDocument } from "./extract";
  * visible text. A feed item that was not fetched separately already carries its
  * summary, so the item itself is the document.
  */
+/** Headings that belong to page chrome rather than to the programme itself. */
+const BOILERPLATE_HEADING =
+  /^(cookies?\b|skip to\b|we use cookies|before you start|search\b|menu\b|feedback\b|contents\b)/i;
+
+function pickTitle(parsed: {
+  readonly title: string | null;
+  readonly headings: readonly string[];
+  readonly meta: Readonly<Record<string, string>>;
+}): string | null {
+  const candidates = [parsed.meta["og:title"], parsed.title, ...parsed.headings];
+  for (const candidate of candidates) {
+    const value = candidate?.trim() ?? "";
+    if (value.length > 0 && !BOILERPLATE_HEADING.test(value)) return value;
+  }
+  return parsed.title ?? parsed.headings[0] ?? null;
+}
+
 export function documentFromHtml(html: string, url: string): SourceDocument {
   const parsed = parseHtml(html, url);
   return {
     url,
-    title: parsed.meta["og:title"] ?? parsed.headings[0] ?? parsed.title,
+    title: pickTitle(parsed),
     summary: parsed.meta["og:description"] ?? parsed.meta["description"] ?? null,
     text: parsed.text,
     siteName: parsed.meta["og:site_name"] ?? parsed.meta["application-name"] ?? null,

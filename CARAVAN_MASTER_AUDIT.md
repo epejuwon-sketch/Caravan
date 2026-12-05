@@ -1040,3 +1040,37 @@ a code defect, and is recorded here so the numbers above are reproducible.
 **Still not ready for launch.** No hosting, no managed database, no object storage, no email
 provider, no scheduler, no enrolled operator MFA, and no real opportunity data. Readiness reports
 these as `NOT_CONFIGURED` rather than hiding them.
+
+## 22. Prompt 11 update — global registry, AI review intelligence and live pilot (2026-12-04, branch `feat/caravan-foundation`)
+
+**Scope.** Discovery stops being a Nigerian-only, one-source experiment. The registry gains
+international sources, an AI assistant is added behind a reviewer, and the full path is exercised
+end to end against a live government publisher.
+
+| Area | State after this stage | Evidence |
+|------|------------------------|----------|
+| Source registry | 41 sources: 30 `discovered`, 9 `paused`, 2 `active`; NG 10, GB 4, US 4, CA/AU/NZ 2 each, AE/BR/CL/IN/JP/KR/MX/SA/SG 1 each, 8 global | V-01 |
+| Reference geography | 15 countries; Nigeria's 41 administrative regions unchanged; no city invented | V-D9, `tests/db/schema.test.ts` |
+| AI intelligence | `ai_invocations` / `ai_suggestions`; every claim must quote the document verbatim or is dropped; reviewer-only output | V-02, V-03, V-04 |
+| Ingestion robustness | Failed runs recorded with a reason; abandoned runs reclaimed after 30 minutes; second concurrent run refused | V-05 … V-07 |
+| Extraction correctness | Label-aware dates, plausible-year bounds, `h1` precedence, constraint-safe slugs, navigation excluded | V-08 … V-12 |
+| Live pilot | `find-a-grant-uk`: 5 retrieved, 5 extracted, 3 drafts, 0 failed | V-13 |
+| Migration state | 27 migrations applied, 95 public tables, `UP_TO_DATE` | V-02 |
+| Tests | unit + API 509/509 (50 files); db 435/435 (38 files); typecheck, lint, format clean | V-14 |
+
+**What the pilot actually produced.** Three `draft` opportunities from a UK government listing,
+with provider, canonical source URL, pending source link and per-field evidence claims. They are
+not published, not verified, and one pair of drafts still carries a pre-fix closing date (V-L3).
+
+**What is still missing before any of this is a product claim.**
+
+1. 30 of 41 sources cannot run until each has a recorded compliance review (F-03, F-39).
+2. Titles keep the publisher's site suffix and some pages still fall back to a banner heading
+   (F-37, V-L1, V-L2).
+3. The AI path is exercised with an injected analyser only; no live key exists here (F-38, R-178).
+4. No scheduler, so nothing polls (F-26, R-175).
+5. No human review has been performed on the pilot drafts, so nothing is `VERIFIED`.
+
+**Environment note.** `AUTH_SECRET` exported in the caller's shell made
+`tests/api/auth-boundary.test.ts` report 500 instead of 503; the test now clears the variable and
+resets the memoised environment, so the suite is reproducible in any shell (V-D8).

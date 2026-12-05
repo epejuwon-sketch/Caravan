@@ -8,10 +8,13 @@ Work only inside this repository.
 ## Current state
 
 Foundation build (v0.1.0), the public platform, the core data model, the identity layer, the
-opportunity registry, discovery/ingestion, the human review workflow, and applicant readiness
-with next actions. Branch `feat/caravan-foundation`, 2026-12-03. Next.js 16 + React 19 +
+opportunity registry, discovery/ingestion, the human review workflow, applicant readiness
+with next actions, the commercial catalogue, enterprise administration and security hardening.
+Branch `feat/caravan-foundation`, 2026-12-04. Discovery now spans 41 registered sources in
+15 countries, with an AI reviewer assistant whose claims must quote the source document, and a
+live end-to-end pilot against a UK government publisher (5 retrieved, 3 drafts). Next.js 16 + React 19 +
 TypeScript strict + PostgreSQL 17 + Drizzle + Auth.js (NextAuth v5), with unit, database and
-browser suites (486 unit, 427 database, 61 public browser tests and 12 authenticated browser
+browser suites (509 unit, 435 database, 61 public browser tests and 12 authenticated browser
 tests passing locally).
 
 Exists: the public website (home, about, how it works, who we serve, seven `/for-*` pathways,
@@ -294,6 +297,23 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Gotchas learned in Prompt 11 (discovery pilot)
+
+- The unit suite inherits the caller's shell. Run it with `NODE_ENV=test` and without an
+  exported `AUTH_SECRET`/`DATABASE_URL`; `tests/api/auth-boundary.test.ts` now clears the secret
+  itself, but the health test still reads `NODE_ENV`.
+- `opportunities_slug_format` allows only `[a-z0-9]+(-[a-z0-9]+)*`. Build slugs with
+  `slugWithSuffix()`; slicing a slug after `slugify()` leaves a trailing hyphen and the insert
+  fails with `23514`.
+- A labelled date must be read forward from its label. A look-back window picks up the opening
+  date printed just above "Closing date".
+- `runSource` records a thrown error as `failed`; `startRun` reclaims runs whose
+  `coalesce(started_at, created_at)` is older than 30 minutes, so never hand-delete a stuck run.
+- Live pilots need `DISCOVERY_ENABLED=true DISCOVERY_ALLOW_NETWORK=true`, and scripts must run
+  with `npx tsx --conditions=react-server` or `server-only` throws.
+- Only sources with `status = active` can run; activation requires a recorded terms and robots
+  review (`npm run source:govern -- review …`).
 
 ## Gotchas learned in P09/P10
 

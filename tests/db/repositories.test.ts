@@ -712,7 +712,24 @@ describe("audit repository", () => {
 describe("reference geography", () => {
   it("lists countries and Nigerian regions from the seed", async () => {
     const countryRows = await repo.listCountries(getDatabase());
-    expect(countryRows.map((row) => row.code).sort()).toEqual(["GB", "NG"]);
+    expect(countryRows.map((row) => row.code).sort()).toEqual([
+      "AE",
+      "AU",
+      "BE",
+      "BR",
+      "CA",
+      "CL",
+      "GB",
+      "IN",
+      "JP",
+      "KR",
+      "MX",
+      "NG",
+      "NZ",
+      "SA",
+      "SG",
+      "US",
+    ]);
 
     const regions = await repo.listRegions(getDatabase(), "NG");
     expect(regions).toHaveLength(37);

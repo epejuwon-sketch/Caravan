@@ -41,7 +41,7 @@ import {
   normaliseProviderName,
   normaliseWhitespace,
   sha256Hex,
-  slugify,
+  slugWithSuffix,
   truncate,
 } from "../normalisation/text";
 import type { Fetcher } from "../retrieval/fetcher";
@@ -216,8 +216,7 @@ async function ensureProvider(
     .limit(1);
   if (existing) return existing.id;
 
-  const slug =
-    `${slugify(name) || "provider"}-${sha256Hex(normalised).slice(0, 8)}`.slice(0, 120);
+  const slug = slugWithSuffix(name, sha256Hex(normalised).slice(0, 8), 111);
   try {
     const provider = await repo.createProvider(db, context, {
       slug,
@@ -359,7 +358,10 @@ export async function createDraftFromCandidate(
 
   const providerId = await ensureProvider(db, context, source, extraction);
   const providerName = providerFor(extraction, source);
-  const slug = `${slugify(`${providerName} ${title}`).slice(0, 100) || "opportunity"}-${sha256Hex(canonicalUrl).slice(0, 8)}`;
+  const slug = slugWithSuffix(
+    `${providerName} ${title}`,
+    sha256Hex(canonicalUrl).slice(0, 8),
+  );
 
   const existing = await repo.findOpportunityBySlug(db, context, slug);
   if (existing) return existing.id;
@@ -625,236 +627,262 @@ export async function runSource(
     return { run: finished, status, counts } satisfies RunSourceResult;
   };
 
-  let listing;
   try {
-    listing = await dependencies.fetcher.fetch(source.baseUrl, policy);
-  } catch (error) {
-    const code = error instanceof RetrievalError ? error.code : "retrieval_failed";
-    await recordError(
-      "retrieval",
-      code,
-      error instanceof Error ? error.message : "Retrieval failed.",
-      source.baseUrl,
-    );
-    return finish("failed", "The source could not be retrieved.");
-  }
-
-  if (listing.status >= 400) {
-    await recordError(
-      "retrieval",
-      "http_error",
-      `The source returned ${listing.status}.`,
-      listing.finalUrl,
-    );
-    return finish("failed", `The source returned HTTP ${listing.status}.`);
-  }
-
-  let documents;
-  let feedTitle: string | null = null;
-  try {
-    const discovered = discoverDocuments(
-      source.retrievalMethod as ConnectorMethod,
-      source.strategy as ConnectorStrategy,
-      {
-        content: listing.body,
-        url: listing.finalUrl,
-        contentType: listing.contentType,
-        maxItems: maxDocuments,
-      },
-    );
-    documents = discovered.documents;
-    feedTitle = discovered.feedTitle;
-    for (const warning of discovered.warnings) {
-      await discoveryRepo.addRunError(db, context, {
-        runId: run.id,
-        stage: "parsing",
-        code: warning,
-        message: `The connector reported ${warning}.`,
-        url: listing.finalUrl,
-      });
+    let listing;
+    try {
+      listing = await dependencies.fetcher.fetch(source.baseUrl, policy);
+    } catch (error) {
+      const code = error instanceof RetrievalError ? error.code : "retrieval_failed";
+      await recordError(
+        "retrieval",
+        code,
+        error instanceof Error ? error.message : "Retrieval failed.",
+        source.baseUrl,
+      );
+      return finish("failed", "The source could not be retrieved.");
     }
-  } catch (error) {
-    await recordError(
-      "parsing",
-      "parse_failed",
-      error instanceof Error ? error.message : "The source could not be parsed.",
-      listing.finalUrl,
-    );
-    return finish("failed", "The source could not be parsed.");
-  }
 
-  const vocabulary = await loadVocabulary(db);
-  const existing = await loadExistingIdentities(db);
-  const singlePageDocument = documentFromHtml(listing.body, listing.finalUrl);
+    if (listing.status >= 400) {
+      await recordError(
+        "retrieval",
+        "http_error",
+        `The source returned ${listing.status}.`,
+        listing.finalUrl,
+      );
+      return finish("failed", `The source returned HTTP ${listing.status}.`);
+    }
 
-  for (const item of documents) {
-    counts.retrievedCount += 1;
+    let documents;
+    let feedTitle: string | null = null;
+    try {
+      const discovered = discoverDocuments(
+        source.retrievalMethod as ConnectorMethod,
+        source.strategy as ConnectorStrategy,
+        {
+          content: listing.body,
+          url: listing.finalUrl,
+          contentType: listing.contentType,
+          maxItems: maxDocuments,
+        },
+      );
+      documents = discovered.documents;
+      feedTitle = discovered.feedTitle;
+      for (const warning of discovered.warnings) {
+        await discoveryRepo.addRunError(db, context, {
+          runId: run.id,
+          stage: "parsing",
+          code: warning,
+          message: `The connector reported ${warning}.`,
+          url: listing.finalUrl,
+        });
+      }
+    } catch (error) {
+      await recordError(
+        "parsing",
+        "parse_failed",
+        error instanceof Error ? error.message : "The source could not be parsed.",
+        listing.finalUrl,
+      );
+      return finish("failed", "The source could not be parsed.");
+    }
 
-    let sourceDocument: SourceDocument;
-    let httpStatus: number | null = null;
-    let contentSha256: string;
+    const vocabulary = await loadVocabulary(db);
+    const existing = await loadExistingIdentities(db);
+    const singlePageDocument = documentFromHtml(listing.body, listing.finalUrl);
 
-    if (source.strategy === "single_page") {
-      sourceDocument = singlePageDocument;
-      httpStatus = listing.status;
-      contentSha256 = sha256Hex(listing.body);
-    } else if (isHostAllowed(new URL(item.url).hostname, source.allowedDomains)) {
-      try {
-        const page = await dependencies.fetcher.fetch(item.url, policy);
-        if (page.status >= 400) {
+    for (const item of documents) {
+      counts.retrievedCount += 1;
+
+      let sourceDocument: SourceDocument;
+      let httpStatus: number | null = null;
+      let contentSha256: string;
+
+      if (source.strategy === "single_page") {
+        sourceDocument = singlePageDocument;
+        httpStatus = listing.status;
+        contentSha256 = sha256Hex(listing.body);
+      } else if (isHostAllowed(new URL(item.url).hostname, source.allowedDomains)) {
+        try {
+          const page = await dependencies.fetcher.fetch(item.url, policy);
+          if (page.status >= 400) {
+            await recordError(
+              "retrieval",
+              "http_error",
+              `The page returned ${page.status}.`,
+              item.url,
+            );
+            continue;
+          }
+          const parsed = documentFromHtml(page.body, page.finalUrl);
+          sourceDocument = {
+            ...parsed,
+            title: parsed.title ?? item.title,
+            siteName: parsed.siteName ?? feedTitle,
+            publishedAt: parsed.publishedAt ?? item.publishedAt,
+            updatedAt: parsed.updatedAt ?? item.updatedAt,
+          };
+          httpStatus = page.status;
+          contentSha256 = sha256Hex(page.body);
+        } catch (error) {
+          const code = error instanceof RetrievalError ? error.code : "retrieval_failed";
           await recordError(
             "retrieval",
-            "http_error",
-            `The page returned ${page.status}.`,
+            code,
+            error instanceof Error ? error.message : "Retrieval failed.",
             item.url,
           );
           continue;
         }
-        const parsed = documentFromHtml(page.body, page.finalUrl);
-        sourceDocument = {
-          ...parsed,
-          title: parsed.title ?? item.title,
-          siteName: parsed.siteName ?? feedTitle,
-          publishedAt: parsed.publishedAt ?? item.publishedAt,
-          updatedAt: parsed.updatedAt ?? item.updatedAt,
-        };
-        httpStatus = page.status;
-        contentSha256 = sha256Hex(page.body);
-      } catch (error) {
-        const code = error instanceof RetrievalError ? error.code : "retrieval_failed";
+      } else {
+        sourceDocument = documentFromFeedItem({ ...item, feedTitle });
+        contentSha256 = sha256Hex(`${item.title ?? ""}\n${item.summary ?? ""}`);
+      }
+
+      const extraction = extractOpportunity(sourceDocument);
+      const draft = buildCandidateDraft(
+        sourceDocument,
+        extraction,
+        contentSha256,
+        httpStatus,
+      );
+
+      if (draft.extractionStatus === "failed") {
         await recordError(
-          "retrieval",
-          code,
-          error instanceof Error ? error.message : "Retrieval failed.",
-          item.url,
+          "extraction",
+          "no_title",
+          "The page did not state a title.",
+          sourceDocument.url,
         );
+        if (!options.dryRun) {
+          const saved = await discoveryRepo.upsertCandidate(db, context, {
+            ...draft,
+            runId: run.id,
+            sourceId: source.id,
+            retrievedAt: listing.retrievedAt,
+          });
+          await discoveryRepo.setCandidateStatus(
+            db,
+            context,
+            saved.candidate.id,
+            "error",
+          );
+        }
         continue;
       }
-    } else {
-      sourceDocument = documentFromFeedItem({ ...item, feedTitle });
-      contentSha256 = sha256Hex(`${item.title ?? ""}\n${item.summary ?? ""}`);
-    }
 
-    const extraction = extractOpportunity(sourceDocument);
-    const draft = buildCandidateDraft(
-      sourceDocument,
-      extraction,
-      contentSha256,
-      httpStatus,
-    );
+      counts.extractedCount += 1;
+      if (options.dryRun) continue;
 
-    if (draft.extractionStatus === "failed") {
-      await recordError(
-        "extraction",
-        "no_title",
-        "The page did not state a title.",
-        sourceDocument.url,
+      const saved = await discoveryRepo.upsertCandidate(db, context, {
+        ...draft,
+        runId: run.id,
+        sourceId: source.id,
+        retrievedAt: listing.retrievedAt,
+      });
+      if (saved.changed) counts.changedCount += 1;
+
+      const match = assessDuplicate(
+        {
+          canonicalUrl: draft.canonicalUrl,
+          title: draft.title,
+          providerName: draft.providerName,
+          applicationUrl: isFound(extraction.applicationUrl)
+            ? extraction.applicationUrl.value
+            : null,
+        },
+        existing,
       );
-      if (!options.dryRun) {
-        const saved = await discoveryRepo.upsertCandidate(db, context, {
-          ...draft,
-          runId: run.id,
-          sourceId: source.id,
-          retrievedAt: listing.retrievedAt,
+
+      if (match.outcome !== "no_match" && match.matchedOpportunityId) {
+        await discoveryRepo.recordMatch(db, context, {
+          candidateId: saved.candidate.id,
+          matchedOpportunityId: match.matchedOpportunityId,
+          method: match.method ?? "title_similarity",
+          scoreBasisPoints: match.scoreBasisPoints,
+          evidence: match.evidence,
         });
-        await discoveryRepo.setCandidateStatus(db, context, saved.candidate.id, "error");
+
+        // "related" means the same provider ran a different programme. That is
+        // context for a reviewer, not a reason to suppress a new draft.
+        if (match.outcome !== "related") {
+          await discoveryRepo.setCandidateStatus(
+            db,
+            context,
+            saved.candidate.id,
+            match.outcome === "possible_duplicate" ? "related" : "duplicate",
+          );
+          counts.duplicateCount += 1;
+          continue;
+        }
       }
-      continue;
-    }
 
-    counts.extractedCount += 1;
-    if (options.dryRun) continue;
-
-    const saved = await discoveryRepo.upsertCandidate(db, context, {
-      ...draft,
-      runId: run.id,
-      sourceId: source.id,
-      retrievedAt: listing.retrievedAt,
-    });
-    if (saved.changed) counts.changedCount += 1;
-
-    const match = assessDuplicate(
-      {
+      const opportunityId = await createDraftFromCandidate({
+        db,
+        context,
+        source,
+        vocabulary,
         canonicalUrl: draft.canonicalUrl,
-        title: draft.title,
-        providerName: draft.providerName,
-        applicationUrl: isFound(extraction.applicationUrl)
-          ? extraction.applicationUrl.value
-          : null,
-      },
-      existing,
-    );
-
-    if (match.outcome !== "no_match" && match.matchedOpportunityId) {
-      await discoveryRepo.recordMatch(db, context, {
-        candidateId: saved.candidate.id,
-        matchedOpportunityId: match.matchedOpportunityId,
-        method: match.method ?? "title_similarity",
-        scoreBasisPoints: match.scoreBasisPoints,
-        evidence: match.evidence,
+        document: sourceDocument,
+        extraction,
+        contentSha256,
+        now,
       });
 
-      // "related" means the same provider ran a different programme. That is
-      // context for a reviewer, not a reason to suppress a new draft.
-      if (match.outcome !== "related") {
-        await discoveryRepo.setCandidateStatus(
+      if (opportunityId) {
+        await discoveryRepo.linkCandidateToOpportunity(
           db,
           context,
           saved.candidate.id,
-          match.outcome === "possible_duplicate" ? "related" : "duplicate",
+          opportunityId,
         );
-        counts.duplicateCount += 1;
-        continue;
+        counts.draftCount += 1;
+        existing.push({
+          id: opportunityId,
+          canonicalUrls: [draft.canonicalUrl],
+          title: draft.title ?? "",
+          providerName: draft.providerName ?? source.name,
+          applicationUrl: isFound(extraction.applicationUrl)
+            ? extraction.applicationUrl.value
+            : null,
+        });
       }
     }
 
-    const opportunityId = await createDraftFromCandidate({
-      db,
-      context,
-      source,
-      vocabulary,
-      canonicalUrl: draft.canonicalUrl,
-      document: sourceDocument,
-      extraction,
-      contentSha256,
-      now,
-    });
-
-    if (opportunityId) {
-      await discoveryRepo.linkCandidateToOpportunity(
-        db,
-        context,
-        saved.candidate.id,
-        opportunityId,
-      );
-      counts.draftCount += 1;
-      existing.push({
-        id: opportunityId,
-        canonicalUrls: [draft.canonicalUrl],
-        title: draft.title ?? "",
-        providerName: draft.providerName ?? source.name,
-        applicationUrl: isFound(extraction.applicationUrl)
-          ? extraction.applicationUrl.value
-          : null,
-      });
+    if (counts.failedCount === 0) {
+      await discoveryRepo.recordSuccess(db, context, source.id, now);
     }
+
+    const status: "succeeded" | "partial" | "failed" =
+      counts.failedCount > 0
+        ? counts.extractedCount > 0
+          ? "partial"
+          : "failed"
+        : "succeeded";
+
+    return finish(
+      status,
+      counts.failedCount > 0
+        ? `${counts.failedCount} document(s) could not be processed.`
+        : null,
+    );
+  } catch (error) {
+    // An unexpected exception must still close the run record. Leaving it
+    // "running" would block every future run of this source, because startRun
+    // refuses a source that already has a live run.
+    const message = error instanceof Error ? error.message : String(error);
+    await discoveryRepo
+      .finishRun(db, context, {
+        runId: run.id,
+        status: "failed",
+        counts,
+        errorSummary: `The run stopped unexpectedly: ${message.slice(0, 300)}`,
+      })
+      .catch(() => undefined);
+    await recordSourceFailure(db, context, {
+      sourceId: source.id,
+      errorClass: lastErrorClass ?? "internal_error",
+      requestId: options.requestId ?? null,
+    }).catch(() => undefined);
+    throw error;
   }
-
-  if (counts.failedCount === 0) {
-    await discoveryRepo.recordSuccess(db, context, source.id, now);
-  }
-
-  const status: "succeeded" | "partial" | "failed" =
-    counts.failedCount > 0
-      ? counts.extractedCount > 0
-        ? "partial"
-        : "failed"
-      : "succeeded";
-
-  return finish(
-    status,
-    counts.failedCount > 0
-      ? `${counts.failedCount} document(s) could not be processed.`
-      : null,
-  );
 }

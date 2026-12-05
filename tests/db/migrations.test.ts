@@ -42,6 +42,8 @@ describe("migrations on an empty database", () => {
 
     expect(rows.map((row) => row.table_name)).toEqual([
       "administrative_regions",
+      "ai_invocations",
+      "ai_suggestions",
       "applicant_actions",
       "applicant_profile_categories",
       "applicant_profiles",

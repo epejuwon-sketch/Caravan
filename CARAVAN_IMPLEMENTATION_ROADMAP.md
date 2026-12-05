@@ -793,3 +793,50 @@ whole product in a browser before launch readiness is claimed.
 3. Browser journeys for `/admin/**` and `/organisation/**` (P19).
 4. Frontend completion, responsive sweep and accessibility audit (P19).
 5. Hosting, managed PostgreSQL, object storage and email delivery (P21).
+
+## Delivery record — Prompt 11 global source registry, AI review intelligence and live pilot (2026-12-04, branch `feat/caravan-foundation`)
+
+**Objective.** Move discovery from "one Nigerian source, fetched once" to a registry that spans
+the product's target audiences, with an AI assistant that can only report what a document says,
+and prove the whole path end to end against a live publisher.
+
+**Delivered.**
+
+- Source registry expanded to 41 entries across 15 countries plus global programmes
+  (NG 10, GB 4, US 4, CA/AU/NZ 2 each, one each for AE/BR/CL/IN/JP/KR/MX/SA/SG, 8 multi-country).
+  30 remain `discovered` until a compliance review is recorded — nothing was activated to make
+  the numbers look better.
+- Reference geography expanded to 15 countries; Nigeria keeps its 41 administrative regions and
+  no city is invented.
+- AI review intelligence: `src/modules/intelligence/` (`service.ts`, `repository.ts`,
+  `gemini/{client,config,analyse,schema,redact}.ts`), migration `0026` (`ai_invocations`,
+  `ai_suggestions`). Every returned claim must carry a quote that exists verbatim in the fetched
+  document; anything else is dropped with a reason. The result goes to a reviewer; no code path
+  publishes or verifies an opportunity from a model output.
+- Ingestion robustness: a run that throws is recorded `failed` with its reason; `startRun`
+  reclaims a run abandoned by a dead process after 30 minutes; listing-page navigation, skip
+  links and fragments are no longer treated as candidate documents.
+- Extraction correctness: label-aware opening/closing dates (read forward from the label),
+  plausible-year bounds, `h1` precedence over banner headings, and constraint-safe slugs.
+
+**Migration.** `drizzle/0026_ai_intelligence.sql` — 27 migrations, applied; `npm run db:status`
+reports `UP_TO_DATE`.
+
+**Tests.** `tests/unit/{discovery-normalisation,discovery-connectors,intelligence-gemini}.test.ts`,
+`tests/db/discovery.test.ts` (run bookkeeping), `tests/api/auth-boundary.test.ts`. Suite totals:
+unit + API 509/509 (50 files); database 435/435 (38 files); typecheck, lint and format clean.
+Live pilot: `find-a-grant-uk` — 5 retrieved, 5 extracted, 3 drafts, 0 failed.
+
+**Carried forward (in order).**
+
+1. **P19.1** Governance review and activation of the highest-value sources, starting with the
+   four UK entries and the three pan-African ones; one review row, evidence URL and audit event
+   per source, then one pilot run each.
+2. **P19.2** Per-publisher extraction rules: strip the site suffix from titles, prefer the
+   article body over navigation for `summary`/`description`, and fail closed when a page yields
+   no `h1` and no `og:site_name`.
+3. **P19.3** Live AI verification with a real key in a non-production environment, plus a
+   recorded cost/latency budget.
+4. **P19.4** Discard or re-derive the three pilot drafts created before V-D3/V-D4 so no stale
+   closing date can be published (V-L3).
+5. Then P18 scheduler, P19 browser journeys and frontend completion, P21 hosting and payments.

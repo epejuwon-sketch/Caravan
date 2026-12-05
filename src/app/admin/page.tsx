@@ -20,6 +20,11 @@ export const dynamic = "force-dynamic";
 
 const AREAS = [
   { href: "/review", label: "Opportunity review", permission: "review_queue.read" },
+  {
+    href: "/admin/discovery",
+    label: "Global discovery",
+    permission: "source.read",
+  },
   { href: "/admin/readiness", label: "Readiness claims", permission: "readiness.review" },
   {
     href: "/admin/applications",

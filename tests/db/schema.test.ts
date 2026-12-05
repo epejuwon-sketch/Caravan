@@ -129,6 +129,8 @@ describe("schema inventory", () => {
     `;
     expect(rows.map((row) => row.table_name)).toEqual([
       "administrative_regions",
+      "ai_invocations",
+      "ai_suggestions",
       "applicant_actions",
       "applicant_profile_categories",
       "applicant_profiles",
@@ -317,9 +319,26 @@ describe("user and geography constraints", () => {
     expect(postgresErrorCode(duplicate)).toBe("23505");
   });
 
-  it("seeds Nigeria and the United Kingdom without inventing cities", async () => {
+  it("seeds the reference countries without inventing cities", async () => {
     const countryRows = await getDatabase().select().from(countries);
-    expect(countryRows.map((row) => row.code).sort()).toEqual(["GB", "NG"]);
+    expect(countryRows.map((row) => row.code).sort()).toEqual([
+      "AE",
+      "AU",
+      "BE",
+      "BR",
+      "CA",
+      "CL",
+      "GB",
+      "IN",
+      "JP",
+      "KR",
+      "MX",
+      "NG",
+      "NZ",
+      "SA",
+      "SG",
+      "US",
+    ]);
 
     const regionRows = await getDatabase().select().from(administrativeRegions);
     expect(regionRows).toHaveLength(41);

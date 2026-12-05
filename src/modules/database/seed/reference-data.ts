@@ -45,11 +45,37 @@ const CURRENCIES = [
   { code: "GBP", name: "Pound sterling", minorUnit: 2, symbol: "£" },
   { code: "USD", name: "United States dollar", minorUnit: 2, symbol: "$" },
   { code: "EUR", name: "Euro", minorUnit: 2, symbol: "€" },
+  { code: "CAD", name: "Canadian dollar", minorUnit: 2, symbol: "CA$" },
+  { code: "JPY", name: "Japanese yen", minorUnit: 0, symbol: "¥" },
+  { code: "KRW", name: "South Korean won", minorUnit: 0, symbol: "₩" },
+  { code: "SGD", name: "Singapore dollar", minorUnit: 2, symbol: "S$" },
+  { code: "INR", name: "Indian rupee", minorUnit: 2, symbol: "₹" },
+  { code: "AED", name: "UAE dirham", minorUnit: 2, symbol: "AED" },
+  { code: "SAR", name: "Saudi riyal", minorUnit: 2, symbol: "SAR" },
+  { code: "BRL", name: "Brazilian real", minorUnit: 2, symbol: "R$" },
+  { code: "CLP", name: "Chilean peso", minorUnit: 0, symbol: "CLP" },
+  { code: "MXN", name: "Mexican peso", minorUnit: 2, symbol: "MX$" },
+  { code: "AUD", name: "Australian dollar", minorUnit: 2, symbol: "A$" },
+  { code: "NZD", name: "New Zealand dollar", minorUnit: 2, symbol: "NZ$" },
 ] as const;
 
 const COUNTRIES = [
   { code: "NG", name: "Nigeria", defaultCurrencyCode: "NGN" },
   { code: "GB", name: "United Kingdom", defaultCurrencyCode: "GBP" },
+  { code: "US", name: "United States", defaultCurrencyCode: "USD" },
+  { code: "CA", name: "Canada", defaultCurrencyCode: "CAD" },
+  { code: "BE", name: "Belgium", defaultCurrencyCode: "EUR" },
+  { code: "JP", name: "Japan", defaultCurrencyCode: "JPY" },
+  { code: "KR", name: "South Korea", defaultCurrencyCode: "KRW" },
+  { code: "SG", name: "Singapore", defaultCurrencyCode: "SGD" },
+  { code: "IN", name: "India", defaultCurrencyCode: "INR" },
+  { code: "AE", name: "United Arab Emirates", defaultCurrencyCode: "AED" },
+  { code: "SA", name: "Saudi Arabia", defaultCurrencyCode: "SAR" },
+  { code: "BR", name: "Brazil", defaultCurrencyCode: "BRL" },
+  { code: "CL", name: "Chile", defaultCurrencyCode: "CLP" },
+  { code: "MX", name: "Mexico", defaultCurrencyCode: "MXN" },
+  { code: "AU", name: "Australia", defaultCurrencyCode: "AUD" },
+  { code: "NZ", name: "New Zealand", defaultCurrencyCode: "NZD" },
 ] as const;
 
 const NIGERIAN_REGIONS = [

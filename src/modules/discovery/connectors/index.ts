@@ -34,14 +34,38 @@ const DETAIL_PATH =
 const DETAIL_TEXT =
   /(grant|funding|opportunit|programme|scholarship|fellowship|competition|accelerat|incubat|award|apply|call for)/i;
 
-function isDetailLink(href: string, text: string): boolean {
-  if (DETAIL_TEXT.test(text)) return true;
+const SKIP_LINK = /^(skip|jump)\s+to\b/i;
+
+function sameDocument(a: URL, b: URL): boolean {
+  const trim = (path: string) => path.replace(/\/+$/, "");
+  return (
+    a.origin === b.origin &&
+    trim(a.pathname) === trim(b.pathname) &&
+    a.search === b.search
+  );
+}
+
+/**
+ * Decides whether a link on a listing page leads to a separate programme page.
+ *
+ * Skip links, in-page anchors and links back to the listing itself are rejected:
+ * they resolve to the page already retrieved, so following them would spend a
+ * retrieval slot and extract the listing as if it were an opportunity.
+ */
+function isDetailLink(href: string, text: string, listingUrl: string): boolean {
+  if (href.trim().startsWith("#")) return false;
+  if (SKIP_LINK.test(text.trim())) return false;
+  let url: URL;
+  let listing: URL;
   try {
-    const url = new URL(href);
-    return DETAIL_PATH.test(url.pathname);
+    url = new URL(href);
+    listing = new URL(listingUrl);
   } catch {
     return false;
   }
+  if (sameDocument(url, listing)) return false;
+  if (DETAIL_TEXT.test(text)) return true;
+  return DETAIL_PATH.test(url.pathname);
 }
 
 export interface DiscoverInput {
@@ -136,7 +160,7 @@ export function discoverDocuments(
   const documents: ConnectorDocument[] = [];
   for (const link of html.links) {
     if (seen.has(link.href)) continue;
-    if (!isDetailLink(link.href, link.text)) continue;
+    if (!isDetailLink(link.href, link.text, input.url)) continue;
     seen.add(link.href);
     documents.push({
       url: link.href,

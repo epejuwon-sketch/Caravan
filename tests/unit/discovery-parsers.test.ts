@@ -166,6 +166,24 @@ describe("connectors", () => {
     expect(result.documents[0]?.url).toBe("https://example.org/grants/women-in-tech");
   });
 
+  it("ignores skip links, anchors and links back to the listing", () => {
+    const result = discoverDocuments("html", "listing_page", {
+      content: `<html><body>
+        <a href="#main-content">Skip to main content</a>
+        <a href="/grants#main-content">Skip to main content</a>
+        <a href="/grants">Browse grants</a>
+        <a href="/grants/">Browse all grants</a>
+        <a href="/grants/connect-fund-1">Connect Fund</a>
+      </body></html>`,
+      url: "https://example.org/grants",
+      contentType: "text/html",
+      maxItems: 10,
+    });
+    expect(result.documents.map((doc) => doc.url)).toEqual([
+      "https://example.org/grants/connect-fund-1",
+    ]);
+  });
+
   it("only follows programme-looking links on a listing page", () => {
     const result = discoverDocuments("html", "listing_page", {
       content: `<html><body>

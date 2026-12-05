@@ -62,8 +62,19 @@ function timezoneHint(text: string): string | null {
   return offset ? `UTC${offset[1]}` : null;
 }
 
+/**
+ * A funding deadline outside this window is a parsing accident, not a date: a
+ * number lifted from an amount ("£1016") or a page identifier. Keeping such a
+ * value would put a nonsense closing date in front of a reviewer.
+ */
+const EARLIEST_YEAR = 2000;
+const HORIZON_YEARS = 15;
+
 function buildIso(year: number, month: number, day: number): string | null {
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (year < EARLIEST_YEAR || year > new Date().getUTCFullYear() + HORIZON_YEARS) {
+    return null;
+  }
   const date = new Date(Date.UTC(year, month - 1, day));
   if (
     date.getUTCFullYear() !== year ||
@@ -223,13 +234,22 @@ const DEADLINE_CUES =
   /\b(deadline|closing date|closes(?:\s+on)?|applications?\s+close|apply\s+by|submission\s+deadline|due\s+date|last\s+date)\b/i;
 const OPENING_CUES = /\b(opens?(?:\s+on)?|opening\s+date|applications?\s+open|from)\b/i;
 
+/**
+ * Reads the date that belongs to a label.
+ *
+ * The text after the label wins, because "Closing date: 31 March 2035" is the
+ * common layout and a look-back window would otherwise pick up the opening date
+ * printed just before it. A short look-back is kept for the reverse layout
+ * ("31 March 2035 (closing date)").
+ */
 function extractNearCue(text: string, cue: RegExp, window = 220): ParsedDate {
   const match = cue.exec(text);
   if (!match) return NOT_FOUND;
-  const start = Math.max((match.index ?? 0) - 40, 0);
-  const slice = text.slice(start, start + window);
-  const parsed = parseDate(slice);
-  return parsed.status === "not_found" ? NOT_FOUND : { ...parsed, raw: parsed.raw };
+  const labelEnd = (match.index ?? 0) + match[0].length;
+  const after = parseDate(text.slice(labelEnd, labelEnd + window));
+  if (after.status !== "not_found") return after;
+  const before = parseDate(text.slice(Math.max((match.index ?? 0) - 40, 0), match.index));
+  return before.status === "not_found" ? NOT_FOUND : before;
 }
 
 /** A deadline is only reported when the source labels a date as one. */
