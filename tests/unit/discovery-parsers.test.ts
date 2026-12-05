@@ -209,4 +209,38 @@ describe("connectors", () => {
       "https://elsewhere.example/x",
     ]);
   });
+
+  it("lets a publisher rule replace the generic programme heuristic", () => {
+    const result = discoverDocuments("html", "listing_page", {
+      content: `<html><body>
+        <a href="/who-we-serve/msmes/">MSME Financing</a>
+        <a href="/about">About us</a>
+      </body></html>`,
+      url: "https://www.boi.ng/",
+      contentType: "text/html",
+      maxItems: 10,
+      linkFilter: (url) => url.includes("/who-we-serve/"),
+    });
+    expect(result.documents.map((doc) => doc.url)).toEqual([
+      "https://www.boi.ng/who-we-serve/msmes/",
+    ]);
+    expect(result.filteredOut).toEqual(["https://www.boi.ng/about"]);
+  });
+
+  it("still refuses anchors and skip links when a rule is present", () => {
+    const result = discoverDocuments("html", "listing_page", {
+      content: `<html><body>
+        <a href="#main">Skip to main content</a>
+        <a href="https://www.boi.ng/">Home</a>
+        <a href="/who-we-serve/msmes/">MSME Financing</a>
+      </body></html>`,
+      url: "https://www.boi.ng/",
+      contentType: "text/html",
+      maxItems: 10,
+      linkFilter: () => true,
+    });
+    expect(result.documents.map((doc) => doc.url)).toEqual([
+      "https://www.boi.ng/who-we-serve/msmes/",
+    ]);
+  });
 });

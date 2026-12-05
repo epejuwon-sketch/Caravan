@@ -24,6 +24,15 @@ import {
 } from "../connectors";
 import { connectorForRetrievalMethod } from "../connectors/registry";
 import { documentFromFeedItem, documentFromHtml } from "../extraction/document";
+import {
+  evaluatePublisherPage,
+  matchesOpportunityUrl,
+  publisherRuleForSource,
+  type PublisherPage,
+} from "../publishers";
+import { assessCandidate } from "../publishers/quality";
+import { isRefusedPageType } from "../publishers/page-type";
+import type { PublisherRule } from "../publishers/types";
 import { recordSourceFailure, recordSourceSuccess } from "../governance/health";
 import {
   extractOpportunity,
@@ -284,6 +293,48 @@ function buildCandidateDraft(
   };
 }
 
+/**
+ * Records each named tier as its own pair of figures.
+ *
+ * A tiered programme keeps one row per tier: collapsing eight tiers into one
+ * "range" would state a range the publisher never gave. Rows never overwrite
+ * the opportunity's normalised amounts; a reviewer decides what they mean.
+ */
+async function recordFundingTiers(
+  db: Database,
+  context: AccessContext,
+  opportunityId: string,
+  evidenceId: string | null,
+  tiers: ExtractedOpportunity["funding"]["tiers"],
+): Promise<void> {
+  let order = 0;
+  for (const tier of tiers) {
+    const label = truncate(tier.label, 120);
+    await repo.addFundingAmount(db, context, {
+      opportunityId,
+      kind: "minimum",
+      amountMinor: tier.minMinor,
+      currencyCode: tier.currencyCode,
+      tierLabel: label,
+      qualifier: tier.perUnit,
+      sourceWording: truncate(tier.wording, 300),
+      evidenceId,
+      sortOrder: order++,
+    });
+    await repo.addFundingAmount(db, context, {
+      opportunityId,
+      kind: "maximum",
+      amountMinor: tier.maxMinor,
+      currencyCode: tier.currencyCode,
+      tierLabel: label,
+      qualifier: tier.perUnit,
+      sourceWording: truncate(tier.wording, 300),
+      evidenceId,
+      sortOrder: order++,
+    });
+  }
+}
+
 export interface DraftContext {
   readonly db: Database;
   readonly context: AccessContext;
@@ -478,6 +529,39 @@ export async function createDraftFromCandidate(
     if (entry.claim === "award_amount" && !awardEvidenceId) awardEvidenceId = row.id;
   }
 
+  // Tiers cite the heading they were read from. The claim is created only when
+  // the ordinary claims did not already produce an award-amount row, so a tiered
+  // programme still has provenance for every figure it records.
+  if (extraction.funding.tiers.length > 0 && !awardEvidenceId) {
+    const first = extraction.funding.tiers[0]!;
+    const located = locateExcerpt(documentText, first.wording);
+    const row = await repo.addEvidenceClaim(db, context, {
+      opportunityId: created.id,
+      sourceId: evidenceSource.id,
+      claim: "award_amount",
+      valueText: truncate(first.wording, 500),
+      excerpt:
+        located?.excerpt ?? (extraction.excerpt.length > 0 ? extraction.excerpt : null),
+      excerptStart: located?.start ?? null,
+      excerptEnd: located?.end ?? null,
+      sourceLocation: canonicalUrl,
+      extractionMethod: "deterministic_regex",
+      connectorId: connector?.id ?? null,
+      connectorVersion: connector?.version ?? null,
+      retrievedAt: draft.now,
+      capturedAt: draft.now,
+    });
+    awardEvidenceId = row.id;
+  }
+
+  await recordFundingTiers(
+    db,
+    context,
+    created.id,
+    awardEvidenceId,
+    extraction.funding.tiers,
+  );
+
   // Every amount the page states is kept as its own statement. They are never
   // merged into a range, and the normalised amount columns stay untouched.
   for (const [index, statement] of extraction.funding.statements.entries()) {
@@ -491,7 +575,7 @@ export async function createDraftFromCandidate(
       qualifier: statement.qualifier,
       sourceWording: statement.wording,
       evidenceId: awardEvidenceId,
-      sortOrder: index,
+      sortOrder: extraction.funding.tiers.length * 2 + index,
     });
   }
 
@@ -621,6 +705,14 @@ export async function runSource(
       return finish("failed", `The source returned HTTP ${listing.status}.`);
     }
 
+    // A publisher rule narrows which links may become candidates. It never
+    // widens the allow-list, which is still checked before any fetch.
+    const rule = publisherRuleForSource(source.slug);
+    const linkFilter =
+      rule && source.strategy === "listing_page"
+        ? (url: string) => matchesOpportunityUrl(rule, url)
+        : undefined;
+
     let documents;
     let feedTitle: string | null = null;
     try {
@@ -632,6 +724,7 @@ export async function runSource(
           url: listing.finalUrl,
           contentType: listing.contentType,
           maxItems: maxDocuments,
+          ...(linkFilter ? { linkFilter } : {}),
         },
       );
       documents = discovered.documents;
@@ -643,6 +736,17 @@ export async function runSource(
           code: warning,
           message: `The connector reported ${warning}.`,
           url: listing.finalUrl,
+        });
+      }
+      // A refused link is recorded once, with its URL, so the run shows what
+      // the publisher rule excluded and why nothing was fetched from it.
+      for (const refused of discovered.filteredOut.slice(0, 10)) {
+        await discoveryRepo.addRunError(db, context, {
+          runId: run.id,
+          stage: "extraction",
+          code: "link_filtered",
+          message: `The ${rule?.id ?? "publisher"} rule does not treat this link as a funding opportunity.`,
+          url: refused,
         });
       }
     } catch (error) {
@@ -676,6 +780,8 @@ export async function runSource(
       let sourceDocument: SourceDocument;
       let httpStatus: number | null = null;
       let contentSha256: string;
+      let pageHtml = listing.body;
+      let pageUrl = listing.finalUrl;
 
       if (source.strategy === "single_page") {
         sourceDocument = singlePageDocument;
@@ -693,6 +799,8 @@ export async function runSource(
             );
             continue;
           }
+          pageHtml = page.body;
+          pageUrl = page.finalUrl;
           const parsed = documentFromHtml(page.body, page.finalUrl);
           sourceDocument = {
             ...parsed,
@@ -718,13 +826,91 @@ export async function runSource(
         contentSha256 = sha256Hex(`${item.title ?? ""}\n${item.summary ?? ""}`);
       }
 
-      const extraction = extractOpportunity(sourceDocument);
+      // A publisher rule reads the page before extraction: it decides what kind
+      // of page this is, which region carries the programme, and whether the
+      // page states enough to become a draft at all.
+      let evaluation: PublisherPage | null = null;
+      if (rule && source.strategy !== "feed_items") {
+        evaluation = evaluatePublisherPage({ rule, html: pageHtml, url: pageUrl });
+        if (isRefusedPageType(evaluation.pageType.type)) {
+          counts.rejectedCount += 1;
+          await recordError(
+            "extraction",
+            `page_type_${evaluation.pageType.type}`,
+            `The page is a ${evaluation.pageType.type} page, not a funding opportunity (${evaluation.pageType.reasons.join("; ")}).`,
+            sourceDocument.url,
+          );
+          continue;
+        }
+        sourceDocument = {
+          ...evaluation.document,
+          title: evaluation.document.title ?? sourceDocument.title,
+          siteName: evaluation.document.siteName ?? feedTitle,
+        };
+      }
+
+      const extraction = extractOpportunity(sourceDocument, {
+        ...(evaluation ? { tiers: evaluation.tiers, rates: evaluation.rates } : {}),
+        ...(rule && evaluation
+          ? {
+              historicalCycle: rule.dates.historicalCycle.some((p) =>
+                p.test(evaluation!.content.text),
+              ),
+            }
+          : {}),
+      });
       const draft = buildCandidateDraft(
         sourceDocument,
         extraction,
         contentSha256,
         httpStatus,
       );
+
+      if (rule && evaluation) {
+        const assessment = assessCandidate({
+          rule,
+          content: evaluation.content,
+          extraction,
+          pageType: evaluation.pageType,
+          today: now.toISOString().slice(0, 10),
+        });
+        const withQuality = {
+          ...draft,
+          extracted: {
+            ...draft.extracted,
+            quality: {
+              ...assessment,
+              ruleId: rule.id,
+              ruleVersion: rule.version,
+            },
+          },
+        };
+        if (!assessment.passed) {
+          counts.rejectedCount += 1;
+          await recordError(
+            "extraction",
+            `quality_${assessment.rejectionReasons[0] ?? "score"}`,
+            `The candidate did not pass the ${rule.id} v${rule.version} quality gate: ${assessment.rejectionReasons.join(", ") || `score ${assessment.score}`}.`,
+            sourceDocument.url,
+          );
+          if (!options.dryRun) {
+            const saved = await discoveryRepo.upsertCandidate(db, context, {
+              ...withQuality,
+              runId: run.id,
+              sourceId: source.id,
+              retrievedAt: listing.retrievedAt,
+            });
+            await discoveryRepo.setCandidateStatus(
+              db,
+              context,
+              saved.candidate.id,
+              "error",
+            );
+          }
+          continue;
+        }
+        Object.assign(draft, withQuality);
+      }
 
       if (draft.extractionStatus === "failed") {
         await recordError(

@@ -349,6 +349,8 @@ export interface AddFundingAmountInput {
   readonly currencyCode: string;
   readonly beneficiaryCategory?: string | null;
   readonly qualifier?: string | null;
+  /** The named tier this figure belongs to, when the publisher names one. */
+  readonly tierLabel?: string | null;
   readonly sourceWording: string;
   readonly evidenceId?: string | null;
   readonly sortOrder?: number;
@@ -373,6 +375,7 @@ export async function addFundingAmount(
     currencyCode: input.currencyCode,
     beneficiaryCategory: input.beneficiaryCategory ?? null,
     qualifier: input.qualifier ?? null,
+    tierLabel: input.tierLabel ?? null,
     sourceWording: input.sourceWording,
     evidenceId: input.evidenceId ?? null,
     sortOrder: input.sortOrder ?? 0,

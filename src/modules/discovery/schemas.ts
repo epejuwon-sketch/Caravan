@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { ExtractedOpportunity } from "./extraction/extract";
+
 import { sourceReliability } from "@/modules/database/schema";
 
 import {
@@ -100,6 +102,47 @@ export const extractedOpportunitySchema = z.object({
     minMinor: fieldOf(z.number().int().nonnegative()),
     maxMinor: fieldOf(z.number().int().nonnegative()),
     fixedMinor: fieldOf(z.number().int().nonnegative()),
+    tiers: z
+      .array(
+        z.object({
+          label: z.string().max(200),
+          minMinor: z.number().int().nonnegative(),
+          maxMinor: z.number().int().nonnegative(),
+          currencyCode: z.string().length(3),
+          perUnit: z.string().max(40).nullable(),
+          wording: z.string().max(300),
+        }),
+      )
+      .max(20)
+      .default([]),
+    rates: z
+      .array(
+        z.object({
+          kind: z.enum(["interest_rate", "equity_contribution"]),
+          percent: z.number().nonnegative(),
+          wording: z.string().max(160),
+        }),
+      )
+      .max(10)
+      .default([]),
+    instrument: z
+      .object({
+        instrument: z.string().max(40),
+        basis: z.enum(["labelled", "instrument", "category", "none"]),
+        confidence: z.number().min(0).max(1),
+        evidence: z.string().max(400).nullable(),
+        components: z
+          .array(
+            z.object({
+              instrument: z.string().max(40),
+              basis: z.enum(["labelled", "instrument", "category", "none"]),
+              evidence: z.string().max(400),
+            }),
+          )
+          .max(10),
+        ambiguous: z.boolean(),
+      })
+      .optional(),
   }),
   countries: fieldOf(z.array(z.string().length(2)).max(20)),
   applicantTypes: fieldOf(z.array(z.string().max(40)).max(20)),
@@ -112,6 +155,24 @@ export const extractedOpportunitySchema = z.object({
   warnings: z.array(z.string().max(80)).max(20),
   suspiciousInstruction: z.boolean(),
   excerpt: z.string().max(2000),
+  quality: z
+    .object({
+      passed: z.boolean(),
+      score: z.number().min(0).max(1),
+      checks: z
+        .array(
+          z.object({
+            id: z.string().max(40),
+            status: z.enum(["pass", "warn", "fail"]),
+            detail: z.string().max(300),
+          }),
+        )
+        .max(20),
+      rejectionReasons: z.array(z.string().max(40)).max(20),
+      ruleId: z.string().max(40),
+      ruleVersion: z.string().max(20),
+    })
+    .optional(),
 });
 export type ExtractedOpportunityInput = z.infer<typeof extractedOpportunitySchema>;
 
@@ -136,7 +197,25 @@ export const candidateDraftSchema = z.object({
   evidenceExcerpt: z.string().max(2000).nullable(),
   extracted: extractedOpportunitySchema,
 });
-export type CandidateDraft = z.infer<typeof candidateDraftSchema>;
+/** A candidate's extraction, plus the publisher rule's quality assessment. */
+export type ExtractedWithQuality = ExtractedOpportunity & {
+  readonly quality?: {
+    readonly passed: boolean;
+    readonly score: number;
+    readonly checks: readonly {
+      readonly id: string;
+      readonly status: "pass" | "warn" | "fail";
+      readonly detail: string;
+    }[];
+    readonly rejectionReasons: readonly string[];
+    readonly ruleId: string;
+    readonly ruleVersion: string;
+  };
+};
+
+export type CandidateDraft = Omit<z.infer<typeof candidateDraftSchema>, "extracted"> & {
+  readonly extracted: ExtractedWithQuality;
+};
 
 /**
  * One row of a curated import. Every row must name the official page it came

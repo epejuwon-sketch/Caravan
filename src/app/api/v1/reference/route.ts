@@ -25,6 +25,12 @@ const CATEGORY_LABELS: Record<string, string> = {
   equipment_support: "Equipment support",
   tender: "Tender",
   procurement_contract: "Procurement contract",
+  debt_financing: "Debt financing",
+  convertible_financing: "Convertible financing",
+  research_funding: "Research funding",
+  guarantee: "Guarantee",
+  subsidy: "Subsidy",
+  unknown: "Not stated",
   other: "Other",
 };
 

@@ -21,6 +21,13 @@ export type OpportunityTypeSlug =
   | "technical_assistance"
   | "training_programme"
   | "equipment_support"
+  | "procurement_contract"
+  | "debt_financing"
+  | "convertible_financing"
+  | "research_funding"
+  | "guarantee"
+  | "subsidy"
+  | "unknown"
   | "other";
 
 /** Ordered: the first type whose wording appears wins. */

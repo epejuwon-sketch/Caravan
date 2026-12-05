@@ -16,6 +16,12 @@ export const INSTRUMENT_LABELS: Readonly<Record<FinancialInstrument, string>> = 
   scholarship_award: "Scholarship award",
   in_kind: "In-kind support",
   technical_assistance: "Technical assistance",
+  debt: "Debt financing",
+  convertible: "Convertible financing",
+  guarantee: "Guarantee",
+  subsidy: "Subsidy",
+  research: "Research funding",
+  unknown: "Not stated",
   other: "Other",
 };
 

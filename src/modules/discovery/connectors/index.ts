@@ -27,6 +27,11 @@ export interface ConnectorResult {
   readonly documents: readonly ConnectorDocument[];
   readonly feedTitle: string | null;
   readonly warnings: readonly string[];
+  /**
+   * Links the publisher rule refused. Reported so a run explains what it did
+   * not follow; they are never fetched.
+   */
+  readonly filteredOut: readonly string[];
 }
 
 const DETAIL_PATH =
@@ -52,20 +57,34 @@ function sameDocument(a: URL, b: URL): boolean {
  * they resolve to the page already retrieved, so following them would spend a
  * retrieval slot and extract the listing as if it were an opportunity.
  */
-function isDetailLink(href: string, text: string, listingUrl: string): boolean {
+function parsePair(href: string, listingUrl: string): { url: URL; listing: URL } | null {
+  try {
+    return { url: new URL(href), listing: new URL(listingUrl) };
+  } catch {
+    return null;
+  }
+}
+
+/** Structural checks that apply to every listing link, rule or not. */
+function isFollowableLink(href: string, text: string, listingUrl: string): boolean {
   if (href.trim().startsWith("#")) return false;
   if (SKIP_LINK.test(text.trim())) return false;
-  let url: URL;
-  let listing: URL;
-  try {
-    url = new URL(href);
-    listing = new URL(listingUrl);
-  } catch {
-    return false;
-  }
-  if (sameDocument(url, listing)) return false;
+  const pair = parsePair(href, listingUrl);
+  if (!pair) return false;
+  return !sameDocument(pair.url, pair.listing);
+}
+
+/**
+ * The generic heuristic, used when a source has no publisher rule. Text and
+ * path both have to look like a programme; a rule replaces this heuristic with
+ * the publisher's own URL structure.
+ */
+function isDetailLink(href: string, text: string, listingUrl: string): boolean {
+  if (!isFollowableLink(href, text, listingUrl)) return false;
+  const pair = parsePair(href, listingUrl);
+  if (!pair) return false;
   if (DETAIL_TEXT.test(text)) return true;
-  return DETAIL_PATH.test(url.pathname);
+  return DETAIL_PATH.test(pair.url.pathname);
 }
 
 export interface DiscoverInput {
@@ -73,6 +92,12 @@ export interface DiscoverInput {
   readonly url: string;
   readonly contentType: string | null;
   readonly maxItems: number;
+  /**
+   * Publisher-specific link selection. When present it replaces the generic
+   * text/path heuristic, because a publisher rule encodes the site's own URL
+   * structure. The allow-list check still happens before any fetch.
+   */
+  readonly linkFilter?: (url: string) => boolean;
 }
 
 export function discoverDocuments(
@@ -89,6 +114,7 @@ export function discoverDocuments(
       method: feed.method,
       feedTitle: feed.title,
       warnings: [],
+      filteredOut: [],
       documents: feed.items
         .filter((item) => item.link !== null)
         .slice(0, input.maxItems)
@@ -110,6 +136,7 @@ export function discoverDocuments(
       method: "xml",
       feedTitle: null,
       warnings: [],
+      filteredOut: [],
       documents: locations.map((loc) => ({
         url: loc,
         title: null,
@@ -125,6 +152,7 @@ export function discoverDocuments(
       method: "text",
       feedTitle: null,
       warnings: [],
+      filteredOut: [],
       documents: [
         {
           url: input.url,
@@ -144,6 +172,7 @@ export function discoverDocuments(
       method: "html",
       feedTitle: html.meta["og:site_name"] ?? null,
       warnings: [],
+      filteredOut: [],
       documents: [
         {
           url: input.url,
@@ -158,9 +187,18 @@ export function discoverDocuments(
 
   const seen = new Set<string>();
   const documents: ConnectorDocument[] = [];
+  const filteredOut: string[] = [];
   for (const link of html.links) {
     if (seen.has(link.href)) continue;
-    if (!isDetailLink(link.href, link.text, input.url)) continue;
+    if (!isFollowableLink(link.href, link.text, input.url)) continue;
+    if (input.linkFilter) {
+      if (!input.linkFilter(link.href)) {
+        filteredOut.push(link.href);
+        continue;
+      }
+    } else if (!isDetailLink(link.href, link.text, input.url)) {
+      continue;
+    }
     seen.add(link.href);
     documents.push({
       url: link.href,
@@ -177,5 +215,6 @@ export function discoverDocuments(
     feedTitle: html.meta["og:site_name"] ?? null,
     warnings: documents.length === 0 ? ["no_listing_links_found"] : [],
     documents,
+    filteredOut,
   };
 }

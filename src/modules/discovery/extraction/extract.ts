@@ -19,6 +19,10 @@ import {
   type MoneyExtraction,
 } from "../normalisation/money";
 import { normaliseWhitespace, truncate } from "../normalisation/text";
+import {
+  classifyFundingInstrument,
+  type FundingClassification,
+} from "../classification/instruments";
 
 /**
  * Deterministic field extraction.
@@ -72,6 +76,12 @@ export interface ExtractedOpportunity {
      * never collapsed into one figure.
      */
     readonly statements: readonly FundingStatement[];
+    /** Named tiers, when the publisher lists them. */
+    readonly tiers: readonly FundingTier[];
+    /** Stated rates (interest, equity contribution), never an award. */
+    readonly rates: readonly FundingRate[];
+    /** How the instrument was read, with its evidence and confidence. */
+    readonly instrument: FundingClassification;
   };
   readonly countries: ExtractedField<string[]>;
   readonly applicantTypes: ExtractedField<string[]>;
@@ -92,6 +102,24 @@ export interface FundingStatement {
   readonly currencyCode: string;
   readonly qualifier: string | null;
   readonly beneficiaryCategory: string | null;
+  readonly wording: string;
+}
+
+/** A named tier the publisher lists, with its own range. Never inferred. */
+export interface FundingTier {
+  readonly label: string;
+  readonly minMinor: number;
+  readonly maxMinor: number;
+  readonly currencyCode: string;
+  /** "per person", "per business", … when the publisher states it. */
+  readonly perUnit: string | null;
+  readonly wording: string;
+}
+
+/** A rate the publisher states: an interest rate or an equity contribution. */
+export interface FundingRate {
+  readonly kind: "interest_rate" | "equity_contribution";
+  readonly percent: number;
   readonly wording: string;
 }
 
@@ -236,8 +264,22 @@ function ambiguousRaw(figures: readonly string[]): string {
   return figures.length > 3 ? `${shown} (+${figures.length - 3} more)` : shown;
 }
 
-function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] {
-  const statements = fundingStatements(money);
+function fundingFields(
+  money: MoneyExtraction,
+  extras: {
+    readonly tiers: readonly FundingTier[];
+    readonly rates: readonly FundingRate[];
+    readonly instrument: FundingClassification;
+  },
+): ExtractedOpportunity["funding"] {
+  // When a publisher names tiers, the same figures are already recorded with
+  // their label and range; repeating them as loose statements would double-count.
+  const statements = extras.tiers.length > 0 ? [] : fundingStatements(money);
+  const shared = {
+    tiers: extras.tiers,
+    rates: extras.rates,
+    instrument: extras.instrument,
+  };
   const leadsWithUnitRate =
     money.amounts.length > 0 && isUnitRateContext(money.amounts[0]!.context);
   if (money.range) {
@@ -248,6 +290,7 @@ function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] 
       maxMinor: { value: money.range.maxMinor, status: "found", raw: null },
       fixedMinor: NOT_STATED(),
       statements,
+      ...shared,
     };
   }
 
@@ -260,6 +303,7 @@ function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] 
       maxMinor: NOT_STATED(),
       fixedMinor: NOT_STATED(),
       statements,
+      ...shared,
     };
   }
 
@@ -275,6 +319,7 @@ function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] 
       maxMinor: { value: null, status: "ambiguous", raw: null },
       fixedMinor: { value: null, status: "ambiguous", raw: null },
       statements,
+      ...shared,
     };
   }
 
@@ -286,6 +331,7 @@ function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] 
       maxMinor: NOT_STATED(),
       fixedMinor: NOT_STATED(),
       statements,
+      ...shared,
     };
   }
 
@@ -297,6 +343,7 @@ function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] 
       maxMinor: { value: amount.minorUnits, status: "found", raw: amount.raw },
       fixedMinor: NOT_STATED(),
       statements,
+      ...shared,
     };
   }
 
@@ -307,6 +354,7 @@ function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] 
     maxMinor: NOT_STATED(),
     fixedMinor: { value: amount.minorUnits, status: "found", raw: amount.raw },
     statements,
+    ...shared,
   };
 }
 
@@ -333,7 +381,25 @@ function applicationUrlField(document: SourceDocument): ExtractedField<string> {
   return { value: match.href, status: "found", raw: match.text };
 }
 
-export function extractOpportunity(document: SourceDocument): ExtractedOpportunity {
+/** A full ISO timestamp is read as the day it names, not rejected. */
+function isoDay(value: string | null | undefined): string {
+  if (!value) return "";
+  return /^\d{4}-\d{2}-\d{2}[T ]/.test(value) ? value.slice(0, 10) : value;
+}
+
+export interface ExtractionOptions {
+  /** Named tiers a publisher rule read from the page. */
+  readonly tiers?: readonly FundingTier[];
+  /** Stated rates a publisher rule read from the page. */
+  readonly rates?: readonly FundingRate[];
+  /** True when the page marks the dates it states as a past or superseded cycle. */
+  readonly historicalCycle?: boolean;
+}
+
+export function extractOpportunity(
+  document: SourceDocument,
+  options: ExtractionOptions = {},
+): ExtractedOpportunity {
   const corpus = normaliseWhitespace(
     [document.title, document.summary, document.text].filter(Boolean).join("\n"),
   );
@@ -343,11 +409,24 @@ export function extractOpportunity(document: SourceDocument): ExtractedOpportuni
   const countries = classifyCountries(corpus);
   const applicants = classifyApplicantTypes(corpus);
   const categories = classifyCategories(corpus);
-  const type =
+  const classification = classifyFundingInstrument(corpus);
+  const vocabularyType =
     classifyLabelledFundingType(corpus) ??
     classifyOpportunityType(`${document.title ?? ""} ${corpus.slice(0, 2000)}`);
-  const published = parseDate(document.publishedAt ?? "");
-  const updated = parseDate(document.updatedAt ?? "");
+  const type =
+    classification.instrument === "unknown" ? vocabularyType : classification.instrument;
+  const published = parseDate(isoDay(document.publishedAt));
+  const updated = parseDate(isoDay(document.updatedAt));
+
+  const deadlineField =
+    options.historicalCycle && deadline.status === "found"
+      ? {
+          value: null,
+          status: "ambiguous" as const,
+          raw: deadline.raw ?? null,
+          note: "The page marks the date it states as a past or superseded cycle.",
+        }
+      : dateField(deadline);
 
   const warnings: string[] = [];
   if (detectInstructionLikeText(corpus)) {
@@ -361,7 +440,12 @@ export function extractOpportunity(document: SourceDocument): ExtractedOpportuni
   ) {
     warnings.push("award_is_unit_rate");
   }
-  if (deadline.status === "ambiguous") warnings.push("deadline_ambiguous");
+  if (deadlineField.status === "ambiguous") warnings.push("deadline_ambiguous");
+  if (options.historicalCycle && deadline.status === "found") {
+    warnings.push("deadline_historical_cycle");
+  }
+  if (classification.ambiguous) warnings.push("funding_type_ambiguous");
+  if (classification.instrument === "unknown") warnings.push("funding_type_unknown");
   if (countries.codes.length === 0 && !countries.global)
     warnings.push("eligibility_not_stated");
 
@@ -373,13 +457,17 @@ export function extractOpportunity(document: SourceDocument): ExtractedOpportuni
     description,
     opportunityType:
       type === null ? NOT_STATED() : { value: type, status: "found", raw: type },
-    deadline: dateField(deadline),
+    deadline: deadlineField,
     deadlineTimezone:
       deadline.timezoneHint === null
         ? NOT_STATED()
         : { value: deadline.timezoneHint, status: "found", raw: deadline.timezoneHint },
     opensAt: dateField(opening),
-    funding: fundingFields(money),
+    funding: fundingFields(money, {
+      tiers: options.tiers ?? [],
+      rates: options.rates ?? [],
+      instrument: classification,
+    }),
     countries:
       countries.codes.length === 0
         ? countries.global

@@ -301,6 +301,9 @@ export default async function OpportunityPage({ params }: RouteParams) {
                 <ul className="mt-3 space-y-2 text-xs leading-relaxed text-caravan-muted">
                   {detail.fundingStatements.map((statement, index) => (
                     <li key={`${statement.kind}-${statement.amountMinor}-${index}`}>
+                      {statement.tierLabel ? (
+                        <span className="text-caravan-ink">{statement.tierLabel}: </span>
+                      ) : null}
                       <span className="text-caravan-ink">
                         {formatFunding({
                           fundingMinMinor: null,

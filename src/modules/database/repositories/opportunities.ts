@@ -608,6 +608,8 @@ export interface PublishedFundingStatement {
   readonly currencyCode: string;
   readonly beneficiaryCategory: string | null;
   readonly qualifier: string | null;
+  /** The publisher's own name for the tier this figure belongs to. */
+  readonly tierLabel: string | null;
   readonly sourceWording: string;
 }
 
@@ -675,6 +677,7 @@ export async function findPublishedOpportunityBySlug(
         currencyCode: opportunityFundingAmounts.currencyCode,
         beneficiaryCategory: opportunityFundingAmounts.beneficiaryCategory,
         qualifier: opportunityFundingAmounts.qualifier,
+        tierLabel: opportunityFundingAmounts.tierLabel,
         sourceWording: opportunityFundingAmounts.sourceWording,
       })
       .from(opportunityFundingAmounts)

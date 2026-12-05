@@ -657,6 +657,57 @@ address request rejected (P12-D1).
 **Tests.** 669 unit and database tests across 55 files; 55 browser tests against
 a seeded fixture database; type, lint and Prettier clean.
 
+**P19.2 — per-publisher extraction rules (2026-12-05).** A publisher rule now
+describes one publisher: the URL paths that are programme pages, the paths that are
+hubs, news, sector or corporate pages, the region the funding content sits in, and
+the wording that publisher uses for tiers and rates. The rule is selected by source
+slug, so a new publisher is a new file and a fixture rather than a pipeline change,
+and a rule may narrow what the generic pipeline accepts but never widen it.
+
+| Rule | Candidates | Refused before a candidate exists |
+|---|---|---|
+| `lagos-state-employment-trust-fund` | `/content/msme-loan-programme` | home page, beneficiaries, news |
+| `bank-of-industry` | `/sustainability/<fund>/` | `/who-we-serve/` hubs, `/products/` archive, `/thematic-area/`, `/sector/` shells, news, events, corporate pages, application portals |
+
+Three defects were found by running the rules against the live pages and fixed at the
+extractor:
+
+1. **A category hub became one opportunity.** `/who-we-serve/msmes/` names fifteen
+   products in its own `h2` headings and states no amount; it produced a draft titled
+   "MSMEs". A rule may now name hub paths, which are classified `listing` and refused
+   (`page_type_listing`).
+2. **A live run failed on a long sentence.** The second instrument component's evidence
+   on LSETF ran past the 400-character cap in the stored extraction, so the run ended
+   with `too_big` instead of a candidate. Evidence is now clamped to the cap where it
+   is produced.
+3. **The BOI candidate set was wrong.** `/short-medium-and-long-term-financing/`,
+   `/business-advisory/` and `/idice/` are not dated calls; `/sustainability/<fund>/`
+   is where the Bank publishes open calls. The rule now selects that path.
+
+Measured on the live pages: LSETF `programme`, quality 0.94, three tiers (six figures)
+with publisher labels; BOI Adaptation Fund `programme`, quality 0.94, closes
+2026-12-15; BOI MSME hub `listing`, refused. Live runs: BOI 1 retrieved / 1 extracted /
+1 draft ("Adaptation Fund"), LSETF 1 / 1 / duplicate (the draft exists), 0 failed.
+
+**Limitations recorded, not fixed.**
+
+- A page that publishes several calls is one draft. The Adaptation Fund page carries
+  two REOIs, each with its own deadline; the draft records the page, not the calls.
+  Splitting one page into several candidates needs a section model (P19.2a).
+- Tiers are written when a draft is created. The LSETF draft created before the rule
+  keeps the seven rows it was made with, including a ₦50bn figure and no labels, and
+  `scripts/draft-remediate.ts` does not touch funding rows (P19.2b). The draft stays
+  `draft`; nothing is published from it.
+- Instrument classification reads the page's first money word. On a page that both
+  describes a facility and procures services, the facility wins (`loan`), with
+  `grant` recorded as a component.
+
+**Tests.** `tests/unit/discovery-publishers.test.ts` (page types, hub refusal, evidence
+kept), `tests/unit/discovery-instruments.test.ts` (evidence clamp),
+`tests/db/discovery-publishers.test.ts` (nine tests: one draft per publisher, hub
+refused, no funding rows without a stated amount). Suite totals: unit + API 592/592
+(53 files); database 460/460 (40 files); typecheck, lint and format clean (W-21..W-25).
+
 **Carried forward (in order).**
 
 1. **P12.3 — tiered and structured funding amounts.** A programme that states
@@ -886,12 +937,14 @@ are corrected (W-D12).
 1. **P19.1** Closed for the six Nigerian sources named above (two active, one retired, one
    blocked, two under review). The remaining `discovered` sources are reviewed the same way when
    their turn comes: add an entry to the manifest, run `plan`, then `apply`.
-2. **P19.2** Per-publisher extraction rules, now with measured Nigerian evidence: prefer the
-   article body over navigation for `summary`/`description` (LSETF), select product pages under
-   `/sector/` rather than news and navigation links (BOI), suppress a currency inferred from a
-   page that states no amount, model multi-tier award amounts (F-43, LSETF), and decide the
-   funding-type keyword priority (`award` currently outranks `grant`, W-L2). Publishing from a
-   Nigerian source stays blocked until its rule lands.
+2. **P19.2** Landed for both approved Nigerian publishers: article body over navigation, tiered
+   amounts modelled with the publisher's labels, hubs and archives refused, evidence clamped.
+   **P19.2a** section model for a page that publishes several calls (the Adaptation Fund page
+   carries two REOIs). **P19.2b** re-derive funding rows for existing drafts in
+   `drafts:remediate`, so the LSETF draft created before the rule stops carrying stale figures.
+   **P19.2c** the funding-type keyword priority (`award` still outranks `grant`, W-L2).
+   Publishing from a Nigerian source stays blocked until its rule is reviewed against the
+   draft it produces.
 3. **P19.3** Live AI verification with a real key in a non-production environment, plus a
    recorded cost/latency budget.
 4. **P19.4** Closed by P19.1a: the pilot drafts created before V-D3/V-D4 were re-derived from

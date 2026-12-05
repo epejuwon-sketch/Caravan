@@ -82,6 +82,44 @@ The XML reader is hand-written and bounded: elements, attributes, text, CDATA,
 comments and five entities, no namespaces, no DTD processing and **no external
 entities**. An `<!DOCTYPE ... [ <!ENTITY ...> ]>` is ignored, never expanded.
 
+### Publisher rules
+
+A registered source may have a publisher rule (`src/modules/discovery/publishers/`).
+A rule describes how one publisher publishes opportunities: which URL paths are
+programme pages, which are news, blog or sector shells, where the funding content
+starts on the page, and how that publisher words tiers and rates. The rule is
+selected by the source slug, so a new publisher is a new file plus a fixture, not
+a change to the pipeline.
+
+When a rule exists it **replaces** the generic link heuristic. A link is followed
+only when the rule's URL patterns accept it; the generic "looks like a programme"
+test is not applied, because the publisher's own URL structure is better evidence
+than a keyword. Anchors, skip links and links back to the listing are still
+refused. Every refused link is recorded as a `link_filtered` run error with its
+URL, so a run states what it did not follow. Links are never fetched before the
+allow-list check.
+
+A rule may also name **hub** paths: a category page that lists several
+programmes. A hub is classified `listing` and refused, because one page is not
+one opportunity. On BOI, `/who-we-serve/msmes/` names fifteen products in its own
+headings and states no amount; treated as a programme it produced a draft titled
+"MSMEs". Splitting one page into several candidates is not supported yet
+(roadmap P19.2a), so the hub is refused rather than guessed.
+
+Each retrieved page then passes three checks before extraction:
+
+1. **Page type** — a news, blog, sector, hub or corporate page is refused
+   (`page_type_news`, `page_type_corporate`, `page_type_listing`). A press release
+   about a partnership is not a funding opportunity.
+2. **Content region** — the page must expose the funding region the rule names.
+3. **Quality gate** (`assessCandidate`) — title, description, region, eligibility,
+   deadline and application path are scored. A page that fails is stored as an
+   `error` candidate with the failing checks in its extraction and a
+   `quality_*` run error. It never becomes a draft.
+
+A page that passes is still only a candidate. The rule decides what the page
+_is_; a reviewer decides whether it is published.
+
 ## 5. Extraction and uncertainty
 
 Extraction is deterministic and rule-based. There is no generative model in the
@@ -97,6 +135,47 @@ Only `found` values reach a draft. A deadline is read only when the source label
 it ("deadline", "closes", "applications close", …). An amount is read only with a
 currency; a bare number is ignored. A date with a slash order that could be
 day-first or month-first is `ambiguous` and never guessed.
+
+### Funding instrument
+
+`classifyFundingInstrument` reads the wording the page uses about money and
+returns an instrument with its evidence:
+
+- grant, loan, equity, convertible, debt, prize, guarantee, subsidy,
+  research funding, procurement contract, fellowship, scholarship, accelerator,
+  incubator, technical assistance, or `unknown`;
+- the **basis** — `labelled` ("Funding type: Grant"), `structural` ("interest
+  rate", "repayable", "equity stake") or `ambiguous`;
+- the confidence, the matched evidence and any **components**. A page that offers
+  a loan _and_ advisory support is `loan` with a `technical_assistance`
+  component; the components are kept, not collapsed.
+
+A competition is a prize award, never a grant. A page that labels its funding
+type wins over a keyword: a UK Innovation Funding Service page headed "Funding
+competition" that states `Funding type: Grant` is a grant.
+
+Classification never sets verification. It writes an
+`instrument` claim whose wording says the class came from the page, and the
+`opportunity_type` column. A reviewer still decides.
+
+### Tiers and rates
+
+A publisher that names tiers gets one row per tier per figure, with the
+publisher's own label, the per-unit qualifier and the wording it came from:
+
+| Tier                                   | Range              |
+| -------------------------------------- | ------------------ |
+| LSETF Micro Enterprise Loan            | ₦50,000 – ₦500,000 |
+| LSETF Micro Enterprise Start Up Loan   | ₦50,000 – ₦250,000 |
+| LSETF Small and Medium Size Enterprise | ₦500,000 – ₦5m     |
+
+Collapsing those into a single range would state a range the publisher never
+gave, so the rows stay separate and `sortOrder` keeps them in page order. When a
+tiered page is extracted, its loose amount statements are not also recorded: the
+same figures would be counted twice. The public page shows the tier label
+beside each figure. Interest and fee rates are recorded as `FundingRate`
+(`annual`, `flat`, `monthly`) with the wording; a rate is never turned into an
+amount.
 
 Text inside `<script>`, `<style>`, `<template>` and `<iframe>` is discarded, so a
 deadline that exists only in JavaScript is not extracted.
@@ -280,11 +359,33 @@ retrieved once from the live web:
 ```
 
 The run produced a `draft` for "MSME Loan Programme" with the provider, loan
-instrument and application URL stated by the page. Amounts were left empty on
-purpose: the page states several tiers (`N50,000 - N500,000`, `=N=500,000`,
-`=N=250,000`), and the extractor refuses to pick one. Tiered programmes
-therefore need a reviewer to choose the figure or to record the structure by
-hand until multi-tier amounts are modelled.
+instrument and application URL stated by the page. Amounts were left empty at the
+time: the page states several tiers (`N50,000 - N500,000`, `=N=500,000`,
+`=N=250,000`) and the extractor refused to pick one.
+
+The LSETF publisher rule (added 2026-12-05) now reads those tiers individually
+and records six figures — three tiers, each with a minimum and a maximum — with
+the publisher's tier label, the per-person qualifier and the wording. The
+opportunity's normalised amount columns are still left empty: a reviewer decides
+what the headline figure is. The draft stays a draft.
+
+Measured on the live pages on 2026-12-05:
+
+| Publisher | Page                               | Page type     | Quality      | Draft                                |
+| --------- | ---------------------------------- | ------------- | ------------ | ------------------------------------ |
+| LSETF     | `/content/msme-loan-programme`     | programme     | passes, 0.94 | "MSME Loan Programme", 3 tiers       |
+| BOI       | `/sustainability/adaptation-fund/` | programme     | passes, 0.94 | "Adaptation Fund", closes 2026-12-15 |
+| BOI       | `/who-we-serve/msmes/`             | listing (hub) | refused      | none — a hub is not one opportunity  |
+
+The Adaptation Fund page states no award amount and two procurement calls on one
+page; it becomes one draft typed by the instrument the page states (partially
+repayable, so `loan`, with `grant` recorded as a component). A reviewer decides
+whether the two calls are one opportunity or two.
+
+**Existing drafts are not re-derived.** Tiers are written when a draft is
+created. A draft made before a publisher rule existed keeps the rows it was
+created with, and `scripts/draft-remediate.ts` does not touch funding rows
+(roadmap P19.2b).
 
 ### Governance manifest (2026-12-05)
 
@@ -361,6 +462,8 @@ restriction written down, and P19.2 adds the product-page rule.
 - No headless browser. Pages that render opportunities only in JavaScript are not
   readable; that is a known limitation, not a silent failure.
 - No AI extraction. A model may later assist a human, but its output would still
-  be a candidate with a status, never a verified opportunity.
+  be a candidate with a status, never a verified opportunity. The comparison
+  helper (`discovery/intelligence/compare.ts`) only diffs a model suggestion
+  against the deterministic extraction for a reviewer to read; it writes nothing.
 - No admin UI. Registration, import and review are service/CLI operations today.
 - No email or notification on new candidates.

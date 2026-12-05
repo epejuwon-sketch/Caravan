@@ -156,6 +156,15 @@ function dateValue(value: string | undefined): ExtractedField<string> {
   return { value: null, status, raw: value };
 }
 
+const NO_CLASSIFICATION = {
+  instrument: "unknown",
+  basis: "none",
+  confidence: 0,
+  evidence: null,
+  components: [],
+  ambiguous: false,
+} as const;
+
 function fundingValue(row: CuratedRow): ExtractedOpportunity["funding"] {
   if (!row.amount) {
     return {
@@ -167,6 +176,9 @@ function fundingValue(row: CuratedRow): ExtractedOpportunity["funding"] {
       maxMinor: field<number>(null),
       fixedMinor: field<number>(null),
       statements: [],
+      tiers: [],
+      rates: [],
+      instrument: NO_CLASSIFICATION,
     };
   }
 
@@ -180,6 +192,9 @@ function fundingValue(row: CuratedRow): ExtractedOpportunity["funding"] {
       maxMinor: field<number>(null),
       fixedMinor: field<number>(null),
       statements: [],
+      tiers: [],
+      rates: [],
+      instrument: NO_CLASSIFICATION,
     };
   }
 
@@ -189,6 +204,9 @@ function fundingValue(row: CuratedRow): ExtractedOpportunity["funding"] {
     minMinor: field<number>(null),
     maxMinor: field<number>(null),
     fixedMinor: field<number>(amount.minorUnits),
+    tiers: [],
+    rates: [],
+    instrument: NO_CLASSIFICATION,
     statements: [
       {
         kind: "fixed",
