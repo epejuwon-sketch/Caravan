@@ -122,10 +122,17 @@ decision is not made by omission.
 
 ## 8. Children
 
-The service is aimed at adults and organisations. Age is not collected, and no
-verification of age exists. The terms require the user to be 18 or over. Before
-any feature that could attract minors (for example, individual scholarships), an
-age gate and an appropriate lawful basis are required.
+The service is aimed at adults and organisations. Registration requires an
+explicit "I am 18 or over" confirmation: `registerSchema` refuses a missing or
+false value, the form marks the checkbox required, and the resulting
+`auth.registered` audit event records `ageConfirmed: true`. That is an
+attestation, not verification — no identity or age document is checked, and none
+is collected.
+
+Before any feature that could attract minors (for example, individual
+scholarships), a real age-assurance step and an appropriate lawful basis are
+required. Until then, no opportunity may be published that targets under-18
+applicants, and reviewers must reject such a submission.
 
 ## 9. Open gaps
 
@@ -136,4 +143,4 @@ age gate and an appropriate lawful basis are required.
 | No published controller identity or DPO contact | High (launch blocker) | R-120 |
 | No processor agreements, because no processor is engaged | Blocked | R-120 |
 | Document retention class blocked until storage exists | Medium | Retention schedule |
-| Under-18 safeguards not implemented | Medium | R-119 |
+| Under-18: attestation only, no age assurance | Medium | R-119 |

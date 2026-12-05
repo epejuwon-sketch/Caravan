@@ -43,6 +43,7 @@ function registerRequest(body: unknown, headers: Record<string, string> = {}): R
 const VALID_REGISTRATION = {
   email: "ada@example.com",
   password: "correct-horse-battery",
+  ageConfirmed: true,
 };
 
 describe("register route envelope", () => {

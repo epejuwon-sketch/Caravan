@@ -124,14 +124,34 @@ describe("auth validation schemas", () => {
     const parsed = registerSchema.parse({
       email: "  Ada@Example.COM ",
       password: "correct-horse-battery",
+      ageConfirmed: true,
     });
     expect(parsed.email).toBe("ada@example.com");
+  });
+
+  it("refuses registration without an adult age confirmation", () => {
+    const missing = registerSchema.safeParse({
+      email: "ada@example.com",
+      password: "correct-horse-battery",
+    });
+    expect(missing.success).toBe(false);
+    if (!missing.success) {
+      expect(fieldErrorsOf(missing.error).ageConfirmed?.[0]).toMatch(/18 or over/i);
+    }
+
+    const declined = registerSchema.safeParse({
+      email: "ada@example.com",
+      password: "correct-horse-battery",
+      ageConfirmed: false,
+    });
+    expect(declined.success).toBe(false);
   });
 
   it("rejects weak passwords at the edge", () => {
     const result = registerSchema.safeParse({
       email: "ada@example.com",
       password: "short",
+      ageConfirmed: true,
     });
     expect(result.success).toBe(false);
     if (!result.success) {

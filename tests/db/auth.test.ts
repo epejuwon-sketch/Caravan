@@ -71,7 +71,11 @@ function readLatestToken(): string {
 }
 
 async function register(email: string): Promise<void> {
-  const outcome = await registerAccount(getDatabase(), { email, password: PASSWORD });
+  const outcome = await registerAccount(getDatabase(), {
+    email,
+    password: PASSWORD,
+    ageConfirmed: true,
+  });
   expect(outcome.status).toBe("created");
 }
 
@@ -165,6 +169,7 @@ describe("registration", () => {
     const second = await registerAccount(getDatabase(), {
       email: "ada@example.com",
       password: "another-long-password",
+      ageConfirmed: true,
     });
     expect(second.status).toBe("existing");
     expect(await getDatabase().select().from(users)).toHaveLength(1);
@@ -176,7 +181,11 @@ describe("registration", () => {
     expect(getEmailTransportState()).toBe("not_configured");
 
     const result = await capture(
-      registerAccount(getDatabase(), { email: "ada@example.com", password: PASSWORD }),
+      registerAccount(getDatabase(), {
+        email: "ada@example.com",
+        password: PASSWORD,
+        ageConfirmed: true,
+      }),
     );
     expect(result).toBeInstanceOf(AppError);
     expect((result as AppError).code).toBe("NOT_CONFIGURED");

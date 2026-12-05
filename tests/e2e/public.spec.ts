@@ -214,6 +214,24 @@ test.describe("contact form", () => {
   });
 });
 
+test.describe("registration gate", () => {
+  test("refuses to create an account without the adult confirmation", async ({
+    page,
+  }) => {
+    await page.goto("/register");
+
+    const age = page.getByLabel("I confirm I am 18 or over.");
+    await expect(age).toBeVisible();
+    await expect(age).not.toBeChecked();
+
+    // The checkbox is a real constraint, not decoration.
+    const validity = await age.evaluate(
+      (element) => (element as HTMLInputElement).validity.valueMissing,
+    );
+    expect(validity).toBe(true);
+  });
+});
+
 test.describe("legal drafts", () => {
   test("each legal page is labelled as a preliminary draft", async ({ page }) => {
     for (const route of ["/privacy", "/terms", "/cookies"]) {

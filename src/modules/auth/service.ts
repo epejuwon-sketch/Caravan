@@ -157,7 +157,11 @@ export async function registerAccount(
   await audit(db, {
     eventType: "auth.registered",
     userId,
-    metadata: { verificationEmailDelivered: delivered, emailVerified: false },
+    metadata: {
+      verificationEmailDelivered: delivered,
+      emailVerified: false,
+      ageConfirmed: input.ageConfirmed,
+    },
   });
 
   return { status: "created", delivered };

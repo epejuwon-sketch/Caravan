@@ -19,6 +19,12 @@ export const registerSchema = z.object({
   email,
   password,
   displayName: z.string().trim().min(1).max(120).optional(),
+  // The service is for adults. A false or missing confirmation is refused
+  // rather than coerced, so the audit record cannot claim consent that was
+  // never given.
+  ageConfirmed: z.literal(true, {
+    message: "You must confirm you are 18 or over.",
+  }),
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 

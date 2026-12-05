@@ -29,6 +29,7 @@ export function RegisterForm() {
       ...(String(data.get("displayName") ?? "").trim().length > 0
         ? { displayName: String(data.get("displayName")).trim() }
         : {}),
+      ageConfirmed: data.get("ageConfirmed") === "on",
     };
 
     const parsed = registerSchema.safeParse(payload);
@@ -132,6 +133,26 @@ export function RegisterForm() {
         error={fields.password?.[0]}
         disabled={submitting}
       />
+
+      <div className="space-y-1 text-sm">
+        <label className="flex items-start gap-3 text-caravan-muted">
+          <input
+            type="checkbox"
+            name="ageConfirmed"
+            required
+            className="mt-1 h-4 w-4 accent-caravan-gold"
+            aria-describedby="age-confirmation-hint"
+          />
+          <span>I confirm I am 18 or over.</span>
+        </label>
+        <p id="age-confirmation-hint" className="pl-7 text-xs text-caravan-muted">
+          CARAVAN accounts are for adults and organisations. If you are under 18, ask a
+          parent, guardian or teacher to hold the account.
+        </p>
+        {fields.ageConfirmed?.[0] ? (
+          <p className="pl-7 text-xs text-caravan-danger">{fields.ageConfirmed[0]}</p>
+        ) : null}
+      </div>
 
       <button
         type="submit"
