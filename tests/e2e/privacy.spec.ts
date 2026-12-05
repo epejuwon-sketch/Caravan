@@ -37,7 +37,9 @@ test.describe("privacy centre", () => {
     await expect(page.getByRole("link", { name: "Download my data" })).toBeVisible();
   });
 
-  test("erasure is refused for an account that owns an organisation", async ({ page }) => {
+  test("erasure is refused for an account that owns an organisation", async ({
+    page,
+  }) => {
     await signIn(page, ACCOUNTS.applicant);
     await page.goto("/account/privacy");
 
