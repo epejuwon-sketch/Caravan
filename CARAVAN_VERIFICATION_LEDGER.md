@@ -1132,7 +1132,7 @@ configured" line, and no record told a configured schedule from a working one.
 | AB-10 | A reader can see when a record was last checked | `src/app/opportunities/[slug]/page.tsx` | each source line on the public page states "checked <date>" from `opportunity_sources.last_checked_at` | IMPLEMENTED (existing) |
 | AB-11 | Readiness calls an armed scheduler degraded, not ready | `tests/unit/health.test.ts` | with a secret set, `checks.scheduler.state` is `DEGRADED` and names `/api/cron/discovery`; it never blocks readiness, because a schedule is not a gate on serving pages | TESTED |
 | AB-12 | A browser caller is refused the same way the unit tests refuse one | `tests/e2e/security.spec.ts` | over HTTP against the built app, `GET` without a credential and `POST` with a guessed token both answer `503 NOT_CONFIGURED` in this environment, and no run is created | VERIFIED (browser) |
-| AB-13 | Every gate passes after Stage 4 | `npm run typecheck`; `npm run lint`; `npm run format:check`; `npm run test:unit` (64 files, 659 tests); `npm run test:db` (44 files, 487 tests) | all passed; `npm run build` succeeded; `npx playwright test` ran 67 journeys with 0 failures | VERIFIED |
+| AB-13 | Every gate passes after Stage 4 | `npm run typecheck`; `npm run lint`; `npm run format:check`; `npm run test:unit` (64 files, 660 tests); `npm run test:db` (44 files, 487 tests) | all passed; `npm run build` succeeded; `npx playwright test` ran 67 journeys with 0 failures | VERIFIED |
 
 ### Limitations recorded, not fixed
 
