@@ -2,7 +2,7 @@
   "name": "caravan",
   "version": "0.1.0",
   "private": true,
-  "description": "CARAVAN \u2014 funding and opportunities platform",
+  "description": "CARAVAN — funding and opportunities platform",
   "engines": {
     "node": ">=20.9.0"
   },
@@ -42,7 +42,8 @@
     "pilot:sources": "tsx --conditions=react-server scripts/pilot-global-discovery.ts",
     "pilot:run": "tsx --conditions=react-server scripts/pilot-run-source.ts",
     "drafts:remediate": "tsx --conditions=react-server scripts/draft-remediate.ts",
-    "register:submit": "tsx --conditions=react-server scripts/register-submit.ts"
+    "register:submit": "tsx --conditions=react-server scripts/register-submit.ts",
+    "e2e:accounts": "tsx --conditions=react-server scripts/e2e-accounts.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

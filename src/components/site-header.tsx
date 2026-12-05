@@ -21,7 +21,7 @@ export function SiteHeader() {
           <span className="text-lg font-semibold tracking-[0.22em]">{SITE.name}</span>
         </Link>
 
-        <div className="hidden items-center gap-6 lg:flex">
+        <div className="hidden items-center gap-6 xl:flex">
           <MainNavigation />
           <div className="flex items-center gap-5">
             <Link

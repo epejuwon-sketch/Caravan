@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { pageMetadata } from "@/lib/seo";
 import { AppError } from "@/lib/errors";
+import { Callout } from "@/components/ui/empty-state";
 import { getAdminOverview, hasAdminPermission } from "@/modules/admin/overview";
 import { getActor } from "@/modules/auth/actor";
 import { getDatabase } from "@/modules/database/client";
@@ -60,7 +61,11 @@ const AREAS = [
   },
 ] as const;
 
-export default async function AdminHomePage() {
+export default async function AdminHomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
   const actor = await getActor();
   if (!actor) redirect("/login?next=/admin");
 
@@ -75,6 +80,7 @@ export default async function AdminHomePage() {
   }
 
   const counts = overview.counts;
+  const { error } = await searchParams;
 
   return (
     <>
@@ -90,6 +96,14 @@ export default async function AdminHomePage() {
           ]}
         />
       </div>
+
+      {error ? (
+        <div className="mx-auto w-full max-w-6xl px-6 pt-8">
+          <Callout tone="warning" title="That area did not open">
+            {error}
+          </Callout>
+        </div>
+      ) : null}
 
       <Section eyebrow="Stored records" title="Current counts">
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

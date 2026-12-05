@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AccountPanel } from "@/components/auth/account-panel";
+import { Callout } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { pageMetadata } from "@/lib/seo";
@@ -17,13 +18,18 @@ export const metadata = pageMetadata({
   noindex: true,
 });
 
-export default async function AccountPage() {
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
   const actor = await getActor();
   if (!actor) redirect("/login?next=/account");
 
   const db = getDatabase();
   const overview = await getAccountOverview(db, actor);
   const reviewer = await getReviewerAccess(db, actor);
+  const { error } = await searchParams;
 
   return (
     <>
@@ -38,6 +44,14 @@ export default async function AccountPage() {
           ]}
         />
       </div>
+
+      {error ? (
+        <div className="mx-auto w-full max-w-6xl px-6 pt-8">
+          <Callout tone="warning" title="That area did not open">
+            {error}
+          </Callout>
+        </div>
+      ) : null}
 
       <Section eyebrow="Profile" title="Your details">
         <div className="grid gap-10 lg:grid-cols-[0.55fr_0.45fr]">
