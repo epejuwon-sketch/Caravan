@@ -86,8 +86,10 @@ message to a real inbox before treating the gate as closed.
 ## 5. Database transport
 
 `DATABASE_URL` must carry `sslmode=require` (or `verify-ca`/`verify-full`) for a hosted database.
-Readiness reports `checks.database.transport`, and the launch decision is `NO-GO` when it is not
-`TLS`. `DATABASE_ALLOW_INSECURE=true` acknowledges a local connection and is development-only.
+Readiness reports `checks.database.transport` and `checks.database.insecureAcknowledged`. The
+launch decision is `NO_GO` when the transport is not `TLS` and the connection was not explicitly
+acknowledged. `DATABASE_ALLOW_INSECURE=true` acknowledges a local connection, is development-only,
+and never changes the reported transport: a plaintext connection is still reported as `INSECURE`.
 
 ## 6. Verification
 

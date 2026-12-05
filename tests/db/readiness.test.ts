@@ -64,9 +64,10 @@ describe("readiness with a migrated database", () => {
     const report = await getReadiness();
     expect(["TLS", "INSECURE"]).toContain(report.checks.database.transport);
     if (report.checks.database.transport === "INSECURE") {
-      expect(report.launch.blockers.some((blocker) => blocker.check === "database")).toBe(
-        true,
+      const blocked = report.launch.blockers.some(
+        (blocker) => blocker.check === "database",
       );
+      expect(blocked).toBe(!report.checks.database.insecureAcknowledged);
     }
   });
 

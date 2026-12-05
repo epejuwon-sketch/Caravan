@@ -246,6 +246,14 @@ export function databaseTransportSecurity(): DatabaseTransportSecurity {
     return "INSECURE";
   }
   if (mode === "require" || mode === "verify-ca" || mode === "verify-full") return "TLS";
-  if (getBooleanEnv("DATABASE_ALLOW_INSECURE", false)) return "TLS";
   return "INSECURE";
+}
+
+/**
+ * Whether an unencrypted connection was acknowledged for this deployment.
+ * The acknowledgement never changes the reported transport: a local
+ * connection is still reported as INSECURE, it only stops blocking a launch.
+ */
+export function databaseTransportAcknowledged(): boolean {
+  return getBooleanEnv("DATABASE_ALLOW_INSECURE", false);
 }

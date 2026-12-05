@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { databaseTransportSecurity, resetEnvCache } from "@/modules/config/env";
+import {
+  databaseTransportAcknowledged,
+  databaseTransportSecurity,
+  resetEnvCache,
+} from "@/modules/config/env";
 
 const original = {
   DATABASE_URL: process.env.DATABASE_URL,
@@ -43,11 +47,19 @@ describe("database transport security", () => {
     expect(databaseTransportSecurity()).toBe("INSECURE");
   });
 
-  it("allows a deliberate local override", () => {
+  it("never calls an unencrypted connection TLS, even when it is acknowledged", () => {
     process.env.DATABASE_URL = "postgresql://u:p@localhost:5432/caravan";
     process.env.DATABASE_ALLOW_INSECURE = "true";
     resetEnvCache();
-    expect(databaseTransportSecurity()).toBe("TLS");
+    expect(databaseTransportSecurity()).toBe("INSECURE");
+    expect(databaseTransportAcknowledged()).toBe(true);
+  });
+
+  it("does not acknowledge an unencrypted connection by default", () => {
+    process.env.DATABASE_URL = "postgresql://u:p@localhost:5432/caravan";
+    delete process.env.DATABASE_ALLOW_INSECURE;
+    resetEnvCache();
+    expect(databaseTransportAcknowledged()).toBe(false);
   });
 
   it("reports a missing database URL", () => {

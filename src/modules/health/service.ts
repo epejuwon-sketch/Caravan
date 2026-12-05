@@ -3,6 +3,7 @@ import "server-only";
 import { schedulerConfigured } from "@/modules/discovery/scheduling/trigger";
 import { isAuthUsable } from "@/modules/auth/readiness";
 import {
+  databaseTransportAcknowledged,
   databaseTransportSecurity,
   getConfigReadiness,
   getEnv,
@@ -73,6 +74,7 @@ export interface ReadinessReport {
     readonly database: {
       readonly state: CheckState;
       readonly transport: "TLS" | "INSECURE" | "NOT_CONFIGURED";
+      readonly insecureAcknowledged: boolean;
       readonly latencyMs?: number;
       readonly code?: string;
     };
@@ -364,7 +366,7 @@ export async function getReadiness(): Promise<ReadinessReport> {
       state: databaseState,
       why: "The database does not answer.",
     });
-  else if (databaseTransportSecurity() !== "TLS")
+  else if (databaseTransportSecurity() !== "TLS" && !databaseTransportAcknowledged())
     launchBlockers.push({
       check: "database",
       state: "INSECURE",
@@ -430,6 +432,7 @@ export async function getReadiness(): Promise<ReadinessReport> {
       database: {
         state: databaseState,
         transport: databaseTransportSecurity(),
+        insecureAcknowledged: databaseTransportAcknowledged(),
         ...(ping.ok ? { latencyMs: ping.latencyMs } : {}),
         ...(ping.code ? { code: ping.code } : {}),
       },
