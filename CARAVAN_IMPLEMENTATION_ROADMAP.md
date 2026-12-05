@@ -470,6 +470,20 @@ configured — to anonymous callers, so decide whether that detail moves behind 
 11. **Acceptance criteria.** A failed job alerts within the agreed window; re-running a job never duplicates side effects; every job run is recorded with duration and outcome.
 12. **External dependencies and blockers.** Queue and monitoring providers; on-call arrangement.
 
+**Status (2026-12-03).** Partly landed. `GET|POST /api/cron/discovery` is the scheduler
+entry point: it requires `DISCOVERY_SCHEDULER_SECRET` (32+ characters) and answers `503` when
+unset, so it is off unless an operator turns it on. It runs the same path as a reviewer's
+manual run and records `trigger = 'schedule'`. The admin console distinguishes
+`NOT_CONFIGURED` from `CONFIGURED_NOT_YET_VERIFIED` and `VERIFIED` on the evidence of a
+completed scheduled run, and reports sources due now, overdue and scheduled failures in seven
+days. Discovery already reaps runs abandoned by a dead process, and a failed pass records the
+attempt so a failing source is retried on its next cadence rather than in a loop. Evidence:
+`CARAVAN_VERIFICATION_LEDGER.md` §AB.
+
+Still open: no hosted cron is provisioned in this environment (the console reads
+`NOT_CONFIGURED`, correctly); the review sweeps have no HTTP trigger of their own; there is no
+queue, dead-letter store, alert routing or on-call arrangement.
+
 ## P19 — Frontend completion, responsive and accessibility verification
 
 1. **Objective.** Complete the product's interface as a coherent whole and verify it on real devices and with assistive technology. **This is the designated frontend stage.**

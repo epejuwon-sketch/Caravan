@@ -1111,3 +1111,32 @@ command read the page the way ingestion reads it, and replace the statement set 
 | AA-L1 | A page that states several figures still leaves the normalised award empty (W-L8) | The statements are stored and shown with their wording; picking one as "the award" would be a guess. A structure-aware amount model is a product decision, not a parser fix |
 | AA-L2 | The command must be run per source; nothing schedules it | A parser fix is a deliberate act with a review, not a background job that silently rewrites drafts. Running it needs an operator and a dry run first |
 | AA-L3 | The plan compares stored statements by wording, so a publisher that rewords a figure without changing it produces a write | The write is the same figure with the new wording, which is what the page says; the alternative is ignoring a restated sentence |
+
+## §AB — Stage 4: P18 daily scheduler, freshness and run history (2026-12-03, branch `feat/caravan-foundation`)
+
+Scope: discovery had no durable trigger. `runDueSources` existed and was correct, but nothing
+outside a person at a terminal could call it, the admin console printed a hardcoded "not
+configured" line, and no record told a configured schedule from a working one.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| AB-01 | The scheduler endpoint is off unless a secret is set | `tests/api/cron-discovery.test.ts` | with `DISCOVERY_SCHEDULER_SECRET` unset, `GET` and `POST` both answer `503 NOT_CONFIGURED` before the database is touched | TESTED |
+| AB-02 | A weak secret is refused, not accepted | `tests/api/cron-discovery.test.ts` | a 9-character secret is treated as unset and the route answers `503` | TESTED |
+| AB-03 | A missing, wrong or non-bearer credential is refused | `tests/api/cron-discovery.test.ts` | all three answer `401 UNAUTHORIZED`; the comparison is constant-time | TESTED |
+| AB-04 | A valid credential reaches the same run path a reviewer uses | `tests/api/cron-discovery.test.ts`; `tests/db/discovery-scheduler.test.ts` | the route calls `runDueDiscoverySources`; a scheduled pass over an active source completes with `trigger = 'schedule'` and produces drafts only | TESTED |
+| AB-05 | A source is not run twice inside its polling interval | `tests/db/discovery-scheduler.test.ts` | the second pass reports `attempted: 0` and starts nothing | TESTED |
+| AB-06 | A failed pass records the attempt and waits for the next cadence | `tests/db/discovery-scheduler.test.ts` | the failed run is stored with an error summary and the next immediate pass finds nothing due, so a failing source is not hammered | TESTED |
+| AB-07 | A run left by a dead process is reaped, and the source then runs | `tests/db/discovery-scheduler.test.ts` | a `running` row four hours old becomes `failed` with "reaped", and the pass proceeds | TESTED |
+| AB-08 | The console separates a configured schedule from a working one | `src/app/admin/discovery/page.tsx`; `tests/db/discovery-overview.test.ts` | state is `NOT_CONFIGURED` without a secret, `CONFIGURED_NOT_YET_VERIFIED` until a `schedule` run completes, `VERIFIED` after; scheduled and manual runs are counted separately | TESTED |
+| AB-09 | Freshness is counted from source rows, not estimated | `tests/db/discovery-overview.test.ts` | a never-attempted active source counts as due; one retrieved a minute ago counts as neither due nor overdue; one last seen three days ago on a daily cadence counts as both | TESTED |
+| AB-10 | A reader can see when a record was last checked | `src/app/opportunities/[slug]/page.tsx` | each source line on the public page states "checked <date>" from `opportunity_sources.last_checked_at` | IMPLEMENTED (existing) |
+| AB-11 | Readiness calls an armed scheduler degraded, not ready | `tests/unit/health.test.ts` | with a secret set, `checks.scheduler.state` is `DEGRADED` and names `/api/cron/discovery`; it never blocks readiness, because a schedule is not a gate on serving pages | TESTED |
+| AB-12 | Every gate passes after Stage 4 | `npm run typecheck`; `npm run lint`; `npm run format:check`; `npm run test:unit` (64 files, 659 tests); `npm run test:db` (44 files, 487 tests) | all passed; `npm run build` succeeded | VERIFIED |
+
+### Limitations recorded, not fixed
+
+| ID | Limitation | Why it is not a defect |
+|---|---|---|
+| AB-L1 | No hosted cron is provisioned in this environment, so the schedule reads `NOT_CONFIGURED` | Provisioning is a deployment decision with a secret and a platform account; the code and the console state are ready, and the console says so plainly instead of claiming a schedule |
+| AB-L2 | The endpoint runs at most 20 sources per call | A single HTTP request should not run an unbounded number of fetches; a daily pass with 20 sources covers the current register many times over, and the limit is a query parameter an operator can raise deliberately |
+| AB-L3 | A source that keeps failing stays `active` and is retried once per cadence | Automatic suspension would let one bad afternoon remove an official source; a reviewer decides. The console shows overdue and failure counts |

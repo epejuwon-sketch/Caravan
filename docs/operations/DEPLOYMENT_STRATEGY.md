@@ -142,8 +142,17 @@ Discovery and the review sweeps must run as scheduled jobs:
   `DISCOVERY_ALLOW_NETWORK`.
 - `npm run review:sweep -- --material --freshness` — classification and recheck tasks.
 
-Both are idempotent and safe to re-run. A job failure must alert, not silently skip. Until a
-scheduler exists, a person must run them.
+Both are idempotent and safe to re-run. A job failure must alert, not silently skip.
+
+Discovery also has an HTTP entry point for a hosted scheduler:
+`GET|POST /api/cron/discovery` with `Authorization: Bearer $DISCOVERY_SCHEDULER_SECRET`.
+Set that secret to 32 characters or more; with it unset the route answers 503 and starts
+nothing. Vercel's cron sends `Authorization: Bearer $CRON_SECRET`, so set both to the same
+value. Once a day is the intended cadence (`0 5 * * *`), which matches the 1440-minute
+polling interval the Nigerian sources are registered with.
+
+The scheduler is only _verified_ once a run it started has completed: the admin console
+reads `CONFIGURED_NOT_YET_VERIFIED` until then, and `VERIFIED` after.
 
 ## 11. Cost model (order of magnitude, not a quote)
 

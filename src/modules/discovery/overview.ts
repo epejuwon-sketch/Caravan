@@ -47,6 +47,17 @@ export interface DiscoveryOverview {
     readonly draft: number;
     readonly expiredOrWithdrawn: number;
   };
+  /**
+   * What the scheduler is doing, told from records rather than configuration
+   * alone: a schedule that has never run is "configured", not "working".
+   */
+  readonly scheduler: {
+    readonly scheduledRuns: number;
+    readonly lastScheduledAt: Date | null;
+    readonly scheduledFailures7Days: number;
+    readonly dueNow: number;
+    readonly overdue: number;
+  };
   readonly coverage: {
     readonly countries: readonly { readonly code: string; readonly count: number }[];
     readonly instruments: readonly {
@@ -90,6 +101,8 @@ export async function discoveryOverview(
     runTotals,
     candidateStatus,
     opportunityStatus,
+    scheduledRuns,
+    sourceFreshness,
   ] = await Promise.all([
     db
       .select({ status: discoverySources.status, count: sql<number>`count(*)::int` })
@@ -134,6 +147,34 @@ export async function discoveryOverview(
       .from(opportunities)
       .groupBy(opportunities.status)
       .orderBy(opportunities.status),
+    db
+      .select({
+        total: sql<number>`count(*)::int`,
+        lastCompletedAt: sql<Date | null>`max(${discoveryRuns.finishedAt}) filter (where ${discoveryRuns.status} in ('succeeded', 'partial'))`,
+        failures7Days: sql<number>`count(*) filter (where ${discoveryRuns.status} = 'failed' and ${discoveryRuns.createdAt} > now() - interval '7 days')::int`,
+      })
+      .from(discoveryRuns)
+      .where(eq(discoveryRuns.trigger, "schedule")),
+    db
+      .select({
+        // Due: active and never attempted, or the polling interval has elapsed.
+        dueNow: sql<number>`count(*) filter (
+            where ${discoverySources.status} = 'active'
+              and (
+                ${discoverySources.lastAttemptAt} is null
+                or ${discoverySources.lastAttemptAt}
+                  + make_interval(mins => ${discoverySources.pollingIntervalMinutes}) <= now()
+              )
+          )::int`,
+        // Overdue: a source that used to answer has now missed two cycles.
+        overdue: sql<number>`count(*) filter (
+            where ${discoverySources.status} = 'active'
+              and ${discoverySources.lastSuccessAt} is not null
+              and ${discoverySources.lastSuccessAt}
+                + make_interval(mins => 2 * ${discoverySources.pollingIntervalMinutes}) <= now()
+          )::int`,
+      })
+      .from(discoverySources),
   ]);
 
   const countries = await db.execute(sql`
@@ -150,6 +191,13 @@ export async function discoveryOverview(
     group by 1
     order by count desc, 1 asc
   `);
+
+  const scheduled = scheduledRuns[0] ?? {
+    total: 0,
+    lastCompletedAt: null,
+    failures7Days: 0,
+  };
+  const freshness = sourceFreshness[0] ?? { dueNow: 0, overdue: 0 };
 
   const recentRuns = await db
     .select({
@@ -206,6 +254,15 @@ export async function discoveryOverview(
       last7Days: runs.last7Days,
       failures7Days: runs.failures7Days,
       newCandidates7Days: runs.newCandidates7Days,
+    },
+    scheduler: {
+      scheduledRuns: scheduled.total,
+      lastScheduledAt: scheduled.lastCompletedAt
+        ? new Date(scheduled.lastCompletedAt)
+        : null,
+      scheduledFailures7Days: scheduled.failures7Days,
+      dueNow: freshness.dueNow,
+      overdue: freshness.overdue,
     },
     candidates: {
       total: candidateStatus.reduce((sum, row) => sum + row.count, 0),

@@ -30,6 +30,18 @@ describe("getReadiness", () => {
     expect(report.checks.scheduler.state).toBe("NOT_CONFIGURED");
   });
 
+  it("calls an armed scheduler degraded, not ready, until a run proves it", async () => {
+    process.env.DISCOVERY_SCHEDULER_SECRET = "s".repeat(48);
+    try {
+      const report = await getReadiness();
+      expect(report.checks.scheduler.state).toBe("DEGRADED");
+      expect(report.checks.scheduler.detail).toContain("/api/cron/discovery");
+      expect(report.blocking).not.toContain("scheduler");
+    } finally {
+      delete process.env.DISCOVERY_SCHEDULER_SECRET;
+    }
+  });
+
   it("does not block readiness on optional security subsystems", async () => {
     const report = await getReadiness();
     expect(report.blocking).not.toContain("rateLimit");

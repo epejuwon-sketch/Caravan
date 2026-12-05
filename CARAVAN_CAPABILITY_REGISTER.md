@@ -41,7 +41,7 @@ Prior update: Prompt 08/09 enterprise administration and commercial governance (
 | F-02 | Environment configuration contract | TESTED | `src/modules/config/env-spec.ts` + `env.ts`; 14 unit tests cover missing, blank, invalid, enum, boolean, production-only and secret-leak cases (G-04) | P02 |
 | F-03 | CI pipeline (lint, typecheck, test, build) | IMPLEMENTED | `.github/workflows/ci.yml` (verify + browser jobs, Postgres 17 service) and `security.yml` (dependency review, audit, CodeQL) committed; **never executed on GitHub yet** | P02 |
 | F-04 | Database schema & migrations | TESTED | Drizzle 0.45 + postgres.js client, migration harness, `0000_foundation` plus `0001_core_domain` (30 tables, 21 enums, triggers). Fresh-database and upgrade paths both exercised; 73 database tests pass (I-01…I-12) | P04 |
-| F-05 | Background job runner / scheduler | NOT_IMPLEMENTED | No worker, cron or queue | P18 |
+| F-05 | Background job runner / scheduler | PARTIALLY_IMPLEMENTED | Discovery has a credential-gated HTTP trigger (`/api/cron/discovery`) that runs the same path as a manual pass and records `trigger = 'schedule'`; no queue, worker or hosted cron is provisioned | P18 |
 | F-06 | Object storage for user files | NOT_IMPLEMENTED | No storage adapter; `STORAGE_DRIVER=none` is reported as NOT_CONFIGURED | P11 |
 | F-07 | Observability (logs, errors, uptime) | PARTIALLY_IMPLEMENTED | Structured JSON logs with redaction, request IDs and health/readiness endpoints are tested; no error tracker, metrics or uptime monitor | P18 |
 | F-08 | Backup & restore | NOT_IMPLEMENTED | No managed database or backup configuration exists yet | P17 |
@@ -271,7 +271,7 @@ been exercised against a live funder page.
 | D-12 | Duplicate assessment with a review queue | TESTED | Canonical URL, provider+title, application URL, title similarity bands, provider-only `related`; matches start `pending_review` and only an admin can resolve (N-11, N-12) | P07 |
 | D-13 | Draft-only ingestion | TESTED | Discovery creates an unverified provider, a `draft`, a `pending` source and `pending` claims; it cannot accept, verify, publish, update or read evidence (N-12) | P07 |
 | D-14 | Run and error logs | TESTED | `discovery_runs` with counts and status; `discovery_run_errors` append-only; one live run per source enforced transactionally; stale runs reaped (N-13) | P07 |
-| D-15 | Scheduler orchestration | TESTED | `runDueSources` reaps stale runs, selects due sources and tolerates a lost claim; invoked by CLI, not by a hosted cron (N-13) | P07 |
+| D-15 | Scheduler orchestration | TESTED | `runDueSources` reaps stale runs, selects due sources and tolerates a lost claim; invoked by CLI and by `/api/cron/discovery` (ledger §AB), not by a hosted cron in this environment (N-13) | P07 |
 | D-16 | Partner/API adapter interface | TESTED | `OpportunitySourceAdapter` + registry, with a documented rule that an adapter may not fetch or bypass the allow-list; registry is empty (N-14) | P07 |
 | D-17 | Partner adapter for a named funder | NOT_IMPLEMENTED | No adapter is registered; requires a documented endpoint and partner permission (B-08) | P08+ |
 | D-18 | Reviewer/admin console for candidates and duplicates | TESTED | `/review/candidate/[id]` shows provenance, matches, changes and decisions, and records candidate decisions and duplicate resolutions; no bulk tools and no general admin console (O-06, O-10) | P08 |
@@ -316,7 +316,7 @@ been exercised against a live funder page.
 | F-06 | Connector registry with versioned descriptors, config schemas and access policy | TESTED | `connectors/registry.ts`; R-19 … R-23 | P11 |
 | F-07 | Run-level provenance: connector id and version on every execution | TESTED | `discovery_runs` columns; R-24 | P11 |
 | F-08 | Reviewer APIs for sources, health, executions, duplicates, evidence and changes | PARTIALLY_IMPLEMENTED | Routes exist and the unauthenticated refusal is tested (R-25); reviewer-authorised browser tests are absent | P11 |
-| F-09 | Scheduled crawling of active sources | PARTIALLY_IMPLEMENTED | `listDueSources` works and its date-binding defect is fixed (R-D1); no scheduler is deployed | P11, P18 |
+| F-09 | Scheduled crawling of active sources | PARTIALLY_IMPLEMENTED | `listDueSources` works and its date-binding defect is fixed (R-D1); `/api/cron/discovery` runs due sources on demand from a scheduler and the console reports due/overdue counts (ledger §AB); no hosted cron is provisioned in this environment | P11, P18 |
 | F-10 | Partner API / private feed connectors | NOT_IMPLEMENTED | Declared `planned` in the registry and refused by validation (R-21) | P12 |
 | F-11 | Live crawl of Nigerian institutions | PARTIALLY_IMPLEMENTED | One source (`lagos-state-employment-trust-fund`) reviewed, activated and retrieved once from the live web, producing a draft (P12-06 … P12-09). Nine further sources are seeded and `paused`; no scheduler runs | P12 |
 | F-12 | Instrument filter verified in a browser | VERIFIED | `tests/e2e/opportunities-instrument.spec.ts`, 8 tests; R-26 | P11 |
@@ -338,7 +338,7 @@ been exercised against a live funder page.
 | F-23 | Fail-closed behaviour for sensitive buckets | TESTED | `tests/unit/rate-limit-policies.test.ts`; `RATE_LIMIT_FAIL_MODE` documented in `.env.example` and `docs/SECURITY.md` | Prompt 10 |
 | F-24 | Retention runs with dry-run, per-category counts and a record per run | TESTED | `src/modules/retention/service.ts`, `scripts/retention-run.ts`; `tests/db/retention.test.ts` (6 tests) | Prompt 10 |
 | F-25 | Readiness reports security subsystems honestly | VERIFIED | `checks.rateLimit`, `checks.mfa`, `checks.scheduler` in `GET /api/health/ready`; `/status` rows; `tests/unit/health.test.ts`, `tests/e2e/security.spec.ts` (6 tests) | Prompt 10 |
-| F-26 | Scheduled execution of retention and discovery jobs | NOT_IMPLEMENTED | `checks.scheduler` reports `NOT_CONFIGURED`; both jobs are manual (`retention:run`, `discovery:run`) | P18 |
+| F-26 | Scheduled execution of retention and discovery jobs | PARTIALLY_IMPLEMENTED | Discovery has a scheduler entry point (`/api/cron/discovery`, ledger §AB); retention is still manual (`retention:run`); `checks.scheduler` reports `NOT_CONFIGURED` until a scheduler credential is deployed | P18 |
 | F-27 | Second factor enforced for privileged accounts | PARTIALLY_IMPLEMENTED | `MFA_ENFORCEMENT=required` exists and is reported by readiness; no operator has enrolled because no production key is set | P17 |
 
 ## Global discovery registry and AI review intelligence (Prompt 11)

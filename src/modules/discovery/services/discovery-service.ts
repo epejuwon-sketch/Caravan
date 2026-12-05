@@ -125,6 +125,7 @@ export async function runDueDiscoverySources(
     readonly limit?: number;
     readonly db?: Database;
     readonly fetcher?: PipelineDependencies["fetcher"];
+    readonly requestId?: string | null;
   } = {},
 ) {
   assertCanRun();
@@ -133,7 +134,10 @@ export async function runDueDiscoverySources(
     db,
     systemContext("discovery"),
     { fetcher: options.fetcher ?? createFetcher() },
-    { ...(options.limit !== undefined ? { limit: options.limit } : {}) },
+    {
+      ...(options.limit !== undefined ? { limit: options.limit } : {}),
+      ...(options.requestId !== undefined ? { requestId: options.requestId } : {}),
+    },
   );
 }
 

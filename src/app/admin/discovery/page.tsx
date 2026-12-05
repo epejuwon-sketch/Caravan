@@ -7,6 +7,7 @@ import { AppError } from "@/lib/errors";
 import { getActor } from "@/modules/auth/actor";
 import { getDatabase } from "@/modules/database/client";
 import { discoveryOverview } from "@/modules/discovery/overview";
+import { schedulerConfigured } from "@/modules/discovery/scheduling/trigger";
 import { intelligenceStatus } from "@/modules/intelligence/service";
 
 export const metadata = pageMetadata({
@@ -63,10 +64,13 @@ export default async function AdminDiscoveryPage() {
     throw error;
   }
 
-  const schedulerStatus =
-    overview.runs.lastCompletedAt === null
-      ? "NOT_CONFIGURED — no completed run recorded"
-      : `Manual runs recorded; last completed ${formatDate(overview.runs.lastCompletedAt)}`;
+  // Configuration is not evidence that a schedule works: the state only reads
+  // VERIFIED once a run this endpoint started has completed.
+  const schedulerState = !schedulerConfigured()
+    ? "NOT_CONFIGURED"
+    : overview.scheduler.lastScheduledAt === null
+      ? "CONFIGURED_NOT_YET_VERIFIED"
+      : "VERIFIED";
 
   return (
     <>
@@ -109,7 +113,7 @@ export default async function AdminDiscoveryPage() {
         <dl className="mt-4 grid gap-2 text-xs text-caravan-muted sm:grid-cols-2">
           <div>
             <dt className="inline text-caravan-ink">Scheduler: </dt>
-            <dd className="inline">{schedulerStatus}</dd>
+            <dd className="inline">{schedulerState}</dd>
           </div>
           <div>
             <dt className="inline text-caravan-ink">Failures (7 days): </dt>
@@ -289,10 +293,26 @@ export default async function AdminDiscoveryPage() {
             </table>
           </div>
         )}
-        <p className="mt-4 text-xs text-caravan-muted">
-          Daily scheduling is not configured in this environment. Runs above were started
-          manually by a reviewer.
-        </p>
+        <div className="mt-4 space-y-1 text-xs text-caravan-muted">
+          <p>
+            {schedulerState === "VERIFIED"
+              ? `Daily schedule verified: ${overview.scheduler.scheduledRuns} run(s) started by the scheduler, the last completed ${formatDate(overview.scheduler.lastScheduledAt)}.`
+              : schedulerState === "CONFIGURED_NOT_YET_VERIFIED"
+                ? "A scheduler credential is configured, but no run started by the scheduler has completed yet, so the schedule is not verified."
+                : "Daily scheduling is not configured in this environment. Runs above were started manually by a reviewer."}
+          </p>
+          <p>
+            Sources due now {overview.scheduler.dueNow} · overdue{" "}
+            {overview.scheduler.overdue} (a source that has missed two polling cycles) ·
+            scheduled failures in 7 days {overview.scheduler.scheduledFailures7Days}
+          </p>
+          <p>
+            The scheduler calls <code>/api/cron/discovery</code> with{" "}
+            <code>DISCOVERY_SCHEDULER_SECRET</code> as a bearer token. It starts the same
+            runs a reviewer would: governance-approved sources only, drafts never
+            publications.
+          </p>
+        </div>
       </Section>
     </>
   );

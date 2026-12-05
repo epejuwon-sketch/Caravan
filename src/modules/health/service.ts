@@ -1,5 +1,6 @@
 import "server-only";
 
+import { schedulerConfigured } from "@/modules/discovery/scheduling/trigger";
 import { isAuthUsable } from "@/modules/auth/readiness";
 import { getConfigReadiness, getEnv } from "@/modules/config/env";
 import { getPaymentStatus } from "@/modules/config/payments";
@@ -194,10 +195,19 @@ function checkMfa(): ReadinessReport["checks"]["mfa"] {
 }
 
 function checkScheduler(): ReadinessReport["checks"]["scheduler"] {
+  if (!schedulerConfigured()) {
+    return {
+      state: "NOT_CONFIGURED",
+      detail:
+        "No scheduler credential is set, so /api/cron/discovery answers 503. Retention and discovery jobs run only when invoked manually.",
+    };
+  }
+  // The endpoint being armed is not evidence that a schedule runs: that is
+  // recorded per run, and the discovery console reads it from there.
   return {
-    state: "NOT_CONFIGURED",
+    state: "DEGRADED",
     detail:
-      "No scheduler is deployed. Retention and discovery jobs run only when invoked manually.",
+      "A scheduler credential is set and /api/cron/discovery is armed. Confirm a completed scheduled run in the discovery console before relying on it.",
   };
 }
 

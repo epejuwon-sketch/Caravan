@@ -255,9 +255,49 @@ Rules:
 has elapsed and runs them one by one. It needs no global lock: the per-source
 claim is transactional, so a second scheduler loses with `CONFLICT` and moves on.
 
-There is no in-process timer and no hosted cron. The scheduler is invoked by the
-CLI (`npm run discovery:run -- --due`), which a deployment platform must call on a
-schedule once one exists.
+There is no in-process timer: a web process that schedules itself runs twice
+after a rolling deploy. Two entry points exist, and both call the same
+`runDueSources`:
+
+- `GET|POST /api/cron/discovery` for a hosted scheduler. It requires
+  `DISCOVERY_SCHEDULER_SECRET` (32 characters or more) as a bearer token. With no
+  secret set the route answers `503 NOT_CONFIGURED`; a wrong token is `401`. It
+  never falls back to an open endpoint.
+- `npm run discovery:run -- --due` for an operator.
+
+Both are subject to the same rules: only `active` sources whose polling interval
+has elapsed, only governance-approved sources, one live run per source, drafts
+and never publications.
+
+A platform cron entry is one line (Vercel shown; any scheduler that can send a
+bearer token works):
+
+```json
+{ "crons": [{ "path": "/api/cron/discovery", "schedule": "0 5 * * *" }] }
+```
+
+Vercel sends `Authorization: Bearer $CRON_SECRET`, so set
+`DISCOVERY_SCHEDULER_SECRET` to the same value. Elsewhere:
+
+```bash
+curl -fsS -X POST https://caravan.example.com/api/cron/discovery   -H "Authorization: Bearer $DISCOVERY_SCHEDULER_SECRET"
+```
+
+The response reports `due`, `started`, `skipped`, `failures` and each run's
+counts. A scheduled run is recorded with `trigger = 'schedule'`, which is how the
+admin console tells a working schedule from a configured one: until a scheduled
+run completes, the console reads `CONFIGURED_NOT_YET_VERIFIED`.
+
+### 10.1 Freshness
+
+The console reports two counts, both from source rows:
+
+- **due now** — active, and never attempted or the polling interval has elapsed;
+- **overdue** — active, previously answered, and now two polling intervals late.
+
+A failed run records the attempt, so a failing source is retried on its next
+cadence rather than in a tight loop. A source that keeps failing is a governance
+question, not a scheduler one: it stays `active` until a reviewer changes it.
 
 ## 11. Curated import
 

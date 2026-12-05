@@ -122,6 +122,68 @@ describe("discoveryOverview", () => {
     expect(overview.recentRuns[0]?.draftCount).toBe(2);
   });
 
+  it("separates a scheduled run from a manual one", async () => {
+    const source = await discoveryRepo.registerSource(
+      getDatabase(),
+      ADMIN,
+      sourceInput("scheduled-source", "scheduled.example.org"),
+    );
+    const base = {
+      sourceId: source.id,
+      status: "succeeded" as const,
+      initiatedBy: "admin_console",
+      startedAt: new Date(),
+      finishedAt: new Date(),
+    };
+    await getDatabase()
+      .insert(discoveryRuns)
+      .values([
+        { ...base, trigger: "manual" },
+        { ...base, trigger: "schedule" },
+        { ...base, trigger: "schedule", status: "failed", errorSummary: "Timed out" },
+      ]);
+
+    const overview = await discoveryOverview(getDatabase(), actorFor(reviewerId));
+
+    expect(overview.runs.total).toBe(3);
+    expect(overview.scheduler.scheduledRuns).toBe(2);
+    expect(overview.scheduler.lastScheduledAt).not.toBeNull();
+    expect(overview.scheduler.scheduledFailures7Days).toBe(1);
+  });
+
+  it("counts a source as due only once its polling interval has elapsed", async () => {
+    const source = await discoveryRepo.registerSource(
+      getDatabase(),
+      ADMIN,
+      sourceInput("due-source", "due.example.org"),
+    );
+    await activateSource(source.id);
+
+    const due = await discoveryOverview(getDatabase(), actorFor(reviewerId));
+    expect(due.scheduler.dueNow).toBe(1);
+    expect(due.scheduler.overdue).toBe(0);
+
+    // Retrieved successfully a minute ago: not due, not overdue.
+    const recent = new Date(Date.now() - 60_000);
+    await getDatabase()
+      .update(discoverySources)
+      .set({ lastAttemptAt: recent, lastSuccessAt: recent })
+      .where(eq(discoverySources.id, source.id));
+    const fresh = await discoveryOverview(getDatabase(), actorFor(reviewerId));
+    expect(fresh.scheduler.dueNow).toBe(0);
+    expect(fresh.scheduler.overdue).toBe(0);
+
+    // Last answered three days ago on a daily cadence: due and overdue.
+    const stale = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+    await getDatabase()
+      .update(discoverySources)
+      .set({ lastAttemptAt: stale, lastSuccessAt: stale })
+      .where(eq(discoverySources.id, source.id));
+    const staleOverview = await discoveryOverview(getDatabase(), actorFor(reviewerId));
+    expect(staleOverview.scheduler.dueNow).toBe(1);
+    expect(staleOverview.scheduler.overdue).toBe(1);
+  });
+
   it("does not count a source that is active but never reviewed", async () => {
     const source = await discoveryRepo.registerSource(
       getDatabase(),
