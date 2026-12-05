@@ -1084,3 +1084,30 @@ to the other — a data-integrity defect, not a cosmetic one.
 | Z-L1 | Section splitting is per-publisher configuration; a page that states several calls without a stable heading is still one record | The pattern is a publisher fact, reviewed like the rest of the rule. Guessing structure from layout would be the fabrication this platform exists to avoid; the rule's `notes` and version record the decision |
 | Z-L2 | A split section's description is shorter than the whole page's, so a reader sees the call, not the programme narrative | The programme narrative is not a per-call fact. The record's title names both the fund and the call, and the source link is the page |
 | Z-L3 | Only the Bank of Industry rule declares sections | It is the only publisher in the register observed to state concurrent calls on one page; LSETF's page states one programme |
+
+## §AA — Stage 3: draft remediation and funding structures (2026-12-03, branch `feat/caravan-foundation`)
+
+Scope: a draft is written by whatever extractor ran on the day, so a parser fix does not reach drafts
+that already exist. The LSETF draft still carried seven unlabelled rows from an earlier build,
+including a ₦50bn figure. `drafts:remediate` re-derived the page but read it with the generic
+extractor, ignoring the publisher rule, and never touched the statement rows. This stage makes the
+command read the page the way ingestion reads it, and replace the statement set as one unit.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| AA-01 | The command reads the page with the publisher rule, not the generic extractor | `tests/db/draft-remediation.test.ts`; `src/modules/discovery/remediation.ts` | the plan for a LSETF draft yields six labelled tier rows; the generic extractor yields none | TESTED |
+| AA-02 | A draft on a sectioned page is re-derived from its own call, not the whole page | `tests/db/draft-remediation.test.ts` | re-planning either Adaptation Fund draft against its `section_key` reports no change; a key the page no longer carries reports `section_not_found` instead of rewriting the draft | TESTED |
+| AA-03 | The statement rows are replaced as one set, so a corrected figure never sits beside the one it replaced | `tests/db/draft-remediation.test.ts`; `replaceFundingAmounts` | a draft holding one stale ₦10,000 row ends with exactly the six rows the page supports, each with its tier label | TESTED |
+| AA-04 | Re-running the command is a no-op | `tests/db/draft-remediation.test.ts`; `tests/unit/discovery-remediation.test.ts` | planning against the result of the first plan returns an empty patch and `amountsChanged: false` | TESTED |
+| AA-05 | A record that has left the draft state is refused, not rewritten | `tests/db/draft-remediation.test.ts` | `replaceFundingAmounts` and `updateOpportunityDraftRecord` both reject a `verified` record with "Only a draft or rejected opportunity can be edited", and the rows are unchanged | TESTED |
+| AA-06 | A page that no longer states a field does not erase it | `tests/unit/discovery-remediation.test.ts`; `tests/db/draft-remediation.test.ts` | a page reduced to its heading produces no `closesAt` patch and no statement change; only a stated value is written | TESTED |
+| AA-07 | An award is money being awarded, not a prize (W-L2) | `tests/unit/instrument.test.ts` | `deriveInstrument("award", null)` is `grant`; `prize` and `competition` still derive `prize`; a draft typed `award` with a `prize` instrument is reported as inconsistent | TESTED |
+| AA-08 | Every gate passes after Stage 3 | `npm run typecheck`; `npm run lint`; `npm run format:check`; `npm run test:unit`; `npm run test:db` | unit 654/654 (63 files); database 480/480 (43 files); typecheck, lint and format clean | VERIFIED |
+
+### Limitations recorded, not fixed
+
+| ID | Limitation | Why it is not a defect |
+|---|---|---|
+| AA-L1 | A page that states several figures still leaves the normalised award empty (W-L8) | The statements are stored and shown with their wording; picking one as "the award" would be a guess. A structure-aware amount model is a product decision, not a parser fix |
+| AA-L2 | The command must be run per source; nothing schedules it | A parser fix is a deliberate act with a review, not a background job that silently rewrites drafts. Running it needs an operator and a dry run first |
+| AA-L3 | The plan compares stored statements by wording, so a publisher that rewords a figure without changing it produces a write | The write is the same figure with the new wording, which is what the page says; the alternative is ignoring a restated sentence |

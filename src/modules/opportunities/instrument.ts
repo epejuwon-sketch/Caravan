@@ -18,7 +18,9 @@ const TYPE_IMPLIES_INSTRUMENT: Partial<Record<OpportunityType, FinancialInstrume
   loan: "loan",
   equity_investment: "equity_investment",
   prize: "prize",
-  award: "prize",
+  // "Award" names money being awarded, not a prize: UKRI calls a research grant
+  // round "small awards". A page that gives a prize says "prize" or "competition".
+  award: "grant",
   competition: "prize",
   debt_financing: "debt",
   convertible_financing: "convertible",
@@ -40,7 +42,7 @@ const TYPE_INSTRUMENT: Partial<Record<OpportunityType, FinancialInstrument>> = {
   loan: "loan",
   equity_investment: "equity_investment",
   prize: "prize",
-  award: "prize",
+  award: "grant",
   competition: "prize",
   equipment_support: "in_kind",
   technical_assistance: "technical_assistance",
@@ -64,7 +66,7 @@ const TYPE_STRUCTURE: Partial<Record<OpportunityType, FundingStructure>> = {
   loan: "loan",
   equity_investment: "equity",
   prize: "prize",
-  award: "prize",
+  award: "grant",
   competition: "prize",
   equipment_support: "in_kind",
   debt_financing: "loan",

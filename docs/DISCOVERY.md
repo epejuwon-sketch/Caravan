@@ -384,6 +384,22 @@ npm run drafts:remediate -- --archive <draft-id> --reason "Not an opportunity" -
 It requires `DISCOVERY_ALLOW_NETWORK=true`, because it fetches the page it
 re-derives from.
 
+**What it re-derives.** A publisher rule is applied when the source has one, and
+a page that states several calls is read section by section using the draft's own
+section key, so the draft is re-derived from the same text it was ingested from.
+A draft whose section the page no longer carries is reported as
+`section_not_found` and left alone.
+
+**What it writes.** Only a value the page states now: a field the page no longer
+states is left alone rather than cleared. The funding statement rows are treated
+as one set — the page's tiers and figures replace the stored ones in a single
+transaction — so a corrected figure never sits beside the statement it replaced.
+Type, instrument and structure move together.
+
+**What it refuses.** A record that has left the `draft` state (only `draft` and
+`rejected` are editable), and a page whose opening date lands after its closing
+date. Running the command twice changes nothing the second time.
+
 ### Live retrieval pilot (2026-12-04)
 
 One source, `lagos-state-employment-trust-fund`, was reviewed, activated and

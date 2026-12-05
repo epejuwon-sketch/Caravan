@@ -362,6 +362,56 @@ export interface AddFundingAmountInput {
 }
 
 /**
+ * Replaces the statement rows of an unpublished draft with what its page states
+ * now. The rows are one set: a corrected figure cannot be written while the
+ * statement it replaced stays beside it. A published or verified record is
+ * refused rather than rewritten.
+ */
+export async function replaceFundingAmounts(
+  db: Database,
+  context: AccessContext,
+  opportunityId: string,
+  rows: readonly Omit<AddFundingAmountInput, "opportunityId">[],
+): Promise<void> {
+  requireSystemContext(context, ["admin_console"]);
+
+  await db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ status: opportunities.status })
+      .from(opportunities)
+      .where(eq(opportunities.id, opportunityId))
+      .for("update");
+
+    if (!current) throw new AppError("Opportunity not found.", { code: "NOT_FOUND" });
+    if (current.status !== "draft" && current.status !== "rejected") {
+      throw new AppError("Only a draft or rejected opportunity can be edited.", {
+        code: "CONFLICT",
+      });
+    }
+
+    await tx
+      .delete(opportunityFundingAmounts)
+      .where(eq(opportunityFundingAmounts.opportunityId, opportunityId));
+
+    if (rows.length === 0) return;
+    await tx.insert(opportunityFundingAmounts).values(
+      rows.map((row) => ({
+        opportunityId,
+        kind: row.kind,
+        amountMinor: row.amountMinor,
+        currencyCode: row.currencyCode,
+        beneficiaryCategory: row.beneficiaryCategory ?? null,
+        qualifier: row.qualifier ?? null,
+        tierLabel: row.tierLabel ?? null,
+        sourceWording: row.sourceWording,
+        evidenceId: row.evidenceId ?? null,
+        sortOrder: row.sortOrder ?? 0,
+      })),
+    );
+  });
+}
+
+/**
  * Records one funding statement exactly as the publisher worded it. A statement
  * never overwrites the normalised opportunity amounts; the reviewer decides
  * what the figure means before anything is published.

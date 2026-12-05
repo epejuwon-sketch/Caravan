@@ -945,9 +945,13 @@ are corrected (W-D12).
    Evidence: ledger §Z, migration `0029`, `tests/unit/discovery-publisher-sections.test.ts`,
    `tests/db/discovery-publishers.test.ts`. Carried forward: only the BOI rule declares sections
    (Z-L3), and a page that states several calls without a stable heading stays one record (Z-L1).
-   **P19.2b** re-derive funding rows for existing drafts in
-   `drafts:remediate`, so the LSETF draft created before the rule stops carrying stale figures.
-   **P19.2c** the funding-type keyword priority (`award` still outranks `grant`, W-L2).
+   **P19.2b** Landed: `drafts:remediate` reads the page with the publisher rule and section by
+   section, and replaces a draft's statement rows as one set, refusing a record that has left the
+   draft state. Evidence: ledger §AA, `tests/db/draft-remediation.test.ts`.
+   **P19.2c** Landed with it: an `award` derives the `grant` instrument, since "award" names money
+   being awarded rather than a prize (W-L2, ledger AA-07). Carried forward: W-L8 (a page stating
+   several figures leaves the normalised award empty; the statements are shown instead), and the
+   command still needs an operator to run it per source (AA-L2).
    Publishing from a Nigerian source stays blocked until its rule is reviewed against the
    draft it produces.
 3. **P19.3** Landed: the verified opportunity register. Nine real programmes were researched

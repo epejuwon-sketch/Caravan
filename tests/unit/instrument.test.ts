@@ -22,6 +22,16 @@ describe("financial instrument derivation", () => {
     expect(deriveInstrument("other", "equity")).toBe("equity_investment");
   });
 
+  it("treats an award as money being awarded, not a prize (W-L2)", () => {
+    // UKRI calls a research grant round "small awards"; the page states the
+    // instrument, and "award" is not evidence of a prize.
+    expect(deriveInstrument("award", null)).toBe("grant");
+    expect(checkInstrumentConsistency("award", "prize")).toMatch(/grant/);
+    expect(checkInstrumentConsistency("award", "grant")).toBeNull();
+    expect(deriveInstrument("prize", null)).toBe("prize");
+    expect(deriveInstrument("competition", null)).toBe("prize");
+  });
+
   it("returns null rather than guessing when nothing determines the instrument", () => {
     expect(deriveInstrument("support_programme", null)).toBeNull();
   });

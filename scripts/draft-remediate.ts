@@ -7,13 +7,17 @@ import "./load-env";
  *   npm run drafts:remediate -- --opportunity <uuid> --apply
  *   npm run drafts:remediate -- --archive <uuid> --reason "not an opportunity"
  *
- * A draft is written by the extractor that was running at the time, so a
- * parser fix does not reach drafts that already exist. This command reads the
- * page again with the current extractor and reports the difference. Only a
- * value the page states is written: a field the page no longer states is left
- * alone rather than cleared, and an opening date that lands after its closing
- * date is refused. Nothing is written without --apply, and only drafts (never
- * published rows) are touched.
+ * A draft is written by the extractor that was running at the time, so a parser
+ * fix does not reach drafts that already exist. This command reads the page
+ * again with the current extractor and reports the difference. Only a value the
+ * page states is written: a field the page no longer states is left alone rather
+ * than cleared, and an opening date that lands after its closing date is refused.
+ * Nothing is written without --apply, and only drafts (never published rows) are
+ * touched.
+ *
+ * A publisher rule is applied when the source has one, and a page that states
+ * several calls is read section by section, so a draft is re-derived from the
+ * same text it was ingested from.
  */
 import { and, eq } from "drizzle-orm";
 
@@ -23,17 +27,21 @@ import {
   getDatabase,
   isDatabaseConfigured,
 } from "@/modules/database/client";
-import type { OpportunityType } from "@/modules/database/schema";
 import {
   discoveryCandidates,
   discoverySources,
   opportunities,
+  opportunityFundingAmounts,
+  opportunitySources,
+  type OpportunityType,
 } from "@/modules/database/schema";
-import { documentFromHtml } from "@/modules/discovery/extraction/document";
-import { extractOpportunity, isFound } from "@/modules/discovery/extraction/extract";
-import { isoDateToDate } from "@/modules/discovery/normalisation/date";
-import { fundingFields } from "@/modules/discovery/ingestion/pipeline";
-import { instrumentForType, structureForType } from "@/modules/opportunities/instrument";
+import { replaceFundingAmounts } from "@/modules/database/repositories";
+import { publisherRuleForSource } from "@/modules/discovery/publishers";
+import {
+  planRemediationFromPage,
+  type DraftSnapshot,
+  type StoredAmount,
+} from "@/modules/discovery/remediation";
 import { createFetcher } from "@/modules/discovery/retrieval/fetcher";
 import {
   archiveOpportunity,
@@ -66,8 +74,8 @@ function flag(name: string): boolean {
   return process.argv.includes(`--${name}`);
 }
 
-function dayOf(value: Date | null): string | null {
-  return value ? value.toISOString().slice(0, 10) : null;
+function snapshot(draft: DraftRow, amounts: readonly StoredAmount[]): DraftSnapshot {
+  return { ...draft, amounts };
 }
 
 async function main(): Promise<void> {
@@ -160,69 +168,58 @@ async function main(): Promise<void> {
         continue;
       }
 
-      const extraction = extractOpportunity(documentFromHtml(page.body, page.finalUrl));
-      const rolling =
-        isFound(extraction.rollingDeadline) && extraction.rollingDeadline.value;
-      const closesAt =
-        isFound(extraction.deadline) && !rolling
-          ? isoDateToDate(extraction.deadline.value, true)
-          : null;
-      const opensAt = isFound(extraction.opensAt)
-        ? isoDateToDate(extraction.opensAt.value, false)
-        : null;
+      const [source] = await db
+        .select({ sectionKey: opportunitySources.sectionKey })
+        .from(opportunitySources)
+        .where(eq(opportunitySources.opportunityId, row.id))
+        .limit(1);
+      const sectionKey = source?.sectionKey ?? "";
 
-      const patch: Record<string, unknown> = {};
-      if (isFound(extraction.title) && extraction.title.value !== row.title) {
-        patch.title = extraction.title.value;
-      }
-      if (dayOf(closesAt) !== dayOf(row.closesAt)) patch.closesAt = closesAt;
-      if (dayOf(opensAt) !== dayOf(row.opensAt)) patch.opensAt = opensAt;
-      if (
-        isFound(extraction.opportunityType) &&
-        extraction.opportunityType.value !== row.opportunityType
-      ) {
-        patch.opportunityType = extraction.opportunityType.value;
-      }
+      const rule = publisherRuleForSource(row.sourceSlug);
 
-      // The award columns are re-derived too, so a figure the extractor no
-      // longer accepts (a unit rate, a competing figure) is cleared rather than
-      // left standing in the draft.
-      const funding = fundingFields(extraction);
-      if (funding.currencyCode !== row.currencyCode) {
-        patch.currencyCode = funding.currencyCode;
-      }
-      if (funding.fundingMinMinor !== row.fundingMinMinor) {
-        patch.fundingMinMinor = funding.fundingMinMinor;
-      }
-      if (funding.fundingMaxMinor !== row.fundingMaxMinor) {
-        patch.fundingMaxMinor = funding.fundingMaxMinor;
-      }
-      if (funding.fixedAwardMinor !== row.fixedAwardMinor) {
-        patch.fixedAwardMinor = funding.fixedAwardMinor;
-      }
+      const storedAmounts: StoredAmount[] = await db
+        .select({
+          kind: opportunityFundingAmounts.kind,
+          amountMinor: opportunityFundingAmounts.amountMinor,
+          currencyCode: opportunityFundingAmounts.currencyCode,
+          tierLabel: opportunityFundingAmounts.tierLabel,
+          qualifier: opportunityFundingAmounts.qualifier,
+          sourceWording: opportunityFundingAmounts.sourceWording,
+          sortOrder: opportunityFundingAmounts.sortOrder,
+        })
+        .from(opportunityFundingAmounts)
+        .where(eq(opportunityFundingAmounts.opportunityId, row.id));
 
-      // Type, instrument and structure are written together, so a corrected
-      // type cannot leave a prize instrument on a grant.
-      const type =
-        (patch.opportunityType as OpportunityType | undefined) ?? row.opportunityType;
-      const instrument = instrumentForType(type);
-      const structure = structureForType(type);
-      if (instrument !== row.financialInstrument) patch.financialInstrument = instrument;
-      if (structure !== row.fundingStructure) patch.fundingStructure = structure;
+      const planned = planRemediationFromPage({
+        rule,
+        html: page.body,
+        url: page.finalUrl,
+        sectionKey,
+        draft: snapshot(row, storedAmounts),
+      });
+      if ("missingSection" in planned) {
+        results.push({
+          id: row.id,
+          url: row.url,
+          outcome: "section_not_found",
+          sectionKey,
+        });
+        continue;
+      }
+      const plan = planned.plan;
 
-      const effectiveOpens = (patch.opensAt as Date | null | undefined) ?? row.opensAt;
-      const effectiveCloses = (patch.closesAt as Date | null | undefined) ?? row.closesAt;
-      if (effectiveOpens && effectiveCloses && effectiveOpens >= effectiveCloses) {
+      if (plan.blocker) {
         results.push({
           id: row.id,
           url: row.url,
           outcome: "date_conflict",
-          patch: keysOf(patch),
+          reason: plan.blocker,
+          patch: plan.patch,
         });
         continue;
       }
 
-      if (Object.keys(patch).length === 0) {
+      if (Object.keys(plan.patch).length === 0 && !plan.amountsChanged) {
         results.push({ id: row.id, url: row.url, outcome: "unchanged" });
         continue;
       }
@@ -232,17 +229,25 @@ async function main(): Promise<void> {
           id: row.id,
           url: row.url,
           outcome: "would_change",
-          patch: keysOf(patch),
+          patch: plan.patch,
+          amountsChanged: plan.amountsChanged,
+          amounts: plan.amountsChanged ? plan.amounts.length : undefined,
         });
         continue;
       }
 
-      await updateOpportunityDraftRecord(db, admin, row.id, patch);
+      if (Object.keys(plan.patch).length > 0) {
+        await updateOpportunityDraftRecord(db, admin, row.id, plan.patch);
+      }
+      if (plan.amountsChanged) {
+        await replaceFundingAmounts(db, admin, row.id, plan.amounts);
+      }
       results.push({
         id: row.id,
         url: row.url,
         outcome: "updated",
-        patch: keysOf(patch),
+        patch: plan.patch,
+        amountsChanged: plan.amountsChanged,
       });
     } catch (error) {
       results.push({
@@ -256,19 +261,15 @@ async function main(): Promise<void> {
 
   console.log(
     JSON.stringify(
-      { event: "draft_remediate", applied: apply, drafts: rows.length, results },
+      {
+        event: "draft_remediate",
+        applied: apply,
+        drafts: rows.length,
+        results,
+      },
       null,
       2,
     ),
-  );
-}
-
-function keysOf(patch: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(patch).map(([key, value]) => [
-      key,
-      value instanceof Date ? value.toISOString() : value,
-    ]),
   );
 }
 
