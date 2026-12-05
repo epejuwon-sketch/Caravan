@@ -22,6 +22,54 @@ const TYPE_IMPLIES_INSTRUMENT: Partial<Record<OpportunityType, FinancialInstrume
   competition: "prize",
 };
 
+/**
+ * What discovery records for a type when the page names the type but not the
+ * instrument. It is the mapping the ingestion pipeline applies, kept here so the
+ * type, the instrument and the structure of a draft cannot drift apart.
+ */
+const TYPE_INSTRUMENT: Partial<Record<OpportunityType, FinancialInstrument>> = {
+  grant: "grant",
+  fellowship: "fellowship_award",
+  scholarship: "scholarship_award",
+  loan: "loan",
+  equity_investment: "equity_investment",
+  prize: "prize",
+  award: "prize",
+  competition: "prize",
+  equipment_support: "in_kind",
+  technical_assistance: "technical_assistance",
+  support_programme: "technical_assistance",
+  accelerator: "technical_assistance",
+  incubator: "technical_assistance",
+  training_programme: "other",
+  other: "other",
+};
+
+const TYPE_STRUCTURE: Partial<Record<OpportunityType, FundingStructure>> = {
+  grant: "grant",
+  fellowship: "grant",
+  scholarship: "grant",
+  loan: "loan",
+  equity_investment: "equity",
+  prize: "prize",
+  award: "prize",
+  competition: "prize",
+  equipment_support: "in_kind",
+  training_programme: "none",
+  technical_assistance: "none",
+  support_programme: "none",
+  accelerator: "none",
+  incubator: "none",
+};
+
+export function instrumentForType(type: OpportunityType): FinancialInstrument {
+  return TYPE_INSTRUMENT[type] ?? "other";
+}
+
+export function structureForType(type: OpportunityType): FundingStructure {
+  return TYPE_STRUCTURE[type] ?? "other";
+}
+
 const STRUCTURE_IMPLIES_INSTRUMENT: Partial<
   Record<FundingStructure, FinancialInstrument>
 > = {

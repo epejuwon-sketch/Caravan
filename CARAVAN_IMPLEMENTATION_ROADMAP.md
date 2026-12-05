@@ -827,16 +827,25 @@ reports `UP_TO_DATE`.
 unit + API 509/509 (50 files); database 435/435 (38 files); typecheck, lint and format clean.
 Live pilot: `find-a-grant-uk` — 5 retrieved, 5 extracted, 3 drafts, 0 failed.
 
+**P19.1a — pilot extraction quality (2026-12-05).** Both approved pilot sources were run
+against their live pages, the extracted drafts were compared with the pages, and every defect
+was fixed at the extractor rather than in the rows: `h1` titles with the caption stripped and
+the site suffix removed, a labelled funding type that outranks the keyword scan, a date cue
+window that stops at the next label, listing links refused when they leave the allow-list,
+policy refusals counted in `rejected_count` instead of `failed_count`, and a chrome-only page
+that no longer yields a draft. Existing drafts are re-derived with
+`npm run drafts:remediate` — 8 rows updated, all still `draft` (ledger §W).
+
 **Carried forward (in order).**
 
 1. **P19.1** Governance review and activation of the highest-value sources, starting with the
    four UK entries and the three pan-African ones; one review row, evidence URL and audit event
    per source, then one pilot run each.
-2. **P19.2** Per-publisher extraction rules: strip the site suffix from titles, prefer the
-   article body over navigation for `summary`/`description`, and fail closed when a page yields
-   no `h1` and no `og:site_name`.
+2. **P19.2** Per-publisher extraction rules: prefer the article body over navigation for
+   `summary`/`description`, model multi-tier award amounts (F-43), and decide the funding-type
+   keyword priority (`award` currently outranks `grant`, W-L2).
 3. **P19.3** Live AI verification with a real key in a non-production environment, plus a
    recorded cost/latency budget.
-4. **P19.4** Discard or re-derive the three pilot drafts created before V-D3/V-D4 so no stale
-   closing date can be published (V-L3).
+4. **P19.4** Closed by P19.1a: the pilot drafts created before V-D3/V-D4 were re-derived from
+   their pages, so no stale closing date remains (V-L3 → W-10).
 5. Then P18 scheduler, P19 browser journeys and frontend completion, P21 hosting and payments.

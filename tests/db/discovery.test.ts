@@ -178,6 +178,44 @@ describe("source registry", () => {
 });
 
 describe("ingestion", () => {
+  it("does not turn an off-domain listing link into an opportunity", async () => {
+    const source = await register();
+    const listing = `<html><body>
+      <a href="/grants/women">Women in Tech Grant</a>
+      <a href="https://elsewhere.example.net/funding-user-feedback">feedback</a>
+    </body></html>`;
+
+    const result = await runSource(
+      getDatabase(),
+      DISCOVERY,
+      source,
+      { trigger: "manual" },
+      {
+        fetcher: fetcherFor({
+          "https://example.org/grants": page(listing),
+          "https://example.org/grants/women": page(WOMEN_PAGE),
+        }),
+      },
+    );
+
+    expect(result.counts).toMatchObject({
+      retrievedCount: 1,
+      extractedCount: 1,
+      draftCount: 1,
+      failedCount: 0,
+      rejectedCount: 1,
+    });
+    // A refused link is a policy decision, not a source failure.
+    expect(result.status).toBe("succeeded");
+
+    const drafts = await getDatabase().select().from(opportunities);
+    expect(drafts).toHaveLength(1);
+    const candidates = await getDatabase().select().from(discoveryCandidates);
+    expect(candidates.map((row) => row.canonicalUrl)).not.toContain(
+      "https://elsewhere.example.net/funding-user-feedback",
+    );
+  });
+
   it("creates drafts with a pending source and unaccepted claims", async () => {
     const source = await register();
     const result = await runSource(

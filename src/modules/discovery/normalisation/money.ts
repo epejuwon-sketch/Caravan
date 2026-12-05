@@ -74,6 +74,18 @@ export function sentenceAround(
   return { excerpt: clipped, start, end };
 }
 
+/**
+ * A rate per hectare, per employee and the like is not an award: the programme
+ * pays it per unit of output, so storing it as the award would overstate or
+ * understate what an applicant can receive.
+ */
+const UNIT_RATE =
+  /\bper (?:hectare|acre|employee|learner|apprentice|place|pupil|student|home|property|vehicle|chargepoint|charge point|kwh|mwh|tonne|tree|square metre|sqm|sq ft|mile|km|journey|night|bed|desk|workstation|member|household|site|installation|practitioner|staff member)\b/i;
+
+export function isUnitRateContext(context: string): boolean {
+  return UNIT_RATE.test(context);
+}
+
 function qualifierFor(context: string): AmountQualifier {
   for (const [qualifier, pattern] of QUALIFIER_PATTERNS) {
     if (pattern.test(context)) return qualifier;

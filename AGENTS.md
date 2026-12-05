@@ -12,9 +12,10 @@ opportunity registry, discovery/ingestion, the human review workflow, applicant 
 with next actions, the commercial catalogue, enterprise administration and security hardening.
 Branch `feat/caravan-foundation`, 2026-12-04. Discovery now spans 41 registered sources in
 15 countries, with an AI reviewer assistant whose claims must quote the source document, and a
-live end-to-end pilot against a UK government publisher (5 retrieved, 3 drafts). Next.js 16 + React 19 +
+live end-to-end pilot against two UK government publishers (19 documents re-read, 18 drafts,
+none published). Next.js 16 + React 19 +
 TypeScript strict + PostgreSQL 17 + Drizzle + Auth.js (NextAuth v5), with unit, database and
-browser suites (509 unit, 435 database, 61 public browser tests and 12 authenticated browser
+browser suites (520 unit, 436 database, 61 public browser tests and 12 authenticated browser
 tests passing locally).
 
 Exists: the public website (home, about, how it works, who we serve, seven `/for-*` pathways,
@@ -314,6 +315,12 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
   with `npx tsx --conditions=react-server` or `server-only` throws.
 - Only sources with `status = active` can run; activation requires a recorded terms and robots
   review (`npm run source:govern -- review …`).
+- A `listing_page` link outside the source's `allowed_domains` is refused before retrieval and
+  counted in `rejected_count`; it must not be recorded as a failed document.
+- A page whose every title candidate is chrome (cookies, skip link, "page not found") yields no
+  title, so no draft is written. Do not add a fallback that resurrects the banner text.
+- `npm run drafts:remediate -- --source <slug>` re-derives existing drafts from their live pages
+  (dry run unless `--apply`); it touches `draft` rows only.
 
 ## Gotchas learned in P09/P10
 

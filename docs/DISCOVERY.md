@@ -239,6 +239,11 @@ npm run discovery:run -- --source curated-2027 --import file.csv --format csv
 The command prints JSON with the run status and counts, and exits non-zero when
 the run failed or was refused.
 
+A `listing_page` source only fetches links that stay inside its `allowed_domains`.
+A link that leaves them is refused before retrieval and counted in
+`rejectedCount`, which is a policy decision, not a failure: the run can still
+report `succeeded`.
+
 `source:govern` is the only way a source moves in or out of `active`. A review
 records the terms and `robots.txt` findings, the evidence URL that was read and
 the reviewer's reason, in one transaction with an audit event. Activation then
@@ -262,6 +267,22 @@ purpose: the page states several tiers (`N50,000 - N500,000`, `=N=500,000`,
 `=N=250,000`), and the extractor refuses to pick one. Tiered programmes
 therefore need a reviewer to choose the figure or to record the structure by
 hand until multi-tier amounts are modelled.
+
+### Re-deriving existing drafts (2026-12-05)
+
+`npm run drafts:remediate` re-reads a draft's own page and prints the fields the
+extractor now derives, so a fix in extraction can be applied to drafts that were
+created before it. It is a dry run unless `--apply` is passed, it only touches
+`draft` rows, and it refuses an opening date that is not before the closing date.
+
+```
+npm run drafts:remediate -- --source find-a-grant-uk
+npm run drafts:remediate -- --source find-a-grant-uk --apply
+npm run drafts:remediate -- --archive <draft-id> --reason "Not an opportunity" --apply
+```
+
+It requires `DISCOVERY_ALLOW_NETWORK=true`, because it fetches the page it
+re-derives from.
 
 ## 15. Deliberately absent
 

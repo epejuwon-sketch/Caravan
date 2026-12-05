@@ -907,3 +907,55 @@ configured with a live key, so no model call is claimed here.
 | V-L4 | `summary` and `description` can still contain cookie-banner and navigation text | Unpublished drafts; recorded under R-176 |
 | V-L5 | The AI path was exercised with an injected analyser only | No Gemini key is configured in this environment; the live call is untested (R-177) |
 | V-L6 | 30 of 41 registered sources remain `discovered` and cannot run | Governance review is per source by design (F-03); running them is P19.1 |
+
+## §W — P19.1a: pilot extraction quality, draft re-derivation and listing scope (2026-12-05, branch `feat/caravan-foundation`)
+
+Two approved pilot sources (`find-a-grant-uk`, `gov-uk-innovation-funding`) were run
+against their live pages, the defects in the extracted drafts were traced to the
+extractor, fixed, and every existing draft was re-derived from its source page.
+No opportunity was verified or published in this stage: all rows remain `draft`.
+
+| ID | Claim | Method | Observed result | Status |
+|---|---|---|---|---|
+| W-01 | The page heading is used as the title, not the `<title>` with its site suffix | `tests/unit/discovery-extraction.test.ts` › "page title and type precedence"; live fetch of five `find-government-grants…` pages | `Connect Fund`, `England Woodland Creation Offer (EWCO)`, `Trees, woodlands and forestry - Woodland Creation Planning Grant` — suffix ` - GOV-UK Find a grant` gone | VERIFIED |
+| W-02 | A caption inside the `h1` (`Funding competition`) is not part of the title | `tests/unit/discovery-parsers.test.ts` › "reads the h1 without a leading caption element"; IFS pages | `Healthy Soils and Water for a Sustainable Environment` instead of `Funding competition` | VERIFIED |
+| W-03 | A page that states its funding type is classified by that label, not by a keyword scan | `tests/unit/discovery-normalisation.test.ts` › "reads an explicitly labelled funding type"; IFS drafts | `opportunityType = grant`, `financialInstrument = grant` on all 8 IFS drafts (were `competition`/`prize`) | VERIFIED |
+| W-04 | An opening label cannot take the date that belongs to the closing label | `tests/unit/discovery-normalisation.test.ts` › "does not let an opening label take the closing date" | `Opening date : 1 December 2015 … Closing date : 31 March 2030` yields `opens = 2015-12-01`, `closes = 2030-03-31` | TESTED |
+| W-05 | An incidental cue ("this link opens in a new tab") does not produce a date | same suite › "ignores an incidental cue with no date beside it" | no opening date is reported; the deadline still resolves | TESTED |
+| W-06 | A link that leaves the source's allow-list is refused before it is fetched | `tests/db/discovery.test.ts` › "does not turn an off-domain listing link into an opportunity"; live IFS run | `rejectedCount = 1`, `failedCount = 0`, no candidate row, no draft, run `succeeded` | VERIFIED |
+| W-07 | A refused link is recorded as a policy rejection, not a source failure | `discovery_runs.rejected_count` (newly written); live IFS run | `rejectedCount = 1`, `failedCount = 0`, `status = succeeded` (previously `partial`) | VERIFIED |
+| W-08 | A page that publishes only page chrome does not become a draft | `tests/unit/discovery-extraction.test.ts` › "does not name a programme from a cookie banner" | document title is `null` and `createDraftFromCandidate` returns before writing | TESTED |
+| W-09 | Competing award figures are reported as ambiguous, and the raw list is capped | `tests/unit/discovery-extraction.test.ts` › "keeps a long list of figures readable…" | `funding.kind.status = ambiguous`, `raw` ends `(+1 more)`, warning `award_amount_ambiguous` | TESTED |
+| W-10 | An existing draft is re-derived from its live page without being published | `npm run drafts:remediate -- --source find-a-grant-uk --apply`; `--source gov-uk-innovation-funding --apply` | 8 drafts updated (title, `opens_at`, `closes_at`, type, instrument, structure); all remain `draft` | VERIFIED |
+| W-11 | Re-derived dates match the publisher's statement | page text read for all five `find-a-grant` pages and three IFS competitions | e.g. Connect Fund `opens 2026-11-02`, `closes 2026-12-18`; CEF `closes 2035-03-31`; ADOPT Round 11 `opens 2026-12-03`, `closes 2027-02-03` | VERIFIED |
+| W-12 | A second run of an unchanged source creates no duplicate drafts | two consecutive runs of both sources | `duplicateCount = 10 / 9`, `draftCount = 0`, `changedCount = 0` on the second run | VERIFIED |
+| W-13 | A per-unit rate is not stored as the award | `tests/unit/discovery-extraction.test.ts` › "does not store a per-hectare rate as the award"; EWCO draft re-derived | `fixed_award`/`funding_max` cleared on EWCO (`£10,200 per hectare`); warning `award_is_unit_rate`; a `£75,000 per project` cap still stores as `max` | VERIFIED |
+| W-14 | Every gate passes after the changes | `NODE_ENV=test npx vitest run --project unit`; `--project db`; `npx tsc --noEmit`; `npm run lint`; `npm run format:check` | unit 520/520 (50 files), db 436/436 (38 files), tsc/lint/prettier clean | VERIFIED |
+
+### Defects found and fixed during this stage
+
+| ID | Defect | Evidence | Fix |
+|---|---|---|---|
+| W-D1 | The `<title>` suffix was kept when the site published no `og:site_name` | drafts titled `… - GOV-UK Find a grant` | `titleField` strips a trailing `\|`/`-`/`:` segment when it is the only remaining one (W-01) |
+| W-D2 | IFS pages produced `Funding competition` as the title | `h1` is `<span class="govuk-caption-l">Funding competition</span> Healthy Soils…` | `parseHtml` exposes `primaryHeading` with the caption stripped, and the title prefers it (W-02) |
+| W-D3 | A labelled "Funding type: Grant" was overridden by the word "competition" on the page | IFS drafts typed `competition`, instrument `prize` | `classifyLabelledFundingType` is consulted before the keyword scan (W-03) |
+| W-D4 | `extractNearCue` used the first cue only, with a 220-character window that ran into the next label | Trees/Woodland `opens_at = 2030-03-31` (the closing date); Connect Fund `opens_at` missing | the window stops at the next date label and every cue occurrence is tried (W-04, W-05) |
+| W-D5 | An off-domain link on a listing page was fetched and turned into a draft | draft titled `feedback` pointing at `engagementhub.ukri.org` | `listing_page` documents are filtered by `isHostAllowed` before retrieval (W-06) |
+| W-D6 | A policy refusal was counted as a processing failure, marking a healthy source `partial` | IFS run `status = partial`, `failedCount = 1`, `rejected_count = 0` | `RunCounts.rejectedCount` is written; refusals no longer touch `failedCount` (W-07) |
+| W-D7 | `pickTitle` fell back to the boilerplate title after filtering every candidate | draft titled `Cookies on Find a grant` with `closes_at = 1016-11-02` | the fallback now returns `null`, so a chrome-only page yields no draft (W-08) |
+| W-D8 | The ambiguous-amount `raw` joined every figure on the page | `£32 million \| £1 million \| £3 million \| …` | capped at three figures with a `(+n more)` suffix (W-09) |
+| W-D9 | `updateOpportunityDraftRecord` accepted `financialInstrument` in its schema but never wrote it | IFS drafts kept `prize` after the type was corrected to `grant` | the field is in `UpdateOpportunityDraftInput` and in the `set` clause |
+| W-D10 | Type-to-instrument and type-to-structure maps lived in the ingestion pipeline only | the remediation path could not derive them | both maps moved to `opportunities/instrument.ts` as `instrumentForType` / `structureForType` |
+| W-D11 | A per-hectare rate was stored as the award, so EWCO read as a £10,200 grant | draft `funding_max_minor = 1020000` from `up to £10,200 per hectare` | `isUnitRateContext` treats a per-unit rate as not an award; the statement is kept and the warning names the reason (W-13) |
+
+### Limitations recorded, not fixed
+
+| ID | Limitation | Why it is not a defect |
+|---|---|---|
+| W-L1 | Award amounts stay `ambiguous` on the pilot pages | The pages state conditional or per-unit figures ("a maximum of £75,000 per project", "up to £10,200 per hectare"), so a single award would be a guess. A reviewer sets the structure |
+| W-L2 | Type is still keyword-priority when a page states no type | `award` outranks `grant` in the keyword list, so Connect Fund is typed `award`/`prize`. The label path fixes the pages that do state a type; the ordering itself is a vocabulary decision for review |
+| W-L3 | `summary` and `description` can still contain navigation text | Unpublished drafts; recorded under R-176 |
+| W-L4 | `scripts/draft-remediate.ts` re-reads live pages, so a publisher edit changes the patch it proposes | It writes drafts only, prints the patch, requires `--apply`, and refuses an opening date at or after the closing date. A reviewer still sees the diff |
+| W-L5 | A draft carries no `last_source_checked_at`, so the inspection reports `never_checked` (high) | Deliberate: the field feeds the verification freshness rule, where a check within 60 days can stand in for an accepted availability claim. Only a recorded source check may set it, never a crawl. The candidate row keeps `retrieved_at` as the crawl evidence |
+| W-L6 | Award amounts stay empty on 17 of 19 drafts | The pages state conditional, tiered or per-unit figures (W-L1); the reviewer chooses the figure or records the structure |
+| W-L7 | Percentage co-funding is not modelled: the chargepoint page says "75% off the cost" and both drafts leave `cofunding_required` empty | The columns are boolean today; a percentage needs a column and a rule, so it is recorded for P19.2 rather than guessed as `true` |

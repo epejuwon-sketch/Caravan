@@ -232,24 +232,57 @@ export function parseDate(input: string): ParsedDate {
 
 const DEADLINE_CUES =
   /\b(deadline|closing date|closes(?:\s+on)?|applications?\s+close|apply\s+by|submission\s+deadline|due\s+date|last\s+date)\b/i;
-const OPENING_CUES = /\b(opens?(?:\s+on)?|opening\s+date|applications?\s+open|from)\b/i;
+const OPENING_CUES = /\b(opening\s+date|opens?(?:\s+on)?|applications?\s+opens?)\b/i;
+
+/** Any date label, used to stop one label's date window at the next label. */
+const ANY_DATE_LABEL =
+  /\b(closing\s+date|closes?(?:\s+on)?|deadline|opening\s+date|opens?(?:\s+on)?|applications?\s+(?:close|closes|open|opens))\b/i;
 
 /**
  * Reads the date that belongs to a label.
  *
  * The text after the label wins, because "Closing date: 31 March 2035" is the
  * common layout and a look-back window would otherwise pick up the opening date
- * printed just before it. A short look-back is kept for the reverse layout
- * ("31 March 2035 (closing date)").
+ * printed just before it. The window stops at the next date label, so
+ * "Opening date: 1 December 2015 … Closing date: 31 March 2030" cannot report
+ * the closing date as the opening date. A short look-back is kept for the
+ * reverse layout ("31 March 2035 (closing date)").
+ *
+ * Every occurrence of the label is tried, because page-wide text contains
+ * incidental matches such as "opens in a new tab".
  */
 function extractNearCue(text: string, cue: RegExp, window = 220): ParsedDate {
-  const match = cue.exec(text);
-  if (!match) return NOT_FOUND;
-  const labelEnd = (match.index ?? 0) + match[0].length;
-  const after = parseDate(text.slice(labelEnd, labelEnd + window));
-  if (after.status !== "not_found") return after;
-  const before = parseDate(text.slice(Math.max((match.index ?? 0) - 40, 0), match.index));
-  return before.status === "not_found" ? NOT_FOUND : before;
+  const flags = cue.flags.includes("g") ? cue.flags : `${cue.flags}g`;
+  const global = new RegExp(cue.source, flags);
+
+  for (const match of text.matchAll(global)) {
+    const labelEnd = (match.index ?? 0) + match[0].length;
+    const slice = text.slice(labelEnd, labelEnd + window);
+    const boundary = ANY_DATE_LABEL.exec(slice);
+    const scoped =
+      boundary && (boundary.index ?? 0) > 0 ? slice.slice(0, boundary.index) : slice;
+
+    const after = parseDate(scoped);
+    if (after.status !== "not_found") return after;
+
+    const before = parseDate(
+      text.slice(Math.max((match.index ?? 0) - 40, 0), match.index),
+    );
+    if (before.status !== "not_found") return before;
+  }
+
+  return NOT_FOUND;
+}
+
+/**
+ * Converts a calendar date from a source into a timestamp.
+ *
+ * A closing date covers the whole day, so it is stored at the end of that day;
+ * an opening date is stored at the start of it.
+ */
+export function isoDateToDate(iso: string, endOfDay: boolean): Date | null {
+  const parsed = new Date(`${iso}T${endOfDay ? "23:59:59" : "00:00:00"}.000Z`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 /** A deadline is only reported when the source labels a date as one. */

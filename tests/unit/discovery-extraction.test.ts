@@ -139,3 +139,92 @@ describe("prompt-injection resistance", () => {
     expect(extraction.deadline.value).toBe("2026-06-30");
   });
 });
+
+describe("page title and type precedence", () => {
+  const DECORATED = `<!doctype html><html><head>
+    <title>Competition overview - Healthy Soils - Innovation Funding Service</title>
+  </head><body>
+    <h1><span class="govuk-caption-l">Funding competition</span>Healthy Soils</h1>
+    <h2>Funding type</h2>
+    <p>Grant</p>
+    <p>This competition closes on 20 January 2027.</p>
+  </body></html>`;
+
+  const extraction = extractOpportunity(
+    documentFromHtml(
+      DECORATED,
+      "https://apply.example.gov.uk/competition/2624/overview/0d59",
+    ),
+  );
+
+  it("prefers the page heading over a decorated document title", () => {
+    expect(extraction.title).toMatchObject({ value: "Healthy Soils", status: "found" });
+  });
+
+  it("keeps a labelled grant as a grant even though the page says competition", () => {
+    expect(extraction.opportunityType).toMatchObject({ value: "grant", status: "found" });
+  });
+
+  it("still reads the labelled deadline", () => {
+    expect(extraction.deadline).toMatchObject({ value: "2027-01-20" });
+  });
+});
+
+describe("documents that are only page chrome", () => {
+  it("does not name a programme from a cookie banner", () => {
+    const document = documentFromHtml(
+      `<html><head><title>Cookies on Find a grant</title></head>
+       <body><h1>Cookies on Find a grant</h1><p>We use some essential cookies.</p></body></html>`,
+      "https://www.example.gov.uk/cookies",
+    );
+    expect(document.title).toBeNull();
+    expect(extractOpportunity(document).title.status).not.toBe("found");
+  });
+});
+
+describe("competing award figures", () => {
+  it("keeps a long list of figures readable and marks the amount ambiguous", () => {
+    const extraction = extractOpportunity(
+      documentFromHtml(
+        `<html><head><title>Multi band fund</title></head><body>
+          <p>Awards of £1 million, £3 million, £7 million and £12 million are available.</p>
+        </body></html>`,
+        "https://example.org/multi-band",
+      ),
+    );
+    expect(extraction.funding.kind.status).toBe("ambiguous");
+    expect(extraction.funding.kind.raw).toContain("+1 more");
+    expect(extraction.warnings).toContain("award_amount_ambiguous");
+  });
+});
+
+describe("per-unit rates", () => {
+  it("does not store a per-hectare rate as the award", () => {
+    const extraction = extractOpportunity(
+      documentFromHtml(
+        `<html><head><title>Woodland creation</title></head><body>
+          <p>You can get up to £10,200 per hectare to create the woodland.</p>
+        </body></html>`,
+        "https://example.org/woodland",
+      ),
+    );
+    expect(extraction.funding.kind.status).not.toBe("found");
+    expect(extraction.funding.fixedMinor.value).toBeNull();
+    expect(extraction.warnings).toContain("award_is_unit_rate");
+    // The figure is still kept as a statement a reviewer can read.
+    expect(extraction.funding.statements.length).toBeGreaterThan(0);
+  });
+
+  it("still stores an award capped per project", () => {
+    const extraction = extractOpportunity(
+      documentFromHtml(
+        `<html><head><title>Community fund</title></head><body>
+          <p>Grants of up to a maximum of £75,000 per project.</p>
+        </body></html>`,
+        "https://example.org/community-fund",
+      ),
+    );
+    expect(extraction.funding.kind.status).toBe("found");
+    expect(extraction.warnings).not.toContain("award_is_unit_rate");
+  });
+});

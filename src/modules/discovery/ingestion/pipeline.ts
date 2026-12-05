@@ -36,6 +36,8 @@ import {
   assessDuplicate,
   type ExistingOpportunityIdentity,
 } from "../deduplication/match";
+import { isoDateToDate } from "../normalisation/date";
+import { instrumentForType, structureForType } from "@/modules/opportunities/instrument";
 import { canonicaliseUrl } from "../normalisation/url";
 import {
   normaliseProviderName,
@@ -85,56 +87,6 @@ const HARD_MAX_DOCUMENTS = 25;
  * A loan stays a loan here even though its structure is "loan"; a competition
  * is a prize award, never a grant.
  */
-const TYPE_TO_INSTRUMENT: Readonly<
-  Record<
-    string,
-    | "grant"
-    | "loan"
-    | "equity_investment"
-    | "prize"
-    | "fellowship_award"
-    | "scholarship_award"
-    | "in_kind"
-    | "technical_assistance"
-    | "other"
-  >
-> = {
-  grant: "grant",
-  fellowship: "fellowship_award",
-  scholarship: "scholarship_award",
-  loan: "loan",
-  equity_investment: "equity_investment",
-  prize: "prize",
-  award: "prize",
-  competition: "prize",
-  equipment_support: "in_kind",
-  technical_assistance: "technical_assistance",
-  support_programme: "technical_assistance",
-  accelerator: "technical_assistance",
-  incubator: "technical_assistance",
-  training_programme: "other",
-  other: "other",
-};
-
-const TYPE_TO_STRUCTURE: Readonly<
-  Record<string, "grant" | "loan" | "equity" | "prize" | "in_kind" | "none">
-> = {
-  grant: "grant",
-  fellowship: "grant",
-  scholarship: "grant",
-  loan: "loan",
-  equity_investment: "equity",
-  prize: "prize",
-  award: "prize",
-  competition: "prize",
-  equipment_support: "in_kind",
-  training_programme: "none",
-  technical_assistance: "none",
-  support_programme: "none",
-  accelerator: "none",
-  incubator: "none",
-};
-
 export interface Vocabulary {
   readonly categories: ReadonlySet<string>;
   readonly applicantTypes: ReadonlySet<string>;
@@ -239,12 +191,7 @@ async function ensureProvider(
   }
 }
 
-function isoToDate(iso: string, endOfDay: boolean): Date | null {
-  const parsed = new Date(`${iso}T${endOfDay ? "23:59:59" : "00:00:00"}.000Z`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-function fundingFields(extraction: ExtractedOpportunity) {
+export function fundingFields(extraction: ExtractedOpportunity) {
   const currencyCode = isFound(extraction.funding.currencyCode)
     ? extraction.funding.currencyCode.value
     : null;
@@ -367,10 +314,10 @@ export async function createDraftFromCandidate(
   if (existing) return existing.id;
 
   const deadline = isFound(extraction.deadline)
-    ? isoToDate(extraction.deadline.value, true)
+    ? isoDateToDate(extraction.deadline.value, true)
     : null;
   const opensAt = isFound(extraction.opensAt)
-    ? isoToDate(extraction.opensAt.value, false)
+    ? isoDateToDate(extraction.opensAt.value, false)
     : null;
   const rolling = isFound(extraction.rollingDeadline) && extraction.rollingDeadline.value;
   const closesAt = rolling ? null : deadline;
@@ -402,7 +349,7 @@ export async function createDraftFromCandidate(
     description,
     providerId,
     opportunityType,
-    financialInstrument: TYPE_TO_INSTRUMENT[opportunityType] ?? "other",
+    financialInstrument: instrumentForType(opportunityType),
     opensAt: validOpensAt,
     closesAt,
     rollingDeadline: rolling,
@@ -411,7 +358,7 @@ export async function createDraftFromCandidate(
       ? { deadlineTimezone: extraction.deadlineTimezone.value }
       : {}),
     ...money,
-    fundingStructure: TYPE_TO_STRUCTURE[opportunityType] ?? "other",
+    fundingStructure: structureForType(opportunityType),
     ...(global
       ? { geographicScope: "international" as const }
       : countryCodes.length > 0
@@ -551,6 +498,14 @@ export async function createDraftFromCandidate(
   return created.id;
 }
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+}
+
 export async function runSource(
   db: Database,
   context: AccessContext,
@@ -580,6 +535,7 @@ export async function runSource(
     duplicateCount: 0,
     draftCount: 0,
     changedCount: 0,
+    rejectedCount: 0,
   };
 
   let lastErrorClass: string | null = null;
@@ -691,6 +647,17 @@ export async function runSource(
     const singlePageDocument = documentFromHtml(listing.body, listing.finalUrl);
 
     for (const item of documents) {
+      // A listing page links to programme pages the source owns. A link that
+      // leaves the allow-list is not fetched, so treating its text as a
+      // document would invent an opportunity from a link label.
+      if (
+        source.strategy === "listing_page" &&
+        !isHostAllowed(hostOf(item.url), source.allowedDomains)
+      ) {
+        counts.rejectedCount += 1;
+        continue;
+      }
+
       counts.retrievedCount += 1;
 
       let sourceDocument: SourceDocument;

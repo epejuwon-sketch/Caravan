@@ -121,6 +121,18 @@ export const GLOBAL_FUNDING_SOURCES: readonly GlobalSourceSeed[] = [
     notes: "UK government grants published in one place.",
   },
   {
+    slug: "gov-uk-innovation-funding",
+    name: "GOV.UK Innovation Funding Service",
+    category: "government_portal",
+    baseUrl: "https://apply-for-innovation-funding.service.gov.uk/competition/search",
+    countryCode: "GB",
+    region: "europe",
+    retrievalMethod: "html",
+    strategy: "listing_page",
+    notes:
+      "Innovate UK competition listing; competition pages are public, applying needs an account.",
+  },
+  {
     slug: "ukri",
     name: "UK Research and Innovation",
     category: "research_funder",

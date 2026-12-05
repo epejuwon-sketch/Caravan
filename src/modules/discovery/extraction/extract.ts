@@ -2,6 +2,7 @@ import {
   classifyApplicantTypes,
   classifyCategories,
   classifyCountries,
+  classifyLabelledFundingType,
   classifyOpportunityType,
   type OpportunityTypeSlug,
 } from "../normalisation/vocabulary";
@@ -13,6 +14,7 @@ import {
 } from "../normalisation/date";
 import {
   extractMoney,
+  isUnitRateContext,
   sentenceAround,
   type MoneyExtraction,
 } from "../normalisation/money";
@@ -228,8 +230,16 @@ function dateField(parsed: ParsedDate): ExtractedField<string> {
   return NOT_STATED();
 }
 
+/** Keeps a long list of competing figures readable for the reviewer. */
+function ambiguousRaw(figures: readonly string[]): string {
+  const shown = figures.slice(0, 3).join(" | ");
+  return figures.length > 3 ? `${shown} (+${figures.length - 3} more)` : shown;
+}
+
 function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] {
   const statements = fundingStatements(money);
+  const leadsWithUnitRate =
+    money.amounts.length > 0 && isUnitRateContext(money.amounts[0]!.context);
   if (money.range) {
     return {
       kind: { value: "range", status: "found", raw: null },
@@ -253,12 +263,12 @@ function fundingFields(money: MoneyExtraction): ExtractedOpportunity["funding"] 
     };
   }
 
-  if (money.ambiguous) {
+  if (money.ambiguous || leadsWithUnitRate) {
     return {
       kind: {
         value: null,
         status: "ambiguous",
-        raw: money.amounts.map((a) => a.raw).join(" | "),
+        raw: ambiguousRaw(money.amounts.map((a) => a.raw)),
       },
       currencyCode: { value: null, status: "ambiguous", raw: null },
       minMinor: { value: null, status: "ambiguous", raw: null },
@@ -333,9 +343,9 @@ export function extractOpportunity(document: SourceDocument): ExtractedOpportuni
   const countries = classifyCountries(corpus);
   const applicants = classifyApplicantTypes(corpus);
   const categories = classifyCategories(corpus);
-  const type = classifyOpportunityType(
-    `${document.title ?? ""} ${corpus.slice(0, 2000)}`,
-  );
+  const type =
+    classifyLabelledFundingType(corpus) ??
+    classifyOpportunityType(`${document.title ?? ""} ${corpus.slice(0, 2000)}`);
   const published = parseDate(document.publishedAt ?? "");
   const updated = parseDate(document.updatedAt ?? "");
 
@@ -344,6 +354,13 @@ export function extractOpportunity(document: SourceDocument): ExtractedOpportuni
     warnings.push("source_contains_instruction_like_text");
   }
   if (money.ambiguous) warnings.push("award_amount_ambiguous");
+  if (
+    !money.ambiguous &&
+    money.amounts[0] &&
+    isUnitRateContext(money.amounts[0].context)
+  ) {
+    warnings.push("award_is_unit_rate");
+  }
   if (deadline.status === "ambiguous") warnings.push("deadline_ambiguous");
   if (countries.codes.length === 0 && !countries.global)
     warnings.push("eligibility_not_stated");

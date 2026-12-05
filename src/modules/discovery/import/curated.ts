@@ -255,6 +255,7 @@ export async function importCuratedOpportunities(
     duplicateCount: 0,
     draftCount: 0,
     changedCount: 0,
+    rejectedCount: 0,
   };
   const rowErrors: { row: number; message: string }[] = [];
 

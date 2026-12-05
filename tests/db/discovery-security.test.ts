@@ -266,6 +266,7 @@ describe("run coordination", () => {
         duplicateCount: 0,
         draftCount: 0,
         changedCount: 0,
+        rejectedCount: 0,
       },
     });
   });

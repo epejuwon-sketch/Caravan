@@ -198,6 +198,7 @@ export interface UpdateOpportunityDraftInput {
   readonly description?: string;
   readonly providerId?: string;
   readonly opportunityType?: OpportunityType;
+  readonly financialInstrument?: FinancialInstrument;
   readonly announcementAt?: Date | null;
   readonly opensAt?: Date | null;
   readonly closesAt?: Date | null;
@@ -257,6 +258,9 @@ export async function updateOpportunityDraft(
         ...(input.providerId !== undefined ? { providerId: input.providerId } : {}),
         ...(input.opportunityType !== undefined
           ? { opportunityType: input.opportunityType }
+          : {}),
+        ...(input.financialInstrument !== undefined
+          ? { financialInstrument: input.financialInstrument }
           : {}),
         ...(input.announcementAt !== undefined
           ? { announcementAt: input.announcementAt }

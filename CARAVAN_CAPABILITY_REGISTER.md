@@ -346,6 +346,11 @@ been exercised against a live funder page.
 | F-34 | Label-aware opening and closing dates with plausible-year bounds | VERIFIED | `extractNearCue` reads forward from the label; live CEF page yields `2017-03-08` / `2035-03-31` (V-09, V-10) | Prompt 11 |
 | F-35 | Constraint-safe slugs for long publisher titles | TESTED | `slugWithSuffix`; regression test asserts `^[a-z0-9]+(?:-[a-z0-9]+)*$` (V-11) | Prompt 11 |
 | F-36 | Listing-page navigation excluded from candidate documents | TESTED | `connectors/index.ts`; `tests/unit/discovery-connectors.test.ts` 14 tests (V-08) | Prompt 11 |
-| F-37 | Per-publisher title rules that drop the site suffix and the banner fallback | NOT_IMPLEMENTED | titles still end `- GOV-UK Find a grant`; V-L1, V-L2 | P19.2 |
+| F-37 | Title rules that drop the site suffix, strip an `h1` caption and refuse a chrome-only page | TESTED | `titleField` and `parseHtml`/`pickTitle`; `tests/unit/discovery-extraction.test.ts`, `tests/unit/discovery-parsers.test.ts`; live pages yield `Connect Fund`, `Healthy Soils and Water…` (W-01, W-02, W-08) | P19.1a | P19.2 |
 | F-38 | Live Gemini call in this environment | BLOCKED | no `GEMINI_API_KEY`; only the injected-analyser path is tested (V-L5) | P19.3 |
 | F-39 | Governance review and activation of the 30 `discovered` sources | NOT_IMPLEMENTED | all 30 are `discovered`; activation needs terms and robots findings per source (F-03, V-L6) | P19.1 |
+| F-40 | Labelled funding type outranks the keyword scan | TESTED | `classifyLabelledFundingType` runs before the keyword list; IFS drafts typed `grant`/`grant` (W-03) | P19.1a |
+| F-41 | Listing links outside the source's allow-list are refused before retrieval and counted as rejections | VERIFIED | `isHostAllowed` filter in `runSource`; `discovery_runs.rejected_count`; live IFS run `rejectedCount = 1`, `failedCount = 0` (W-06, W-07) | P19.1a |
+| F-42 | Existing drafts can be re-derived from their live page without publishing | VERIFIED | `scripts/draft-remediate.ts` (`npm run drafts:remediate`); 8 drafts re-derived, all still `draft` (W-10) | P19.1a |
+| F-43 | Multi-tier award amounts are modelled, so a tiered programme can carry more than one figure | NOT_IMPLEMENTED | the extractor reports `ambiguous` and a reviewer records the structure by hand (W-L1) | P19.2 |
+| F-44 | A per-unit rate (per hectare, per employee) is not stored as the award | TESTED | `isUnitRateContext` in `normalisation/money.ts`; `tests/unit/discovery-extraction.test.ts`; EWCO re-derived with no amount (W-13) | P19.1a |

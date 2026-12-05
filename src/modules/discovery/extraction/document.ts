@@ -15,15 +15,25 @@ const BOILERPLATE_HEADING =
 
 function pickTitle(parsed: {
   readonly title: string | null;
+  readonly primaryHeading: string | null;
   readonly headings: readonly string[];
   readonly meta: Readonly<Record<string, string>>;
 }): string | null {
-  const candidates = [parsed.meta["og:title"], parsed.title, ...parsed.headings];
+  // The page's own h1 names the programme; `<title>` usually repeats it with a
+  // site suffix or a section prefix ("Competition overview - … - Service").
+  const candidates = [
+    parsed.meta["og:title"],
+    parsed.primaryHeading,
+    parsed.title,
+    ...parsed.headings,
+  ];
   for (const candidate of candidates) {
     const value = candidate?.trim() ?? "";
     if (value.length > 0 && !BOILERPLATE_HEADING.test(value)) return value;
   }
-  return parsed.title ?? parsed.headings[0] ?? null;
+  // Every candidate was page chrome, so the page does not name a programme and
+  // must not become a draft.
+  return null;
 }
 
 export function documentFromHtml(html: string, url: string): SourceDocument {

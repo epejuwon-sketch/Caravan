@@ -114,6 +114,8 @@ export interface RunCounts {
   readonly duplicateCount: number;
   readonly draftCount: number;
   readonly changedCount: number;
+  /** Links the source's policy refused. A refusal is not a processing failure. */
+  readonly rejectedCount: number;
 }
 
 export async function finishRun(
@@ -139,6 +141,7 @@ export async function finishRun(
       duplicateCount: input.counts.duplicateCount,
       draftCount: input.counts.draftCount,
       changedCount: input.counts.changedCount,
+      rejectedCount: input.counts.rejectedCount,
       errorSummary: input.errorSummary ?? null,
     })
     .where(and(eq(discoveryRuns.id, input.runId), eq(discoveryRuns.status, "running")))

@@ -44,6 +44,34 @@ const TYPE_RULES: readonly {
   { type: "support_programme", pattern: /\b(support programme|support program)\b/i },
 ];
 
+/**
+ * Reads an explicitly labelled funding type ("Funding type: Grant").
+ *
+ * A page that states its own instrument outranks the keyword scan: Innovate UK
+ * calls its grant rounds "competitions", so scanning alone would record a grant
+ * as a prize.
+ */
+const LABELLED_FUNDING_TYPE =
+  /\b(?:funding|award|support|grant)\s+type\s*[:\-–]?\s*(grant|loan|equity(?: investment)?|prize|fellowship|scholarship|award|competition)\b/i;
+
+const LABELLED_TYPE_SLUGS: Readonly<Record<string, OpportunityTypeSlug>> = {
+  grant: "grant",
+  loan: "loan",
+  equity: "equity_investment",
+  "equity investment": "equity_investment",
+  prize: "prize",
+  fellowship: "fellowship",
+  scholarship: "scholarship",
+  award: "award",
+  competition: "competition",
+};
+
+export function classifyLabelledFundingType(text: string): OpportunityTypeSlug | null {
+  const match = LABELLED_FUNDING_TYPE.exec(text);
+  const word = match?.[1]?.toLowerCase();
+  return word ? (LABELLED_TYPE_SLUGS[word] ?? null) : null;
+}
+
 export function classifyOpportunityType(text: string): OpportunityTypeSlug | null {
   for (const rule of TYPE_RULES) {
     if (rule.pattern.test(text)) return rule.type;

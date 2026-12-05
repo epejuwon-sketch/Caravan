@@ -13,6 +13,7 @@ import { canonicaliseUrl, resolveUrl } from "@/modules/discovery/normalisation/u
 import {
   classifyApplicantTypes,
   classifyCountries,
+  classifyLabelledFundingType,
   classifyOpportunityType,
 } from "@/modules/discovery/normalisation/vocabulary";
 import { normaliseTitle, slugify } from "@/modules/discovery/normalisation/text";
@@ -170,10 +171,33 @@ describe("vocabulary mapping", () => {
     expect(classifyCountries(text)).toEqual({ codes: ["NG"], global: false });
   });
 
+  it("reads an explicitly labelled funding type", () => {
+    expect(classifyLabelledFundingType("Funding type Grant Project size ...")).toBe(
+      "grant",
+    );
+    expect(classifyLabelledFundingType("Funding type: Loan")).toBe("loan");
+    expect(classifyLabelledFundingType("No label here")).toBeNull();
+  });
+
   it("classifies an international fellowship", () => {
     const text = "A fellowship open to researchers worldwide.";
     expect(classifyOpportunityType(text)).toBe("fellowship");
     expect(classifyCountries(text).global).toBe(true);
+  });
+});
+
+describe("labelled dates", () => {
+  it("does not let an opening label take the closing date", () => {
+    const text =
+      "Opening date : 1 December 2015, 12:01am (Midnight) Closing date : 31 March 2030, 11:59pm (Midnight)";
+    expect(extractOpeningDate(text)).toMatchObject({ iso: "2015-12-01" });
+    expect(extractDeadline(text)).toMatchObject({ iso: "2030-03-31" });
+  });
+
+  it("ignores an incidental cue with no date beside it", () => {
+    const text = "This link opens in a new tab. Applications close on 31 March 2027.";
+    expect(extractDeadline(text)).toMatchObject({ iso: "2027-03-31" });
+    expect(extractOpeningDate(text).status).toBe("not_found");
   });
 });
 

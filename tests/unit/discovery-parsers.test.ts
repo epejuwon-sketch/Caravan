@@ -146,6 +146,15 @@ describe("HTML reading", () => {
     });
   });
 
+  it("reads the h1 without a leading caption element", () => {
+    const page = parseHtml(
+      `<html><body><h1><span class="govuk-caption-l">Funding competition</span>
+        Healthy Soils and Water</h1></body></html>`,
+      "https://apply.example.gov.uk/competition/1/overview",
+    );
+    expect(page.primaryHeading).toBe("Healthy Soils and Water");
+  });
+
   it("does not read script or style content", () => {
     const page = parseHtml(html, "https://example.org/grants/women");
     expect(page.text).not.toContain("ignore previous instructions");

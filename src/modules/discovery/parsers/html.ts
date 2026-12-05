@@ -16,6 +16,8 @@ export interface HtmlLink {
 
 export interface HtmlDocument {
   readonly title: string | null;
+  /** Text of the first `<h1>`, without a leading caption element. */
+  readonly primaryHeading: string | null;
   readonly meta: Readonly<Record<string, string>>;
   readonly headings: readonly string[];
   readonly links: readonly HtmlLink[];
@@ -27,6 +29,23 @@ function stripTags(input: string): string {
   return decodeEntities(input.replace(/<[^>]*>/g, " "))
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Removes a leading caption element from a heading.
+ *
+ * Design systems such as GOV.UK render a heading as
+ * `<h1><span class="govuk-caption-l">Funding competition</span> Name</h1>`;
+ * the caption describes the page type, not the programme, so it is not part of
+ * the title.
+ */
+function stripCaption(inner: string): string {
+  return stripTags(
+    inner.replace(
+      /<(\w+)\b[^>]*class\s*=\s*(?:"[^"]*\bcaption\b[^"]*"|'[^']*\bcaption\b[^']*')[^>]*>[\s\S]*?<\/\1\s*>/gi,
+      " ",
+    ),
+  );
 }
 
 function attribute(tag: string, name: string): string | null {
@@ -55,6 +74,10 @@ export function parseHtml(html: string, baseUrl: string): HtmlDocument {
     const content = attribute(tag, "content");
     if (key && content && !(key in meta)) meta[key.toLowerCase()] = content;
   }
+
+  const h1Match = /<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/i.exec(withoutScripts);
+  const h1Text = h1Match ? stripCaption(h1Match[1] ?? "") : "";
+  const primaryHeading = h1Text.length > 0 ? h1Text : null;
 
   const headings: string[] = [];
   for (const match of withoutScripts.matchAll(/<h[12]\b[^>]*>([\s\S]*?)<\/h[12]\s*>/gi)) {
@@ -90,5 +113,5 @@ export function parseHtml(html: string, baseUrl: string): HtmlDocument {
     .replace(/\n\s*\n+/g, "\n")
     .trim();
 
-  return { title, meta, headings, links, timeValues, text };
+  return { title, primaryHeading, meta, headings, links, timeValues, text };
 }
