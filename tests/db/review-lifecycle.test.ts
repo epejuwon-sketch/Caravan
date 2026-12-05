@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { AppError } from "@/lib/errors";
+import { postgresErrorCode } from "@/modules/database/errors";
 import { systemContext } from "@/modules/auth/access";
 import { getDatabase, getSqlClient } from "@/modules/database/client";
 import { runMigrations } from "@/modules/database/migrations";
@@ -20,9 +21,11 @@ import { recordSourceCheck, sweepSourceFreshness } from "@/modules/review/freshn
 import { getReviewQueue } from "@/modules/review/queue";
 import {
   publishOpportunity,
+  rejectOpportunity,
   verifyOpportunity,
   withdrawOpportunity,
 } from "@/modules/review/verification";
+import { revokePermission } from "@/modules/review/authorisation";
 
 import { activateSource } from "./source-helpers";
 import { captureError, truncateRegistry } from "./registry-helpers";
@@ -343,6 +346,196 @@ describe("publication", () => {
       }),
     );
     expect((error as AppError).code).toBe("CONFLICT");
+  });
+
+  it("refuses publication when the publisher's grant was revoked", async () => {
+    const setup = await makeReviewableOpportunity({ slug: "publish-revoked" });
+    await verifyOpportunity(getDatabase(), setup.reviewer, {
+      opportunityId: setup.opportunityId,
+      checklist: fullChecklist(setup.evidenceIds),
+      reason: "Checklist complete.",
+    });
+    const publisher = await makeReviewerAccount("revoked-publisher@example.com", [
+      "review_opportunity.publish",
+    ]);
+
+    await revokePermission(getDatabase(), {
+      userId: publisher.id,
+      operatorUserId: publisher.operatorId,
+      permission: "review_opportunity.publish",
+      reason: "Grant withdrawn during the audit.",
+    });
+
+    const error = await captureError(
+      publishOpportunity(getDatabase(), publisher.actor, {
+        opportunityId: setup.opportunityId,
+        reason: "Publishing after the grant was revoked.",
+      }),
+    );
+    expect((error as AppError).code).toBe("FORBIDDEN");
+
+    const [row] = await getDatabase()
+      .select({ status: opportunities.status })
+      .from(opportunities)
+      .where(eq(opportunities.id, setup.opportunityId));
+    expect(row?.status).toBe("verified");
+  });
+
+  it("refuses publication when the record changed after the verification", async () => {
+    const setup = await makeReviewableOpportunity({ slug: "publish-changed" });
+    const verifier = await makeReviewerAccount("changed-verifier@example.com", [
+      "review_queue.read",
+      "review_opportunity.verify",
+    ]);
+    const before = await getDatabase()
+      .select({ updatedAt: opportunities.updatedAt })
+      .from(opportunities)
+      .where(eq(opportunities.id, setup.opportunityId));
+    await verifyOpportunity(getDatabase(), verifier.actor, {
+      opportunityId: setup.opportunityId,
+      checklist: fullChecklist(setup.evidenceIds),
+      reason: "Checklist complete.",
+    });
+
+    // A material change opened after the decision is the documented way to stop
+    // a stale verification from reaching the public catalogue.
+    await getSqlClient().unsafe(
+      `insert into review_tasks (task_type, subject_type, subject_id, status, priority, reason)
+       values ('material_change', 'opportunity', $1, 'open', 1, 'Closing date changed on the official page.')`,
+      [setup.opportunityId],
+    );
+
+    const publisher = await makeReviewerAccount("changed-publisher@example.com", [
+      "review_opportunity.publish",
+    ]);
+    const error = await captureError(
+      publishOpportunity(getDatabase(), publisher.actor, {
+        opportunityId: setup.opportunityId,
+        reason: "Publishing a record with an open material change.",
+        expectedUpdatedAt: before[0]?.updatedAt?.toISOString(),
+      }),
+    );
+    expect((error as AppError).code).toBe("CONFLICT");
+  });
+
+  it("refuses publication with a stale version token", async () => {
+    const setup = await makeReviewableOpportunity({ slug: "publish-stale-token" });
+    await verifyOpportunity(getDatabase(), setup.reviewer, {
+      opportunityId: setup.opportunityId,
+      checklist: fullChecklist(setup.evidenceIds),
+      reason: "Checklist complete.",
+    });
+    const publisher = await makeReviewerAccount("stale-token@example.com", [
+      "review_opportunity.publish",
+    ]);
+
+    const error = await captureError(
+      publishOpportunity(getDatabase(), publisher.actor, {
+        opportunityId: setup.opportunityId,
+        reason: "Publishing with a version read before the edit.",
+        expectedUpdatedAt: new Date("2020-01-01T00:00:00.000Z").toISOString(),
+      }),
+    );
+    expect((error as AppError).code).toBe("CONFLICT");
+  });
+
+  it("refuses to publish a record that was rejected", async () => {
+    const setup = await makeReviewableOpportunity({ slug: "publish-rejected" });
+    await verifyOpportunity(getDatabase(), setup.reviewer, {
+      opportunityId: setup.opportunityId,
+      checklist: fullChecklist(setup.evidenceIds),
+      reason: "Checklist complete.",
+    });
+    const rejecter = await makeReviewerAccount("rejecter@example.com", [
+      "review_opportunity.reject",
+    ]);
+    await rejectOpportunity(getDatabase(), rejecter.actor, {
+      opportunityId: setup.opportunityId,
+      reason: "The page no longer states this award.",
+    });
+
+    const publisher = await makeReviewerAccount("after-reject@example.com", [
+      "review_opportunity.publish",
+    ]);
+    const error = await captureError(
+      publishOpportunity(getDatabase(), publisher.actor, {
+        opportunityId: setup.opportunityId,
+        reason: "Publishing a rejected record.",
+      }),
+    );
+    expect((error as AppError).code).toBe("CONFLICT");
+  });
+
+  it("refuses a duplicate publication of the same record", async () => {
+    const setup = await publishSetup("publish-twice");
+    const second = await makeReviewerAccount("second-publisher@example.com", [
+      "review_opportunity.publish",
+    ]);
+
+    const error = await captureError(
+      publishOpportunity(getDatabase(), second.actor, {
+        opportunityId: setup.opportunityId,
+        reason: "Publishing a record that is already public.",
+      }),
+    );
+    expect((error as AppError).code).toBe("CONFLICT");
+    expect(await countAudit("opportunity.published")).toBe(1);
+  });
+
+  it("lets exactly one of two concurrent publications succeed", async () => {
+    const setup = await makeReviewableOpportunity({ slug: "publish-concurrent" });
+    await verifyOpportunity(getDatabase(), setup.reviewer, {
+      opportunityId: setup.opportunityId,
+      checklist: fullChecklist(setup.evidenceIds),
+      reason: "Checklist complete.",
+    });
+    const first = await makeReviewerAccount("concurrent-a@example.com", [
+      "review_opportunity.publish",
+    ]);
+    const second = await makeReviewerAccount("concurrent-b@example.com", [
+      "review_opportunity.publish",
+    ]);
+
+    const results = await Promise.allSettled([
+      publishOpportunity(getDatabase(), first.actor, {
+        opportunityId: setup.opportunityId,
+        reason: "Concurrent approval from the first reviewer.",
+      }),
+      publishOpportunity(getDatabase(), second.actor, {
+        opportunityId: setup.opportunityId,
+        reason: "Concurrent approval from the second reviewer.",
+      }),
+    ]);
+
+    const succeeded = results.filter((entry) => entry.status === "fulfilled");
+    const failed = results.filter((entry) => entry.status === "rejected");
+    expect(succeeded).toHaveLength(1);
+    expect(failed).toHaveLength(1);
+    expect(((failed[0] as PromiseRejectedResult).reason as AppError).code).toBe(
+      "CONFLICT",
+    );
+    expect(await countAudit("opportunity.published")).toBe(1);
+  });
+
+  it("blocks a direct write that publishes the verifier's own verification", async () => {
+    const setup = await makeReviewableOpportunity({ slug: "publish-trigger" });
+    await verifyOpportunity(getDatabase(), setup.reviewer, {
+      opportunityId: setup.opportunityId,
+      checklist: fullChecklist(setup.evidenceIds),
+      reason: "Checklist complete.",
+    });
+
+    // The service refuses this; the trigger must refuse it too, so a future code
+    // path or a manual write cannot satisfy the rule by accident.
+    const error = await captureError(
+      getSqlClient().unsafe(
+        `insert into opportunity_status_history
+           (opportunity_id, from_status, to_status, actor_type, actor_user_id, reason)
+         values ($1, 'verified', 'published', 'user', $2, 'Direct write.')`,
+        [setup.opportunityId, setup.reviewerId],
+      ),
+    );
+    expect(postgresErrorCode(error)).toBe("23514");
   });
 
   it("withdraws a published record and removes it from the public catalogue", async () => {
