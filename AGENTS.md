@@ -473,10 +473,13 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Publishing to GitHub
 
-- The sandbox credentials for `epejuwon-sketch/Caravan` are **read-only**: `git push` returns
-  `403 ... denied to epejuwon-sketch`, and the REST API omits the `permissions` block. Do not spend
-  time debugging the application when a push fails; the token is the cause. See
-  `docs/operations/REPOSITORY_PUBLISHING.md`.
-- All work lives on local branches only (`feat/caravan-foundation` carries 56 commits beyond
-  `main`, which is still the initial `README.md`). `git bundle create <file> --all` is the
-  transfer mechanism when no push access exists.
+- Publishing works through the OpenHands GitHub App token brokered to `git` by
+  `~/.openhands/git-credential-helper`. There is no server-side push API; the sandbox agent server
+  only exposes git reads.
+- Two failures look alike and are not: `Invalid username or token` means the 8-hour token was
+  revoked (re-authorise, or start a new conversation); `Permission ... denied` with `GET /user`
+  returning 200 means the app is **authorised but not installed**, so it has no repository
+  permissions. Check `GET /user/installations` — `total_count: 0` is the tell.
+- A user token with no installation still reads public repositories anonymously, so a successful
+  read never proves write access. Probe `POST /git/refs` and delete the probe branch.
+- See `docs/operations/REPOSITORY_PUBLISHING.md` for the full decision table.

@@ -1,65 +1,82 @@
 # Publishing the repository to GitHub
 
-The GitHub remote `epejuwon-sketch/Caravan` holds one commit (`041943a`, `README.md` only). Every
-branch in this workspace — 57 commits, 34 migrations, 88 route handlers — exists locally and has
-never been pushed. That is why the repository looks empty.
+The repository is published to `epejuwon-sketch/Caravan`. `main`, `feat/caravan-foundation` and
+`publish/caravan-funding-platform` all point at the same commit; the first push to `main` was a
+fast-forward from the initial `README.md` commit.
 
-## Why a push from this sandbox fails
+## How publishing works
 
-| Attempt                                                                  | Result                                                                                    |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `git push origin feat/caravan-foundation` (credential helper `github-2`) | `remote: Permission to epejuwon-sketch/Caravan.git denied to epejuwon-sketch.` `403`      |
-| `git push origin feat/caravan-foundation` (credential helper `github`)   | Same `403`                                                                                |
-| `git push https://x-access-token:$TOKEN@github.com/...`                  | `Invalid username or token. Password authentication is not supported for Git operations.` |
+OpenHands brokers a short-lived GitHub App token to the sandbox. The git credential helper
+(`~/.openhands/git-credential-helper`) exchanges the sandbox access token at
+`https://app.all-hands.dev/api/v1/webhooks/secrets` and returns the result as the git password for
+username `x-access-token`. `git push` then authenticates with it.
 
-`GET /repos/epejuwon-sketch/Caravan` with the same token returns the repository but omits the
-`permissions` block, which GitHub only sends when the credential may push. The token is read-only
-for this repository. Nothing in the application blocks publishing; the credential does.
+There is no separate server-side publish API: the sandbox agent server exposes git reads
+(`/api/git/changes`, `/api/git/commits`, `/api/git/repositories/search`) but no push endpoint, and
+`/api/refresh-tokens` was removed. Pushing means pushing from the sandbox.
 
-## Required permission
+## Diagnosing a failed push
 
-Either:
+Work through these in order; each has a distinct signature.
 
-- install the GitHub App that issued the token on `epejuwon-sketch/Caravan` with **Contents: Read
-  and write** (and **Workflows: Read and write** if `.github/workflows/` is pushed, which it is), or
-- use a personal access token with the `repo` scope as the password in the push URL.
+| Symptom                                                                                 | Meaning                                                            | Action                                                                                 |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `Invalid username or token. Password authentication is not supported`                   | Token revoked or expired (8-hour lifetime)                         | Re-authorise the GitHub integration, or start a new conversation to mint a fresh token |
+| `Permission to <owner>/<repo>.git denied to <user>` (403) while `GET /user` returns 200 | App authorised but **not installed**, so no repository permissions | Install the app on the account and select the repository                               |
+| `403 Resource not accessible by integration` on `POST /git/refs`                        | Installation exists but lacks `Contents: Read and write`           | Raise the permission in the app installation                                           |
+| Push rejected with `protected branch hook declined`                                     | Branch protection                                                  | Open a pull request instead                                                            |
 
-## Push procedure
+Two checks isolate the cause without touching a branch:
 
 ```bash
-cd /workspace/project/Caravan
+# 1. Is the token valid, and whose is it?
+curl -s -u "x-access-token:$TOKEN" https://api.github.com/user
 
-# 1. Publish the development branch
-git push https://<TOKEN>@github.com/epejuwon-sketch/Caravan.git \
-  feat/caravan-foundation:feat/caravan-foundation
-
-# 2. Fast-forward main so the default branch shows the application
-#    (main is an ancestor of the branch: verified with git merge-base --is-ancestor)
-git push https://<TOKEN>@github.com/epejuwon-sketch/Caravan.git \
-  feat/caravan-foundation:main
-
-# 3. Optional: publish the stage branches for the programme record
-git push https://<TOKEN>@github.com/epejuwon-sketch/Caravan.git \
-  p02-foundation p03-public-platform p04-core-data-model p05-auth-security \
-  p06-opportunity-registry p07-discovery-ingestion p08-human-verification
+# 2. Does an installation exist, and can it write?
+curl -s -u "x-access-token:$TOKEN" https://api.github.com/user/installations
+curl -s -o /dev/null -w '%{http_code}\n' -X POST -u "x-access-token:$TOKEN" \
+  -H 'Accept: application/vnd.github+json' \
+  https://api.github.com/repos/OWNER/REPO/git/refs \
+  -d '{"ref":"refs/heads/write-probe","sha":"<sha>"}'
 ```
 
-Step 2 is a fast-forward, not a rewrite: `main` contains only the initial `README.md` commit and is
-an ancestor of `feat/caravan-foundation`. No history is discarded and no force is required.
+`total_count: 0` on the installations call is the definitive sign that authorisation succeeded but
+installation did not. Delete the probe branch afterwards (`DELETE /git/refs/heads/write-probe`).
+
+A user token with no installation can still read a public repository anonymously, so a successful
+read proves nothing about write access.
+
+## Required permissions
+
+The OpenHands GitHub App requests 8-hour user tokens with `Contents: Read and write` and
+`Workflows: Read and write` among others. Workflows is required because `.github/workflows/` is part
+of the tree. Repository access depends on the installation's repository selection and the user's own
+permission on the repository.
+
+## Publishing a branch
+
+```bash
+git push origin feat/caravan-foundation              # development branch
+git push origin feat/caravan-foundation:main         # fast-forward main once the branch is verified
+git ls-remote origin                                 # confirm every ref hash
+```
+
+Verify the tree, not just the ref: compare `git ls-tree -r <sha>` against the remote tree from
+`GET /repos/{owner}/{repo}/git/trees/{sha}?recursive=1`. Matching blob SHAs prove the content is
+identical.
 
 ## Transfer without push access
 
-`git bundle create <file> --all` produces a single 1.7 MB file containing every branch and commit.
-The receiving machine needs nothing but git:
+`git bundle create <file> --all` produces a single ~1.7 MB file with every branch and commit:
 
 ```bash
-git clone --branch feat/caravan-foundation caravan-repository.bundle caravan
+git clone --branch feat/caravan-foundation <bundle> caravan
 cd caravan
-git remote set-url origin https://github.com/epejuwon-sketch/Caravan.git
+git remote set-url origin https://github.com/OWNER/REPO.git
 git push origin feat/caravan-foundation main
 ```
 
-`git bundle verify <file>` reports `The bundle records a complete history.` when the file is intact.
+`git bundle verify <file>` reports `The bundle records a complete history.` when intact.
 
 ## Checks before publishing
 
