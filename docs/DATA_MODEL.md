@@ -38,13 +38,14 @@ erDiagram
 
 ## 2. Reference data
 
-| Table                    | Purpose                                                 | Notes                                                                      |
-| ------------------------ | ------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `regions`                | Macro regions (Africa, Americas, Asia, Europe, Oceania) | `code` is the primary key                                                  |
-| `currencies`             | ISO 4217 currencies with symbol and minor units         | `JPY` and `XOF` use 0 minor units                                          |
-| `countries`              | ISO 3166-1 alpha-2 countries                            | `region_code`, `currency_code`, `is_launch_market`; code must be uppercase |
-| `opportunity_categories` | Thematic taxonomy, optionally hierarchical              | Slug format enforced; `parent_id` self-reference                           |
-| `subscription_plans`     | Commercial plan definitions                             | Seeded inactive and unpriced; billing is milestone 11                      |
+| Table                      | Purpose                                                                            | Notes                                                                                                                |
+| -------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `regions`                  | Macro regions (Africa, Americas, Asia, Europe, Oceania)                            | `code` is the primary key                                                                                            |
+| `currencies`               | ISO 4217 currencies with symbol and minor units                                    | `JPY` and `XOF` use 0 minor units                                                                                    |
+| `countries`                | ISO 3166-1 alpha-2 countries                                                       | `region_code`, `currency_code`, `is_launch_market`; code must be uppercase                                           |
+| `opportunity_categories`   | Thematic taxonomy, optionally hierarchical                                         | Slug format enforced; `parent_id` self-reference; parent must not be self or a descendant                            |
+| `funding_type_definitions` | Operator-managed label, description and availability for each `funding_type` value | One row per enum value, seeded from `labels.ts`; `is_active` hides a type from new records without rewriting history |
+| `subscription_plans`       | Commercial plan definitions                                                        | Seeded inactive and unpriced; billing is milestone 11                                                                |
 
 ## 3. Identity and organisations
 
@@ -74,41 +75,90 @@ that marks the invitation accepted.
 
 ## 4. Funding and provenance
 
-| Table                      | Purpose                          | Key rules                                                                 |
-| -------------------------- | -------------------------------- | ------------------------------------------------------------------------- |
-| `funding_providers`        | Institutions that fund           | Unique slug; provider type; optional country                              |
-| `opportunity_sources`      | Where an opportunity was found   | URL required and must be http(s); source kind records how it was obtained |
-| `opportunities`            | The funding record               | See constraints below                                                     |
-| `eligibility_requirements` | Structured requirements          | `kind`, mandatory flag, ordering; cascade delete with the opportunity     |
-| `source_verifications`     | Append-only verification history | Method, result, reviewer, evidence URL, timestamp                         |
+| Table                      | Purpose                          | Key rules                                                                                                      |
+| -------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `funding_providers`        | Institutions that fund           | Unique slug; provider type; optional country                                                                   |
+| `opportunity_sources`      | Where an opportunity was found   | URL required and must be http(s); source kind records how it was obtained                                      |
+| `opportunities`            | The funding record               | See constraints below                                                                                          |
+| `opportunity_revisions`    | Append-only change history       | One row per lifecycle step or edit; actor, status transition, changed fields, JSON snapshot, note              |
+| `eligibility_requirements` | Structured requirements          | `kind`, mandatory flag, exclusion flag, JSON `structured` value, ordering; cascade delete with the opportunity |
+| `source_verifications`     | Append-only verification history | Method, result, reviewer, evidence URL, timestamp                                                              |
+
+`opportunity_revisions` is the audit trail applicants and reviewers can read. `audit_events` stays
+the platform-level record for security review; both are written in the same request.
 
 ### Opportunity fields
 
 Identity (`id`, `slug`, `title`, `summary`, `description`), classification (`funding_type`,
-`category_id`, `provider_id`, `source_id`), money (`currency_code`, `amount_min`, `amount_max`,
-`amount_is_estimate`), geography (`geographic_scope`, `country_code`, `region_code`), applicants
-(`applicant_types` array, `eligibility_summary`), timing (`opens_at`, `closes_at`), provenance
-(`official_url`, `source_id`), governance (`verification_status`, `publication_status`,
-`last_verified_at`, `verified_by_user_id`, `published_at`), lifecycle (`created_by_user_id`,
-`created_at`, `updated_at`, `deleted_at`).
+`funding_model`, `category_id`, `provider_id`, `source_id`), money (`currency_code`,
+`amount_min`, `amount_max`, `amount_fixed`, `amount_is_estimate`, `funding_certainty`,
+`equity_percent`, `loan_interest_rate_percent`, `loan_repayment_terms`, `disbursement_schedule`,
+`programme_budget_amount`, `programme_budget_currency_code`, `awards_available`,
+`funding_duration_months`), geography (`geographic_scope`, `country_code`, `region_code`),
+applicants (`applicant_types` array, `eligibility_summary`), timing (`opens_at`, `closes_at`,
+`deadline_timezone`), provenance (`official_url`, `source_id`), governance (`verification_status`,
+`publication_status`, `last_verified_at`, `verified_by_user_id`, `verification_notes`,
+`data_confidence`, `published_at`, `submitted_at`, `reviewed_at`, `reviewed_by_user_id`,
+`review_notes`, `withdrawn_at`, `withdrawn_reason`, `expired_at`), intelligence (`ai_summary`,
+`ai_summary_generated_at`), lifecycle (`created_by_user_id`, `created_at`, `updated_at`,
+`deleted_at`).
+
+`funding_model` records how money is provided (non-repayable, repayable, equity, guarantee, prize,
+subsidy, in-kind, mixed) and is nullable because many providers do not state it. `funding_certainty`
+separates a confirmed figure from an estimate so the catalogue never presents a guess as fact.
+`deadline_timezone` is the IANA zone the provider states; timestamps stay UTC.
+
+`ai_summary` is generated text. It is never a source of truth, never satisfies verification, and is
+never published on its own.
 
 ### Opportunity constraints enforced by the database
 
-| Constraint                                      | Rule                                                                                     |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `opportunities_slug_format`                     | Lowercase alphanumeric with single hyphens                                               |
-| `opportunities_amount_range`                    | `amount_max >= amount_min` when both present                                             |
-| `opportunities_amounts_non_negative`            | Amounts cannot be negative                                                               |
-| `opportunities_amount_requires_currency`        | An amount without a currency is rejected                                                 |
-| `opportunities_dates_ordered`                   | `closes_at > opens_at` when both present                                                 |
-| `opportunities_official_url_scheme`             | Official URL must be http(s)                                                             |
-| `opportunities_published_requires_verification` | A record can only be `published` when it is `verified` **and** `last_verified_at` is set |
+| Constraint                                                  | Rule                                                                                     |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `opportunities_slug_format`                                 | Lowercase alphanumeric with single hyphens                                               |
+| `opportunities_amount_range`                                | `amount_max >= amount_min` when both present                                             |
+| `opportunities_amounts_non_negative`                        | Range amounts cannot be negative                                                         |
+| `opportunities_amounts_positive`                            | A fixed award amount must be greater than zero                                           |
+| `opportunities_fixed_amount_excludes_range`                 | A fixed amount and a range are mutually exclusive                                        |
+| `opportunities_amount_requires_currency`                    | An amount without a currency is rejected                                                 |
+| `opportunities_programme_budget_requires_currency`          | A programme budget needs a currency and cannot be negative                               |
+| `opportunities_equity_percent_range`                        | Equity is between 0 and 100                                                              |
+| `opportunities_interest_rate_range`                         | Interest is between 0 and 100                                                            |
+| `opportunities_awards_available_non_negative`               | Award counts cannot be negative                                                          |
+| `opportunities_funding_duration_positive`                   | Duration must be greater than zero                                                       |
+| `opportunities_dates_ordered`                               | `closes_at > opens_at` when both present                                                 |
+| `opportunities_deadline_timezone_present`                   | A timezone value is between 3 and 64 characters                                          |
+| `opportunities_official_url_scheme`                         | Official URL must be http(s)                                                             |
+| `opportunities_published_requires_verification`             | A record can only be `published` when it is `verified` **and** `last_verified_at` is set |
+| `opportunities_reviewed_requires_reviewer`                  | `published` and `rejected` records carry `reviewed_at`                                   |
+| `opportunities_withdrawn_requires_reason`                   | A withdrawn record carries a reason and a timestamp                                      |
+| `opportunities_expired_requires_timestamp`                  | An expired record carries `expired_at`                                                   |
+| `eligibility_requirements_not_both_mandatory_and_exclusion` | A rule is either required or an exclusion, never both                                    |
 
-That last constraint is the governance guarantee: no application bug, migration or script can
-publish an unverified opportunity.
+Together those constraints are the governance guarantee: no application bug, migration or script can
+publish an unverified opportunity, publish without recording a review, or withdraw without a stated
+reason.
 
 Indexes cover publication status plus soft-delete, closing date, funding type, country and a GIN
 index on `applicant_types` for array filtering.
+
+### Eligibility model
+
+`eligibility_requirements` stores one rule per row with three layers:
+
+| Layer       | Column        | Purpose                                                                                    |
+| ----------- | ------------- | ------------------------------------------------------------------------------------------ |
+| Category    | `kind`        | What the rule is about: geography, business stage, sector, revenue, co-funding, documents… |
+| Statement   | `label`       | The rule exactly as the provider states it, in their words where possible                  |
+| Explanation | `description` | A plain-language explanation for applicants                                                |
+
+A rule is either required (`is_mandatory`) or an exclusion (`is_exclusion`) — the database refuses
+both. Exclusions disqualify a matching applicant even when every other rule is satisfied.
+
+`structured` holds machine-readable values for the matching engine (milestone 7), for example
+`{"countryCodes":["NG"]}` or `{"stages":["seed","early_growth"]}`. It is validated against a closed
+vocabulary of keys, so a typo cannot silently create a rule that never matches. When the structured
+value is absent the engine must fall back to asking the applicant, never to assuming they qualify.
 
 ## 5. Workspace
 
@@ -159,7 +209,33 @@ Public pages read only published, verified, non-deleted opportunities and the pu
 - `dev_email_outbox` stores one-time links, so it is excluded from production by configuration and
   must be truncated before any environment is handed to real users.
 
-## 8. Conventions
+## 8. Opportunity lifecycle
+
+`publication_status` is the only field that decides whether a record is public.
+
+| From                                    | Action   | To          | Who                                                                       |
+| --------------------------------------- | -------- | ----------- | ------------------------------------------------------------------------- |
+| `draft`                                 | submit   | `in_review` | Staff with `platform.opportunities.update`                                |
+| `in_review`                             | approve  | `published` | Staff with `platform.opportunities.approve`, only when blockers are clear |
+| `in_review`                             | reject   | `rejected`  | Reviewers; a reason is required                                           |
+| `published`                             | withdraw | `withdrawn` | Staff with `platform.opportunities.moderate`; a reason is required        |
+| `published`                             | expire   | `expired`   | The expiry sweep once `closes_at` has passed                              |
+| `rejected`                              | submit   | `in_review` | Staff, after fixing the record                                            |
+| `withdrawn`                             | submit   | `in_review` | Staff, after fixing the record                                            |
+| `expired`                               | submit   | `in_review` | Staff, after extending the deadline                                       |
+| any of `draft`, `in_review`, `rejected` | archive  | `archived`  | Staff with `platform.opportunities.update`                                |
+
+Publication blockers are computed, never assumed: a summary of at least 20 characters, a verified
+source, a source record, at least one applicant type or eligibility requirement, a deadline that has
+not passed, a currency whenever an amount is recorded, and a fixed amount that is not combined with a
+range.
+
+Editing a published record that touches a critical field (title, funding type, amounts, currency,
+geography, deadlines, official URL, provider or source) returns it to `in_review` and marks
+verification `stale`. Non-critical edits such as the summary keep it live but are still recorded in
+`opportunity_revisions`.
+
+## 9. Conventions
 
 - UUID primary keys (`gen_random_uuid()`), except reference tables that use natural ISO codes.
 - `timestamptz` for every timestamp; monetary values as `numeric(18,2)`; currency always explicit.

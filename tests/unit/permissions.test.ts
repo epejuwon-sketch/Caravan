@@ -161,3 +161,32 @@ describe('platform guard', () => {
     ).not.toThrow();
   });
 });
+
+describe('opportunity administration permissions', () => {
+  it('separates verification, approval, creation and taxonomy management', () => {
+    expect(canPlatform('member', 'platform.opportunities.approve')).toBe(false);
+    expect(canPlatform('member', 'platform.opportunities.create')).toBe(false);
+    expect(canPlatform('member', 'platform.taxonomy.manage')).toBe(false);
+
+    expect(canPlatform('reviewer', 'platform.opportunities.verify')).toBe(true);
+    expect(canPlatform('reviewer', 'platform.opportunities.approve')).toBe(true);
+    expect(canPlatform('reviewer', 'platform.opportunities.create')).toBe(false);
+    expect(canPlatform('reviewer', 'platform.taxonomy.manage')).toBe(false);
+
+    expect(canPlatform('admin', 'platform.opportunities.create')).toBe(true);
+    expect(canPlatform('admin', 'platform.taxonomy.manage')).toBe(true);
+    expect(canPlatform('admin', 'platform.integrations.manage')).toBe(false);
+  });
+
+  it('keeps integration and billing management with the platform owner only', () => {
+    expect(canPlatform('owner', 'platform.integrations.manage')).toBe(true);
+    expect(canPlatform('owner', 'platform.billing.manage')).toBe(true);
+    expect(canPlatform('admin', 'platform.billing.manage')).toBe(false);
+  });
+
+  it('refuses platform capabilities to every non-staff role', () => {
+    for (const permission of PERMISSIONS.filter((entry) => entry.startsWith('platform.'))) {
+      expect(canPlatform('member', permission)).toBe(false);
+    }
+  });
+});

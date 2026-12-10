@@ -14,21 +14,24 @@ an integration or metric that does not exist.
 
 ## Current status
 
-Milestones 1–2 of 15 complete. What exists today:
+Milestones 1–3 of 15 complete. What exists today:
 
-| Area                                               | State                                                       |
-| -------------------------------------------------- | ----------------------------------------------------------- |
-| Public discovery catalogue (verified records only) | Implemented, reads from PostgreSQL                          |
-| Opportunity detail with source attribution         | Implemented                                                 |
-| Domain model (24 tables) and migrations            | Implemented and tested                                      |
-| Permission model and organisation isolation guards | Implemented and tested                                      |
-| Accounts, sessions, email verification, reset      | Implemented; email delivery is **not configured** yet       |
-| Organisations, memberships, invitations, roles     | Implemented                                                 |
-| Platform-role administration                       | Implemented for platform roles only                         |
-| AURIELA funding intelligence                       | Boundary and rules defined; **no provider, not available**  |
-| Reviewer tools, administration console             | **Not implemented** (milestone 9)                           |
-| Billing and subscriptions                          | Plan architecture only; **no billing, nothing purchasable** |
-| A.E. integration                                   | Contract documented only; **no connection**                 |
+| Area                                               | State                                                                                                 |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Public discovery catalogue (verified records only) | Implemented, reads from PostgreSQL                                                                    |
+| Opportunity detail with source attribution         | Implemented                                                                                           |
+| Domain model (26 tables) and migrations            | Implemented and tested                                                                                |
+| Permission model and organisation isolation guards | Implemented and tested                                                                                |
+| Accounts, sessions, email verification, reset      | Implemented; email delivery is **not configured** yet                                                 |
+| Organisations, memberships, invitations, roles     | Implemented                                                                                           |
+| Platform-role administration                       | Implemented for platform roles only                                                                   |
+| Funding intelligence model and lifecycle           | Implemented: 17 funding types, structured eligibility, draft → review → published → withdrawn/expired |
+| Staff opportunity queue and editor                 | Implemented at `/admin/opportunities` (staff only)                                                    |
+| Taxonomy management                                | Implemented at `/admin/taxonomy` (categories, funding types)                                          |
+| AURIELA funding intelligence                       | Boundary and rules defined; **no provider, not available**                                            |
+| Full administration console (users, reviewers)     | **Not implemented** (milestone 9)                                                                     |
+| Billing and subscriptions                          | Plan architecture only; **no billing, nothing purchasable**                                           |
+| A.E. integration                                   | Contract documented only; **no connection**                                                           |
 
 The home page status panel reports these states from the running system, not from static copy.
 
@@ -68,22 +71,22 @@ missing configuration honestly instead of showing empty or invented data.
 
 ## Scripts
 
-| Script                                    | Purpose                                                                     |
-| ----------------------------------------- | --------------------------------------------------------------------------- |
-| `npm run dev`                             | Development server                                                          |
-| `npm run build`                           | Production build                                                            |
-| `npm start`                               | Serve the production build                                                  |
-| `npm run lint`                            | ESLint (flat config, Next.js rules + TypeScript)                            |
-| `npm run format` / `format:check`         | Prettier write / verify                                                     |
-| `npm run typecheck`                       | `tsc --noEmit` with strict settings                                         |
-| `npm test`                                | Vitest unit + integration tests                                             |
-| `npm run test:e2e`                        | Playwright browser tests (add `E2E_DATABASE_URL=...` for data-backed tests) |
-| `npm run db:generate`                     | Generate SQL migrations from the Drizzle schema                             |
-| `npm run db:migrate`                      | Apply migrations                                                            |
-| `npm run db:seed`                         | Seed reference data (regions, currencies, countries, categories, plans)     |
-| `npm run db:verify`                       | Verify the live schema contains every expected table                        |
-| `npm run auth:bootstrap-owner -- <email>` | Grant platform owner to an existing account (audited, CLI only)             |
-| `npm run verify`                          | Format check, lint, typecheck, tests and production build                   |
+| Script                                    | Purpose                                                                                |
+| ----------------------------------------- | -------------------------------------------------------------------------------------- |
+| `npm run dev`                             | Development server                                                                     |
+| `npm run build`                           | Production build                                                                       |
+| `npm start`                               | Serve the production build                                                             |
+| `npm run lint`                            | ESLint (flat config, Next.js rules + TypeScript)                                       |
+| `npm run format` / `format:check`         | Prettier write / verify                                                                |
+| `npm run typecheck`                       | `tsc --noEmit` with strict settings                                                    |
+| `npm test`                                | Vitest unit + integration tests                                                        |
+| `npm run test:e2e`                        | Playwright browser tests (add `E2E_DATABASE_URL=...` for data-backed tests)            |
+| `npm run db:generate`                     | Generate SQL migrations from the Drizzle schema                                        |
+| `npm run db:migrate`                      | Apply migrations                                                                       |
+| `npm run db:seed`                         | Seed reference data (regions, currencies, countries, categories, funding types, plans) |
+| `npm run db:verify`                       | Verify the live schema contains every expected table                                   |
+| `npm run auth:bootstrap-owner -- <email>` | Grant platform owner to an existing account (audited, CLI only)                        |
+| `npm run verify`                          | Format check, lint, typecheck, tests and production build                              |
 
 ## Accounts and organisations
 
@@ -124,17 +127,20 @@ src/
     organisations/          list, create, detail, settings
     invitations/[token]     invitation acceptance
     admin/roles             platform-role administration
+    admin/opportunities     staff queue, create, record detail, eligibility, history
+    admin/taxonomy          category tree and funding-type vocabulary
     opportunities/(catalogue) list page + its loading boundary
     opportunities/[slug]    opportunity detail
     actions/                server actions (CSRF check → module service)
   components/               Presentation components (no business logic)
   proxy.ts                  Next 16 proxy: CSRF cookie + anonymous redirects
-  lib/                      Framework-free helpers (money, dates)
+  lib/                      Framework-free helpers (money, deadline timezones)
   modules/                  Domain modules
     identity/               passwords, sessions, CSRF, rate limits, roles, permissions
     organisations/          organisation lifecycle, memberships, invitations
     discovery/              search-parameter parsing
-    opportunities/          repository, catalogue service, validation, labels
+    opportunities/          repository, catalogue, validation, lifecycle, revisions, staff service
+    taxonomy/               category tree and funding-type management
     auriela/                provider-agnostic assistant contract
     audit/                  audit-event writing and redaction
     notifications/          email composition and provider selection (dev outbox)
@@ -155,8 +161,24 @@ docs/                       Product, architecture, data, security, integration, 
 - [15-prompt roadmap](docs/ROADMAP_15_PROMPTS.md)
 - [Engineering rules](AGENTS.md)
 
+## Recording opportunities
+
+Opportunity records are entered by staff from a verified source:
+
+1. Sign in as an account with the platform `admin` or `owner` role, then open
+   `/admin/opportunities`.
+2. Create a draft. Amounts, deadlines, applicant types and eligibility requirements are recorded as
+   the provider states them; unknown values stay blank rather than guessed.
+3. Add structured eligibility requirements on the record page.
+4. Record a verification (method, evidence, notes).
+5. Submit for review, then approve. Approval is refused while any publication blocker remains.
+6. Withdraw a published record with a reason, or mark passed deadlines as expired.
+
+Providers and sources must already exist in the database; publication is blocked without a source.
+Managing them in the UI arrives with ingestion (milestone 5).
+
 ## Non-goals at this point
 
-No reviewer tools or administration console, no opportunity ingestion, no AURIELA chat, no billing,
+No provider self-service portal, no opportunity ingestion or scraping, no AURIELA chat, no billing,
 no payments, no A.E. connection, no seeded opportunities, and no email delivery provider. Those
 arrive in the milestones listed in the roadmap.

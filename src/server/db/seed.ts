@@ -10,7 +10,15 @@
 import { sql } from 'drizzle-orm';
 import { getDb, isDatabaseConfigured } from './client';
 import type { AppDatabase } from './types';
-import { countries, currencies, opportunityCategories, regions, subscriptionPlans } from './schema';
+import {
+  countries,
+  currencies,
+  fundingTypeDefinitions,
+  opportunityCategories,
+  regions,
+  subscriptionPlans,
+} from './schema';
+import { FUNDING_TYPE_DESCRIPTIONS, FUNDING_TYPE_LABELS } from '@/modules/opportunities/labels';
 
 const REGIONS = [
   { code: 'africa', name: 'Africa', sortOrder: 1 },
@@ -180,6 +188,11 @@ const COUNTRIES = [
   },
 ] as const;
 
+/**
+ * Top-level sectors plus a small set of subcategories. Subcategories exist to
+ * prove the hierarchy works and to give staff real options; they are not a
+ * complete taxonomy and carry no opportunities until real ones are verified.
+ */
 const CATEGORIES = [
   { slug: 'agriculture-food-security', name: 'Agriculture and food security', sortOrder: 1 },
   { slug: 'health', name: 'Health and healthcare', sortOrder: 2 },
@@ -192,6 +205,49 @@ const CATEGORIES = [
   { slug: 'infrastructure', name: 'Infrastructure and energy', sortOrder: 9 },
   { slug: 'governance-public-sector', name: 'Governance and public sector', sortOrder: 10 },
 ] as const;
+
+const SUBCATEGORIES = [
+  {
+    slug: 'working-capital-finance',
+    name: 'Working capital finance',
+    parentSlug: 'small-business-growth',
+    sortOrder: 1,
+  },
+  {
+    slug: 'equipment-and-asset-finance',
+    name: 'Equipment and asset finance',
+    parentSlug: 'small-business-growth',
+    sortOrder: 2,
+  },
+  {
+    slug: 'agritech-and-food-systems',
+    name: 'Agritech and food systems',
+    parentSlug: 'agriculture-food-security',
+    sortOrder: 1,
+  },
+  {
+    slug: 'digital-public-infrastructure',
+    name: 'Digital public infrastructure',
+    parentSlug: 'technology-innovation',
+    sortOrder: 1,
+  },
+  {
+    slug: 'clinical-and-public-health-research',
+    name: 'Clinical and public health research',
+    parentSlug: 'health',
+    sortOrder: 1,
+  },
+] as const;
+
+const FUNDING_TYPES = (
+  Object.keys(FUNDING_TYPE_LABELS) as (keyof typeof FUNDING_TYPE_LABELS)[]
+).map((code, index) => ({
+  code,
+  label: FUNDING_TYPE_LABELS[code],
+  description: FUNDING_TYPE_DESCRIPTIONS[code],
+  sortOrder: (index + 1) * 10,
+  isActive: true,
+}));
 
 /**
  * Plan definitions exist so entitlements can be agreed before billing is built.
@@ -290,6 +346,50 @@ export async function seedReferenceData(db: AppDatabase): Promise<void> {
       target: opportunityCategories.slug,
       set: { name: sql`excluded.name`, sortOrder: sql`excluded.sort_order` },
     });
+
+  await db
+    .insert(fundingTypeDefinitions)
+    .values(FUNDING_TYPES)
+    .onConflictDoUpdate({
+      target: fundingTypeDefinitions.code,
+      set: {
+        label: sql`excluded.label`,
+        description: sql`excluded.description`,
+        sortOrder: sql`excluded.sort_order`,
+      },
+    });
+
+  const categoryIds = new Map<string, string>();
+  for (const category of CATEGORIES) {
+    const [row] = await db
+      .select({ id: opportunityCategories.id })
+      .from(opportunityCategories)
+      .where(sql`${opportunityCategories.slug} = ${category.slug}`)
+      .limit(1);
+    if (row) categoryIds.set(category.slug, row.id);
+  }
+
+  for (const subcategory of SUBCATEGORIES) {
+    const parentId = categoryIds.get(subcategory.parentSlug) ?? null;
+    if (!parentId) continue;
+    await db
+      .insert(opportunityCategories)
+      .values({
+        slug: subcategory.slug,
+        name: subcategory.name,
+        parentId,
+        sortOrder: subcategory.sortOrder,
+        isActive: true,
+      })
+      .onConflictDoUpdate({
+        target: opportunityCategories.slug,
+        set: {
+          name: sql`excluded.name`,
+          parentId: sql`excluded.parent_id`,
+          sortOrder: sql`excluded.sort_order`,
+        },
+      });
+  }
 
   await db
     .insert(subscriptionPlans)

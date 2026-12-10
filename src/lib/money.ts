@@ -1,6 +1,8 @@
 export type AmountRangeInput = {
   amountMin: string | null;
   amountMax: string | null;
+  /** A single confirmed award amount, when the provider states one figure. */
+  amountFixed?: string | null;
   currencyCode: string | null;
   isEstimate: boolean;
 };
@@ -28,7 +30,13 @@ function formatAmount(amount: string, currencyCode: string | null): string {
 
 /** Human-readable funding amount. Returns null when the opportunity publishes no amount. */
 export function formatAmountRange(input: AmountRangeInput): string | null {
-  const { amountMin, amountMax, currencyCode, isEstimate } = input;
+  const { amountMin, amountMax, amountFixed, currencyCode, isEstimate } = input;
+
+  if (!amountMin && !amountMax && amountFixed) {
+    const label = formatAmount(amountFixed, currencyCode);
+    return isEstimate ? `${label} (indicative)` : label;
+  }
+
   if (!amountMin && !amountMax) {
     return null;
   }

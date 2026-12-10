@@ -52,22 +52,23 @@ Browser ──HTTP──▶ Next.js (App Router, server components)
 
 ## 4. Module boundaries
 
-| Module          | Responsibility                                                                                       | Must not                                            |
-| --------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `identity`      | Password hashing, sessions, CSRF, rate limits, platform/organisation roles and the permission matrix | Render UI; contain business rules for organisations |
-| `discovery`     | Parse and validate untrusted search params                                                           | Query the database                                  |
-| `opportunities` | Repository queries, catalogue service, input validation, publish gate, labels                        | Render UI                                           |
-| `auriela`       | Provider-agnostic assistant contract, honest availability                                            | Call a provider or expose credentials               |
-| `audit`         | Audit-event writing and metadata redaction                                                           | Store secrets or document contents                  |
-| `billing`       | Plan catalogue and intended entitlements                                                             | Charge, invoice or grant entitlements               |
-| `notifications` | Email composition and provider selection (no provider yet; dev outbox)                               | Claim delivery that did not happen                  |
-| `organisations` | Organisation lifecycle, memberships, invitations, role rules, isolation checks                       | Render UI; grant platform roles                     |
+| Module          | Responsibility                                                                                                                     | Must not                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `identity`      | Password hashing, sessions, CSRF, rate limits, platform/organisation roles and the permission matrix                               | Render UI; contain business rules for organisations |
+| `discovery`     | Parse and validate untrusted search params                                                                                         | Query the database                                  |
+| `opportunities` | Repository queries, catalogue service, validation, lifecycle state machine, publication blockers, revisions, staff service, labels | Render UI                                           |
+| `taxonomy`      | Category tree and funding-type vocabulary management, cycle checks                                                                 | Render UI; publish opportunities                    |
+| `auriela`       | Provider-agnostic assistant contract, honest availability                                                                          | Call a provider or expose credentials               |
+| `audit`         | Audit-event writing and metadata redaction                                                                                         | Store secrets or document contents                  |
+| `billing`       | Plan catalogue and intended entitlements                                                                                           | Charge, invoice or grant entitlements               |
+| `notifications` | Email composition and provider selection (no provider yet; dev outbox)                                                             | Claim delivery that did not happen                  |
+| `organisations` | Organisation lifecycle, memberships, invitations, role rules, isolation checks                                                     | Render UI; grant platform roles                     |
 
 Dependency direction: `app` → `modules` → `server/db` and `lib`. Modules never import from `app`
 or `components`, and no module imports another module's internals — only its public functions.
 
 Planned modules that do not yet exist as code (created in their milestones): source ingestion,
-eligibility matching, application management, administration, analytics, integration interfaces.
+eligibility matching, application management, analytics, integration interfaces.
 
 ## 4a. Identity and organisation architecture (milestone 2)
 
@@ -96,6 +97,40 @@ permission)` reads the actor's database-loaded memberships, and every organisati
   `/invitations` and `/admin`. It is not an authorisation decision; each page re-checks the session.
 - **Platform roles.** Owner is granted only by the audited `auth:bootstrap-owner` CLI. Owners assign
   member/reviewer/admin from `/admin/roles`; nobody can change their own role or grant owner.
+
+## 4b. Funding intelligence architecture (milestone 3)
+
+```
+src/app/admin/opportunities        server components: queue, create, detail, history
+src/app/actions/opportunity-actions.ts   CSRF → authorise → service → revalidate
+src/modules/opportunities/
+  lifecycle.ts        pure state machine: transitions, editable states, critical fields
+  validation.ts       Zod input schemas, eligibility vocabulary, publishBlockers()
+  admin-service.ts    staff use cases: create, update, submit, review, verify, withdraw, expire
+  revisions.ts        append-only opportunity history
+  repository.ts       public reads only (published, verified, not deleted)
+src/modules/taxonomy/
+  validation.ts       category and funding-type input schemas
+  service.ts          category tree CRUD with cycle detection; funding-type vocabulary
+```
+
+Decisions worth knowing:
+
+- **Lifecycle is data, not UI.** `lifecycle.ts` is a pure table of transitions. Services ask it what
+  is allowed; pages ask it which buttons to render. Neither re-implements the rules.
+- **Blockers are computed.** `publishBlockers()` receives the record plus its requirement count and
+  returns a list of human-readable reasons. Approval refuses while the list is non-empty, and the
+  same list is shown to the reviewer.
+- **Critical edits reopen review.** Changing a source fact on a published record moves it to
+  `in_review` and marks verification `stale` inside the same transaction, so the catalogue cannot
+  show a record whose facts changed after verification.
+- **Two histories.** `opportunity_revisions` is the domain history shown to staff; `audit_events` is
+  the security trail. Both are written by the same service call.
+- **Deadlines are wall-clock plus a zone.** The form collects the time the provider states and
+  `src/lib/datetime.ts` converts it to UTC with the record's IANA zone, so a Lagos deadline is not
+  silently shifted by the server's own timezone.
+- **Currency is per record.** Amounts are exact decimals with a currency code; nothing assumes the
+  naira, and a programme budget can use a different currency from the award.
 
 ## 5. Rendering and failure strategy
 
@@ -131,7 +166,7 @@ publication gate enforced in both code and the database. Full detail in
 - **Billing**: plan catalogue and `subscription_plans` table exist; provider, subscriptions and
   entitlements are milestone 11.
 
-## 8. Known limitations (end of milestone 2)
+## 8. Known limitations (end of milestone 3)
 
 - No email provider is implemented. Verification, reset and invitation messages are only stored in
   `dev_email_outbox` when `ALLOW_EMAIL_OUTBOX=true`; otherwise the UI states that nothing was sent.
@@ -149,11 +184,28 @@ publication gate enforced in both code and the database. Full detail in
 - No email provider; notifications are stored in the database only, and no email is sent.
 - The integration test suite runs on PGlite (PostgreSQL 17-compatible). Production migrations were
   additionally verified against a real PostgreSQL 17 server in this milestone.
+- Opportunity records can only be created by staff. There is no provider self-service portal yet
+  (milestone 10) and no bulk ingestion (milestone 5); records are entered by hand from a verified
+  source.
+- `funding_providers` and `opportunity_sources` have no management UI yet. Rows are created by
+  migration seed or SQL; the record form only selects existing rows, and publication is blocked
+  without a source.
+- The expiry sweep is a staff-triggered action on the record page. A scheduled job arrives with the
+  automation milestone (14).
+- Eligibility `structured` values are validated but not yet evaluated; matching is milestone 7.
+- AURIELA's `ai_summary` column exists, but nothing generates summaries until milestone 6, and
+  generated text never affects verification or publication.
 
 ## 9. Verification evidence
 
 Milestone 1: 63 unit tests, 15 database integration tests, 9 browser tests without a database,
 13 with a database, production build, schema verification against PostgreSQL 17.
+
+Milestone 3 adds unit coverage for the lifecycle state machine, publish blockers, financial and
+eligibility validation, wall-clock deadline conversion and funding vocabulary, plus PGlite
+integration tests for authorisation, draft creation, slug collisions, review, verification,
+withdrawal, expiry, revalidation on critical edits, structured eligibility, taxonomy cycles and the
+audit trail. Browser coverage publishes a record end to end and then withdraws it.
 
 Milestone 2 adds 36 unit tests (password hashing and policy, tokens, CSRF, session policy, rate
 limit keys, invitation validation, database client pooling) and 41 PGlite integration tests (auth

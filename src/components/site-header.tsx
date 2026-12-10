@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { SignOutButton } from '@/components/auth/sign-out-button';
 import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
+import { canPlatform } from '@/modules/identity/permissions';
 
 const PUBLIC_LINKS = [
   { href: '/opportunities', label: 'Opportunities' },
@@ -18,7 +19,15 @@ const SIGNED_IN_LINKS = [
 export async function SiteHeader() {
   const viewer = await loadViewer();
   const csrfToken = viewer.status === 'authenticated' ? await getCsrfToken() : null;
-  const links = viewer.status === 'authenticated' ? SIGNED_IN_LINKS : PUBLIC_LINKS;
+
+  const staffLinks =
+    viewer.status === 'authenticated' &&
+    canPlatform(viewer.context.user.platformRole, 'platform.review.queue')
+      ? [{ href: '/admin/opportunities', label: 'Review queue' }]
+      : [];
+
+  const links =
+    viewer.status === 'authenticated' ? [...SIGNED_IN_LINKS, ...staffLinks] : PUBLIC_LINKS;
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-ink-950/95 backdrop-blur">

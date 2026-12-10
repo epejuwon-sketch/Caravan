@@ -22,12 +22,24 @@ status column says what exists today.
 
 Two independent matrices live in `src/modules/identity/permissions.ts`:
 
-| Platform role | Capabilities                                                                                         |
-| ------------- | ---------------------------------------------------------------------------------------------------- |
-| `member`      | Public discovery, own profile, own applications, own documents                                       |
-| `reviewer`    | Member capabilities + review queue, opportunity update, verification, moderation, source management  |
-| `admin`       | Reviewer capabilities + create/publish opportunities, user management, audit read, platform settings |
-| `owner`       | Admin capabilities + integrations and billing                                                        |
+| Platform role | Capabilities                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `member`      | Public discovery, own profile, own applications, own documents                                                    |
+| `reviewer`    | Member capabilities + review queue, opportunity update, verification, approval, moderation, source management     |
+| `admin`       | Reviewer capabilities + create opportunities, taxonomy management, user management, audit read, platform settings |
+| `owner`       | Admin capabilities + integrations and billing                                                                     |
+
+Milestone 3 splits the former single "publish" capability so the roles that change a record and the
+role that approves it can be separated:
+
+| Capability                        | member | reviewer | admin | owner |
+| --------------------------------- | ------ | -------- | ----- | ----- |
+| `platform.opportunities.create`   | no     | no       | yes   | yes   |
+| `platform.opportunities.update`   | no     | yes      | yes   | yes   |
+| `platform.opportunities.verify`   | no     | yes      | yes   | yes   |
+| `platform.opportunities.approve`  | no     | yes      | yes   | yes   |
+| `platform.opportunities.moderate` | no     | yes      | yes   | yes   |
+| `platform.taxonomy.manage`        | no     | no       | yes   | yes   |
 
 | Organisation role | Capabilities                                                                                 |
 | ----------------- | -------------------------------------------------------------------------------------------- |
@@ -142,7 +154,34 @@ Events recorded in milestone 2: `identity.register`, `identity.sign_in`,
 Audit rows carry the actor, the organisation (where relevant), the entity and redacted metadata.
 They never contain passwords, tokens, cookies or document contents.
 
-Status: writer, redaction, and milestone-2 callers implemented and covered by integration tests.
+Events recorded in milestone 3: `opportunity.created`, `opportunity.updated`,
+`opportunity.submitted`, `opportunity.approved`, `opportunity.rejected`, `opportunity.verified`,
+`opportunity.withdrawn`, `opportunity.expired`, `opportunity.eligibility_updated`,
+`taxonomy.category_created`, `taxonomy.category_updated`, `taxonomy.funding_type_updated`.
+
+Status: writer, redaction, and milestone-2/3 callers implemented and covered by integration tests.
+
+## 7a. Content integrity controls (milestone 3)
+
+Funding records are a security surface: a wrong deadline or a fabricated eligibility rule can cost a
+user real money and time. The controls are therefore enforced in depth rather than in the UI alone.
+
+- **Database constraints.** A record can only be `published` while `verified` with a
+  `last_verified_at`; `published` and `rejected` require `reviewed_at`; `withdrawn` requires a reason
+  and a timestamp; `expired` requires `expired_at`. See `docs/DATA_MODEL.md` §4.
+- **Server-side blockers.** `publishBlockers()` re-checks the record before approval and refuses with
+  a list of reasons, so a direct database edit cannot bypass the review requirement.
+- **Separation of duties.** Verification and approval are explicit capabilities. A reviewer can
+  reject with a required reason; an admin can create; nobody publishes by accident.
+- **Revalidation on critical edits.** Changing a source fact on a published record reopens review and
+  marks verification `stale` in the same transaction, so the catalogue never shows facts that changed
+  after verification.
+- **Provenance required.** A record without a source cannot be published. The form refuses unknown
+  category, provider or source identifiers with a field error instead of leaking a foreign-key error.
+- **No invented data.** Generated text (`ai_summary`) is stored separately, labelled in the
+  administration view, and never satisfies verification or appears as a verified fact.
+- **Wall-clock deadlines.** Provider deadlines are converted from the provider's stated IANA zone to
+  UTC, so a deadline is never shifted by the server's own timezone.
 
 ## 8. File uploads (milestone 8)
 

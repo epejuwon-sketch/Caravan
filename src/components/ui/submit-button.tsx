@@ -8,11 +8,16 @@ export function SubmitButton({
   pendingLabel,
   variant = 'primary',
   className = '',
+  name,
+  value,
 }: {
   children: ReactNode;
   pendingLabel?: string;
   variant?: 'primary' | 'secondary' | 'danger';
   className?: string;
+  /** Set on buttons that choose between several actions in one form. */
+  name?: string;
+  value?: string;
 }) {
   const { pending } = useFormStatus();
 
@@ -26,6 +31,8 @@ export function SubmitButton({
   return (
     <button
       type="submit"
+      name={name}
+      value={value}
       disabled={pending}
       className={`inline-flex items-center justify-center rounded-sm px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${styles} ${className}`}
     >

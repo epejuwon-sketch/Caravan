@@ -22,6 +22,13 @@ export function FormStatus({ state }: { state: ActionResult }) {
       className="rounded-sm border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200"
     >
       <p>{state.message}</p>
+      {state.details?.length ? (
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">
+          {state.details.map((detail) => (
+            <li key={detail}>{detail}</li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }

@@ -19,9 +19,11 @@ const EXPECTED_TABLES = [
   'documents',
   'eligibility_requirements',
   'funding_providers',
+  'funding_type_definitions',
   'notifications',
   'opportunities',
   'opportunity_categories',
+  'opportunity_revisions',
   'opportunity_sources',
   'organisation_members',
   'organisations',
@@ -122,8 +124,14 @@ describe('reference data seed', () => {
     expect(await count('regions')).toBe(5);
     expect(await count('currencies')).toBeGreaterThanOrEqual(20);
     expect(await count('countries')).toBeGreaterThanOrEqual(20);
-    expect(await count('opportunity_categories')).toBe(10);
+    expect(await count('opportunity_categories')).toBe(15);
     expect(await count('subscription_plans')).toBe(7);
+    expect(await count('funding_type_definitions')).toBe(17);
+
+    const [subcategories] = await query<{ value: number }>(
+      sql`select count(*)::int as value from opportunity_categories where parent_id is not null`,
+    );
+    expect(subcategories?.value).toBe(5);
   });
 
   it('marks Nigeria as the launch market with naira as its currency', async () => {
@@ -279,6 +287,7 @@ describe('opportunity governance constraints', () => {
         verificationStatus: 'verified',
         lastVerifiedAt: new Date(),
         publicationStatus: 'published',
+        reviewedAt: new Date(),
       })
       .where(sql`${schema.opportunities.id} = ${opportunity.id}`);
 

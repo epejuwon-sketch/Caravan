@@ -57,13 +57,14 @@ test.describe('catalogue backed by a real database', () => {
          slug, title, summary, description, funding_type, provider_id, source_id,
          currency_code, amount_min, amount_max, geographic_scope, country_code,
          applicant_types, eligibility_summary, closes_at, official_url,
-         verification_status, publication_status, last_verified_at, published_at
+         verification_status, publication_status, last_verified_at, published_at,
+         reviewed_at, submitted_at
        ) values (
          $1, $2, 'A fixture grant used for automated verification.',
          'First paragraph of the fixture description.\n\nSecond paragraph of the fixture description.',
          'grant', $3, $4, 'NGN', '500000.00', '2500000.00', 'national', 'NG',
          array['sme','startup']::applicant_type[], 'Registered SMEs operating in Nigeria.',
-         now() + interval '30 days', $5, 'verified', 'published', now(), now()
+         now() + interval '30 days', $5, 'verified', 'published', now(), now(), now(), now()
        ) returning id`,
       [FIXTURE.publishedSlug, FIXTURE.publishedTitle, providerId, sourceId, FIXTURE.officialUrl],
     );

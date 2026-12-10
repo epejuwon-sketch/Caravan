@@ -11,6 +11,8 @@ import {
 } from '@/server/db/schema';
 import type {
   ApplicantType,
+  FundingCertainty,
+  FundingModel,
   FundingType,
   GeographicScope,
   VerificationStatus,
@@ -35,7 +37,10 @@ export type OpportunityListItem = {
   currencyCode: string | null;
   amountMin: string | null;
   amountMax: string | null;
+  amountFixed: string | null;
   amountIsEstimate: boolean;
+  fundingCertainty: FundingCertainty;
+  fundingModel: FundingModel | null;
   geographicScope: GeographicScope;
   countryName: string | null;
   closesAt: Date | null;
@@ -53,6 +58,15 @@ export type OpportunityDetail = OpportunityListItem & {
   sourceName: string | null;
   sourceUrl: string | null;
   providerWebsiteUrl: string | null;
+  deadlineTimezone: string | null;
+  equityPercent: string | null;
+  loanInterestRatePercent: string | null;
+  loanRepaymentTerms: string | null;
+  disbursementSchedule: string | null;
+  programmeBudgetAmount: string | null;
+  programmeBudgetCurrencyCode: string | null;
+  awardsAvailable: number | null;
+  fundingDurationMonths: number | null;
 };
 
 export type EligibilityRequirement = {
@@ -61,6 +75,7 @@ export type EligibilityRequirement = {
   label: string;
   description: string | null;
   isMandatory: boolean;
+  isExclusion: boolean;
 };
 
 const DEFAULT_LIMIT = 50;
@@ -88,7 +103,10 @@ const listSelection = {
   currencyCode: opportunities.currencyCode,
   amountMin: opportunities.amountMin,
   amountMax: opportunities.amountMax,
+  amountFixed: opportunities.amountFixed,
   amountIsEstimate: opportunities.amountIsEstimate,
+  fundingCertainty: opportunities.fundingCertainty,
+  fundingModel: opportunities.fundingModel,
   geographicScope: opportunities.geographicScope,
   countryName: countries.name,
   closesAt: opportunities.closesAt,
@@ -152,6 +170,15 @@ export async function findPublishedOpportunityBySlug(
       description: opportunities.description,
       eligibilitySummary: opportunities.eligibilitySummary,
       opensAt: opportunities.opensAt,
+      deadlineTimezone: opportunities.deadlineTimezone,
+      equityPercent: opportunities.equityPercent,
+      loanInterestRatePercent: opportunities.loanInterestRatePercent,
+      loanRepaymentTerms: opportunities.loanRepaymentTerms,
+      disbursementSchedule: opportunities.disbursementSchedule,
+      programmeBudgetAmount: opportunities.programmeBudgetAmount,
+      programmeBudgetCurrencyCode: opportunities.programmeBudgetCurrencyCode,
+      awardsAvailable: opportunities.awardsAvailable,
+      fundingDurationMonths: opportunities.fundingDurationMonths,
       officialUrl: opportunities.officialUrl,
       publishedAt: opportunities.publishedAt,
       sourceName: opportunitySources.name,
@@ -180,6 +207,7 @@ export async function listEligibilityRequirements(
       label: eligibilityRequirements.label,
       description: eligibilityRequirements.description,
       isMandatory: eligibilityRequirements.isMandatory,
+      isExclusion: eligibilityRequirements.isExclusion,
     })
     .from(eligibilityRequirements)
     .where(eq(eligibilityRequirements.opportunityId, opportunityId))

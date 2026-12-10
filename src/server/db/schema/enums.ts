@@ -45,16 +45,40 @@ export const fundingType = pgEnum('funding_type', [
   'grant',
   'loan',
   'equity',
+  'venture_capital',
+  'angel_investment',
   'prize',
   'procurement',
+  'government_procurement',
+  'corporate_procurement',
   'scholarship',
   'fellowship',
   'accelerator',
   'research',
   'guarantee',
   'subsidy',
+  'technical_assistance',
   'other',
 ]);
+
+/** How money or support is actually provided. Separate from the funding type. */
+export const fundingModel = pgEnum('funding_model', [
+  'non_repayable_grant',
+  'repayable_loan',
+  'equity_investment',
+  'guarantee',
+  'prize_award',
+  'subsidy_reimbursement',
+  'in_kind_support',
+  'mixed',
+  'other',
+]);
+
+/** Whether a stated amount is confirmed by the provider or only indicative. */
+export const fundingCertainty = pgEnum('funding_certainty', ['unknown', 'estimated', 'confirmed']);
+
+/** How much confidence CARAVAN staff have in the record's data quality. */
+export const dataConfidence = pgEnum('data_confidence', ['unknown', 'low', 'medium', 'high']);
 
 export const providerType = pgEnum('provider_type', [
   'government',
@@ -87,15 +111,30 @@ export const geographicScope = pgEnum('geographic_scope', [
 
 export const applicantType = pgEnum('applicant_type', [
   'individual',
+  'student',
+  'researcher',
+  'entrepreneur',
   'startup',
   'sme',
+  'large_business',
   'ngo',
+  'nonprofit',
   'hospital',
   'university',
   'research_institute',
   'government',
   'cooperative',
   'other',
+]);
+
+/** Maturity of the applicant organisation, used by structured eligibility rules. */
+export const businessStage = pgEnum('business_stage', [
+  'idea',
+  'pre_seed',
+  'seed',
+  'early_growth',
+  'growth',
+  'established',
 ]);
 
 /**
@@ -110,21 +149,38 @@ export const verificationStatus = pgEnum('verification_status', [
   'rejected',
 ]);
 
+/**
+ * Opportunity lifecycle. Draft → in review → published, then expired or withdrawn.
+ * A rejected submission returns to the author for correction; archived is the
+ * end state for records retired without ever being published.
+ */
 export const publicationStatus = pgEnum('publication_status', [
   'draft',
   'in_review',
   'published',
+  'rejected',
+  'expired',
+  'withdrawn',
   'archived',
 ]);
 
 export const eligibilityKind = pgEnum('eligibility_kind', [
   'applicant_type',
   'geography',
-  'organisation_age',
-  'revenue',
+  'business_stage',
+  'sector',
+  'applicant_age',
+  'education',
   'registration',
-  'certification',
+  'organisation_age',
+  'operating_history',
+  'revenue',
   'co_funding',
+  'matching_funds',
+  'project_requirement',
+  'required_document',
+  'certification',
+  'exclusion',
   'other',
 ]);
 
@@ -175,6 +231,10 @@ export type OrganisationType = (typeof organisationType.enumValues)[number];
 export type OrganisationMemberRole = (typeof organisationMemberRole.enumValues)[number];
 export type MembershipStatus = (typeof membershipStatus.enumValues)[number];
 export type FundingType = (typeof fundingType.enumValues)[number];
+export type FundingModel = (typeof fundingModel.enumValues)[number];
+export type FundingCertainty = (typeof fundingCertainty.enumValues)[number];
+export type DataConfidence = (typeof dataConfidence.enumValues)[number];
+export type BusinessStage = (typeof businessStage.enumValues)[number];
 export type ProviderType = (typeof providerType.enumValues)[number];
 export type SourceKind = (typeof sourceKind.enumValues)[number];
 export type GeographicScope = (typeof geographicScope.enumValues)[number];

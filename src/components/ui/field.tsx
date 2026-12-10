@@ -154,6 +154,38 @@ export function SelectField({
   );
 }
 
+type CheckboxFieldProps = {
+  label: string;
+  name: string;
+  defaultChecked?: boolean;
+  hint?: string;
+};
+
+export function CheckboxField({ label, name, defaultChecked, hint }: CheckboxFieldProps) {
+  const describedBy = hint ? `${name}-hint` : undefined;
+
+  return (
+    <div className="space-y-1">
+      <label htmlFor={name} className="flex items-start gap-2.5 text-sm text-cream">
+        <input
+          id={name}
+          name={name}
+          type="checkbox"
+          defaultChecked={defaultChecked}
+          aria-describedby={describedBy}
+          className="mt-0.5 h-4 w-4 shrink-0 rounded-sm border border-line bg-ink-900 accent-gold-500"
+        />
+        <span>{label}</span>
+      </label>
+      {hint ? (
+        <p id={`${name}-hint`} className="pl-6 text-xs text-muted">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function HiddenInput({ name, value }: { name: string; value: string }) {
   return <input type="hidden" name={name} value={value} />;
 }

@@ -68,6 +68,8 @@ export type ActionResult = {
   message?: string;
   fieldErrors?: Record<string, string[]>;
   notice?: string;
+  /** Supporting lines, such as publication blockers. */
+  details?: string[];
 };
 
 export const IDLE_RESULT: ActionResult = { status: 'idle' };

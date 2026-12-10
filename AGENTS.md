@@ -69,8 +69,18 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
 - **Errors are typed outcomes.** Database failures map to `unconfigured` / `unavailable` /
   `not_found`; never render an empty list when the real state is "no database".
 - **Money:** `numeric(18,2)` in SQL, strings in TypeScript, formatted only through
-  `src/lib/money.ts`. Always carry an explicit currency; never assume NGN.
+  `src/lib/money.ts`. Always carry an explicit currency; never assume NGN. A record has either a
+  range (`amount_min`/`amount_max`) or a fixed amount (`amount_fixed`), never both.
 - **Dates:** `timestamptz` everywhere; format with UTC in `src/lib/money.ts` for stable rendering.
+  Provider deadlines are entered as wall-clock time plus an IANA zone and converted with
+  `src/lib/datetime.ts`; never interpret a deadline in the server's own timezone.
+- **Lifecycle is data.** `src/modules/opportunities/lifecycle.ts` owns the transition table,
+  editable states and critical-field list. Services and pages ask it; they never re-implement the
+  rules. Adding a status means adding transitions and tests, not an `if` in a page.
+- **Blockers are computed.** `publishBlockers()` in `src/modules/opportunities/validation.ts` is the
+  single source of publication preconditions. Approval refuses while it returns anything.
+- **Two histories.** Every staff mutation writes `opportunity_revisions` (domain history) and
+  `audit_events` (security trail) in the same call. Do not add one without the other.
 
 ## 5. Security rules
 
@@ -96,6 +106,21 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
 - Data-backed e2e specs run `test.describe.configure({ mode: 'serial' })` because fixtures are
   shared; keep fixture names prefixed with `e2e-fixture-` and clean them up in `afterAll`.
 
+## 6a. Opportunity content rules
+
+- Only staff with the right capability may create, edit, verify, approve, moderate or manage
+  taxonomy. There is no provider self-service yet.
+- Record only what the provider published. Blank is correct for unknown values; never infer an
+  amount, deadline or eligibility rule.
+- A published record must have a source, a summary of at least 20 characters, at least one applicant
+  type or eligibility requirement, and a deadline that has not passed.
+- Editing a critical field on a published record returns it to `in_review` and marks verification
+  `stale` in the same transaction. Do not "helpfully" keep it published.
+- `ai_summary` is generated text. It never satisfies verification, never becomes the public
+  description, and must be labelled as generated wherever it is shown.
+- Eligibility `structured` keys are a closed vocabulary (see `structuredValueSchema`). Adding a key
+  means adding it there and to the matching engine's tests.
+
 ## 7. Known pitfalls
 
 - **404 status and Suspense:** `app/opportunities/loading.tsx` must stay inside the
@@ -104,6 +129,15 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
 - **Drizzle error messages:** driver errors are wrapped as `Failed query: ...`; the PostgreSQL
   constraint name lives on `error.cause`. Use the `errorText`/`expectConstraintFailure` helpers in
   `tests/integration/schema.test.ts`.
+- **Enum additions and migrations:** `drizzle-kit` emits `ALTER TYPE … ADD VALUE` statements. They
+  are safe inside the migration transaction as long as no statement _uses_ the new value, so keep
+  comparisons as `::text` in check constraints. Renaming a generated migration also requires editing
+  the `tag` in `drizzle/meta/_journal.json`.
+- **Audit entity ids are UUIDs.** A non-UUID identifier (such as a funding-type code) belongs in the
+  audit `metadata`, not in `entity_id`.
+- **Playwright label collisions:** `getByLabel` matches substrings, so "Currency" also matches
+  "Programme budget currency". Use `{ exact: true }` where labels overlap, and assert status text
+  with `getByText` because several `role="status"` banners can be on a page at once.
 - **Environment typing:** use `Record<string, string | undefined>` for injectable env objects;
   `NodeJS.ProcessEnv` requires `NODE_ENV` and breaks simple test objects.
 - **Two database drivers:** runtime uses `node-postgres`; tests use PGlite. Domain code depends on
@@ -140,6 +174,21 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
 - Milestone 1 complete: foundation, domain model, permission model, public shell, tests, docs.
 - Milestone 2 complete: authentication, sessions, email verification, password reset, organisations,
   memberships, invitations, role enforcement, rate limiting, CSRF, audit logging, account UI.
+- Milestone 3 complete: funding intelligence model (17 funding types with managed definitions,
+  funding model/certainty, fixed or range awards, equity/interest/repayment terms, programme budgets,
+  award counts, duration, IANA deadline zones), structured eligibility rules, lifecycle state
+  machine with computed publication blockers, `opportunity_revisions`, verification records,
+  revalidation on critical edits, withdrawal with reason, expiry sweep, staff queue/record/taxonomy
+  UI and new create/update/verify/approve/moderate/taxonomy capabilities.
+- Milestone 3 conventions future work must keep:
+  - Extend `src/modules/opportunities/*` and `src/modules/taxonomy/*`; do not create a parallel
+    opportunity store or a second taxonomy.
+  - Reuse `publishBlockers()`, `availableActions()` and `canTransition()` instead of writing new
+    permission or transition logic in pages or actions.
+  - Any new opportunity column that changes what applicants rely on belongs in `CRITICAL_FIELDS`,
+    so editing it reopens review.
+  - Providers and sources are still created outside the UI; publication without a source must stay
+    blocked until milestone 5 adds management.
 - Milestone 2 conventions future work must keep:
   - Every mutation is a server action in `src/app/actions/*` that calls `guardCsrf(formData)` first,
     then a service in `src/modules/*`. No business logic in components.
@@ -154,7 +203,8 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   - Email has no provider yet. `dev_email_outbox` stores messages for tests and development and is
     refused unless `ALLOW_EMAIL_OUTBOX=true`. Never report an email as sent when
     `delivery.delivered` is false.
-- Next: milestone 3 — opportunity database, taxonomy and eligibility model. Extend the existing
-  `opportunities` tables and modules; do not create a parallel opportunity store.
-- Deliberately absent until their milestones: opportunity ingestion, AURIELA runtime, billing,
-  provider portals, A.E. integration, administration console beyond platform roles.
+- Next: milestone 4 — public catalogue, search and discovery. Extend `src/modules/discovery` and the
+  catalogue pages; keep the public read path restricted to published, verified, non-deleted records.
+- Deliberately absent until their milestones: provider/source management UI and ingestion, AURIELA
+  runtime, eligibility matching, billing, provider portals, A.E. integration, full administration
+  console.

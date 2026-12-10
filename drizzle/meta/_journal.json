@@ -15,6 +15,13 @@
       "when": 1796936848890,
       "tag": "0001_identity_and_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796938880205,
+      "tag": "0002_funding_intelligence",
+      "breakpoints": true
     }
   ]
 }

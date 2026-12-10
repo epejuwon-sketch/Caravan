@@ -45,10 +45,22 @@ account and organisation UI, and integration plus browser coverage.
 Deliberate limits carried forward: no email provider (messages only reach `dev_email_outbox` when
 explicitly enabled), no 2FA/SSO, and no administration console for suspension until milestone 9.
 
-### 3 — Opportunity database and taxonomy
+### 3 — Opportunity database and taxonomy (complete)
 
-Opportunity CRUD with validation, category hierarchy, funding types, eligibility requirement
-editor, draft/review/publish workflow wired to `publishBlockers` and the database constraint.
+Funding intelligence data model: seventeen funding types with operator-managed definitions, a
+funding model and certainty vocabulary, exact-decimal amounts with per-record currency, fixed or
+range awards, equity, interest, repayment and disbursement terms, programme budgets, award counts,
+funding duration, multi-country geography and IANA deadline zones. Structured eligibility rules
+(category, statement, explanation, JSON value, mandatory or exclusion) validated against a closed
+vocabulary. A pure lifecycle state machine with computed publication blockers, append-only
+`opportunity_revisions`, verification records, revalidation of published records on critical edits,
+withdrawal with a required reason and an expiry sweep. Staff queue, record form, eligibility editor,
+history and taxonomy management pages, guarded by new create/update/verify/approve/moderate/taxonomy
+capabilities.
+
+Deliberate limits carried forward: providers and sources are not yet manageable in the UI (milestone
+5/10), eligibility values are stored but not evaluated (milestone 7), and expiry is a manual action
+until the automation milestone.
 
 ### 4 — Public catalogue and discovery
 

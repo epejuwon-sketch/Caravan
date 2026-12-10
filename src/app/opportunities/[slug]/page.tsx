@@ -9,6 +9,7 @@ import { formatAmountRange, formatDate, formatDeadline } from '@/lib/money';
 import { loadOpportunity } from '@/modules/opportunities/catalogue';
 import {
   APPLICANT_TYPE_LABELS,
+  FUNDING_MODEL_LABELS,
   GEOGRAPHIC_SCOPE_LABELS,
   fundingTypeLabel,
 } from '@/modules/opportunities/labels';
@@ -78,9 +79,28 @@ export default async function OpportunityDetailPage({ params }: RouteParams) {
   const amount = formatAmountRange({
     amountMin: opportunity.amountMin,
     amountMax: opportunity.amountMax,
+    amountFixed: opportunity.amountFixed,
     currencyCode: opportunity.currencyCode,
     isEstimate: opportunity.amountIsEstimate,
   });
+
+  const optionalFacts = [
+    opportunity.fundingModel
+      ? { label: 'Funding model', value: FUNDING_MODEL_LABELS[opportunity.fundingModel] }
+      : null,
+    opportunity.equityPercent
+      ? { label: 'Equity', value: `${Number(opportunity.equityPercent)}%` }
+      : null,
+    opportunity.loanInterestRatePercent
+      ? { label: 'Interest rate', value: `${Number(opportunity.loanInterestRatePercent)}%` }
+      : null,
+    opportunity.awardsAvailable !== null
+      ? { label: 'Awards available', value: opportunity.awardsAvailable.toLocaleString('en-GB') }
+      : null,
+    opportunity.fundingDurationMonths
+      ? { label: 'Duration', value: `${opportunity.fundingDurationMonths} months` }
+      : null,
+  ].filter((fact): fact is { label: string; value: string } => fact !== null);
 
   const facts = [
     { label: 'Funding type', value: fundingTypeLabel(opportunity.fundingType) },
@@ -94,6 +114,7 @@ export default async function OpportunityDetailPage({ params }: RouteParams) {
     },
     { label: 'Category', value: opportunity.categoryName ?? 'Uncategorised' },
     { label: 'Last verified', value: formatDate(opportunity.lastVerifiedAt) ?? 'Not recorded' },
+    ...optionalFacts,
   ];
 
   return (
@@ -110,7 +131,7 @@ export default async function OpportunityDetailPage({ params }: RouteParams) {
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="gold">{fundingTypeLabel(opportunity.fundingType)}</Badge>
               <VerificationBadge status={opportunity.verificationStatus} />
-              {opportunity.amountIsEstimate ? (
+              {opportunity.amountIsEstimate || opportunity.fundingCertainty === 'estimated' ? (
                 <Badge variant="muted">Amount is indicative</Badge>
               ) : null}
             </div>
@@ -154,8 +175,20 @@ export default async function OpportunityDetailPage({ params }: RouteParams) {
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-medium text-cream">{requirement.label}</span>
-                      <Badge variant={requirement.isMandatory ? 'gold' : 'muted'}>
-                        {requirement.isMandatory ? 'Mandatory' : 'Preferred'}
+                      <Badge
+                        variant={
+                          requirement.isExclusion
+                            ? 'danger'
+                            : requirement.isMandatory
+                              ? 'gold'
+                              : 'muted'
+                        }
+                      >
+                        {requirement.isExclusion
+                          ? 'Exclusion'
+                          : requirement.isMandatory
+                            ? 'Mandatory'
+                            : 'Preferred'}
                       </Badge>
                     </div>
                     {requirement.description ? (

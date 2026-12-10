@@ -14,7 +14,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { subscriptionTier } from './enums';
+import { fundingType, subscriptionTier } from './enums';
 
 /**
  * Reference data: regions, currencies, countries, opportunity categories and
@@ -77,6 +77,24 @@ export const opportunityCategories = pgTable(
     index('opportunity_categories_parent_idx').on(t.parentId),
     check('opportunity_categories_slug_format', sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
   ],
+);
+
+/**
+ * Presentation and availability for each funding type. The enum remains the
+ * vocabulary; this table carries the label, description, status and ordering
+ * that staff manage without a code change.
+ */
+export const fundingTypeDefinitions = pgTable(
+  'funding_type_definitions',
+  {
+    code: fundingType('code').primaryKey(),
+    label: text('label').notNull(),
+    description: text('description'),
+    isActive: boolean('is_active').notNull().default(true),
+    sortOrder: integer('sort_order').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('funding_type_definitions_active_idx').on(t.isActive, t.sortOrder)],
 );
 
 export const subscriptionPlans = pgTable(
