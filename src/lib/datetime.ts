@@ -94,3 +94,29 @@ export function utcToWallClock(instant: Date | null | undefined, timeZone?: stri
   const hour = read('hour') === '24' ? '00' : read('hour');
   return `${read('year')}-${read('month')}-${read('day')}T${hour}:${read('minute')}`;
 }
+
+/**
+ * Formats a deadline in the timezone the provider states, so a public page never
+ * implies a different closing moment than the official notice. Falls back to UTC
+ * when the record has no zone or the zone is not a valid IANA name.
+ */
+export function formatDeadlineWithZone(
+  instant: Date | null | undefined,
+  timeZone?: string | null,
+): { date: string; zone: string } | null {
+  if (!instant) return null;
+
+  const zone = timeZone && isValidTimezoneName(timeZone) ? timeZone : 'UTC';
+  const formatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: zone,
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZoneName: 'short',
+  });
+
+  return { date: formatter.format(instant), zone };
+}

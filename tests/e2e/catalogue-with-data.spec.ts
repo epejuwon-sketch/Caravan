@@ -11,8 +11,10 @@ const databaseUrl = process.env.E2E_DATABASE_URL;
 const FIXTURE = {
   providerSlug: 'e2e-fixture-provider',
   publishedSlug: 'e2e-fixture-published-grant',
+  fixedSlug: 'e2e-fixture-fixed-award',
   draftSlug: 'e2e-fixture-draft-grant',
   publishedTitle: 'E2E Fixture Published Grant',
+  fixedTitle: 'E2E Fixture Fixed Award',
   draftTitle: 'E2E Fixture Draft Grant',
   officialUrl: 'https://provider.example.org/e2e-fixture/apply',
   sourceUrl: 'https://provider.example.org/e2e-fixture',
@@ -22,7 +24,7 @@ let client: Client;
 
 async function cleanup(): Promise<void> {
   await client.query('delete from opportunities where slug = any($1)', [
-    [FIXTURE.publishedSlug, FIXTURE.draftSlug],
+    [FIXTURE.publishedSlug, FIXTURE.fixedSlug, FIXTURE.draftSlug],
   ]);
   await client.query('delete from opportunity_sources where name = $1', ['E2E fixture source']);
   await client.query('delete from funding_providers where slug = $1', [FIXTURE.providerSlug]);
@@ -77,6 +79,27 @@ test.describe('catalogue backed by a real database', () => {
 
     await client.query(
       `insert into opportunities (
+         slug, title, summary, funding_type, provider_id, source_id, currency_code,
+         amount_fixed, geographic_scope, country_code, applicant_types, closes_at,
+         deadline_timezone, official_url, verification_status, publication_status,
+         last_verified_at, published_at, reviewed_at, submitted_at
+       ) values (
+         $1, $2, 'A fixture with a single stated award amount.', 'grant', $3, $4, 'NGN',
+         '750000.00', 'national', 'NG', array['sme']::applicant_type[],
+         now() + interval '45 days', 'Africa/Lagos', $5, 'verified', 'published',
+         now(), now(), now(), now()
+       )`,
+      [
+        FIXTURE.fixedSlug,
+        FIXTURE.fixedTitle,
+        providerId,
+        sourceId,
+        'https://provider.example.org/e2e-fixture/fixed',
+      ],
+    );
+
+    await client.query(
+      `insert into opportunities (
          slug, title, funding_type, provider_id, source_id, currency_code,
          amount_min, geographic_scope, country_code, applicant_types, official_url,
          verification_status, publication_status
@@ -103,6 +126,14 @@ test.describe('catalogue backed by a real database', () => {
     await expect(card.getByText('Verified source')).toBeVisible();
     await expect(card.getByText('₦500,000 – ₦2,500,000')).toBeVisible();
     await expect(card.getByText('E2E Fixture Provider')).toBeVisible();
+  });
+
+  test('shows a single stated award amount on the card', async ({ page }) => {
+    await page.goto('/opportunities?q=E2E%20Fixture%20Fixed');
+
+    const card = page.getByRole('article').filter({ hasText: FIXTURE.fixedTitle });
+    await expect(card).toBeVisible();
+    await expect(card.getByText('₦750,000')).toBeVisible();
   });
 
   test('never lists a draft or unverified opportunity', async ({ page }) => {
@@ -133,14 +164,15 @@ test.describe('catalogue backed by a real database', () => {
     await expect(applyLink).toHaveAttribute('rel', 'noopener noreferrer');
     await expect(applyLink).toHaveAttribute('target', '_blank');
 
-    await expect(page.getByText(/CARAVAN does not submit applications/i)).toBeVisible();
+    await expect(page.getByText(/CARAVAN does not submit applications/i).first()).toBeVisible();
   });
 
   test('filters by funding type using real records', async ({ page }) => {
     await page.goto('/opportunities?type=grant');
     await expect(page.getByText(FIXTURE.publishedTitle)).toBeVisible();
 
-    await page.goto('/opportunities?type=loan');
+    // Scoped to this fixture's title so other spec files' records cannot satisfy it.
+    await page.goto('/opportunities?q=E2E%20Fixture&type=loan');
     await expect(
       page.getByRole('heading', { name: 'No opportunities match these filters' }),
     ).toBeVisible();

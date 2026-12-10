@@ -132,6 +132,58 @@ Decisions worth knowing:
 - **Currency is per record.** Amounts are exact decimals with a currency code; nothing assumes the
   naira, and a programme budget can use a different currency from the award.
 
+## 4c. Discovery architecture (milestone 4)
+
+```
+src/app/opportunities/(catalogue)/page.tsx   searchParams → parse → service → render
+src/app/opportunities/[slug]/page.tsx        full public record + provenance panel
+src/components/catalogue/
+  filter-form.tsx   server-rendered GET form (works without JavaScript)
+  filter-panel.tsx  grouped facets; pure links, no client state
+  active-filters.tsx  removable chips for every applied filter
+  sort-select.tsx   GET form that preserves the other filters
+  pagination.tsx    numbered pages with rel=prev/next
+src/modules/discovery/
+  search-params.ts  the whole public vocabulary: parse, serialise, build links
+  labels.ts         display labels for statuses, sorts and funding models
+src/modules/opportunities/
+  repository.ts     searchPublishedOpportunities(): filters, ranking, paging, totals
+  catalogue.ts      outcome mapping (ok | unconfigured | unavailable | not_found)
+```
+
+Decisions worth knowing:
+
+- **URL is the state.** Every filter, sort and page lives in the query string, so a view can be
+  shared, bookmarked and crawled. The form is a plain `GET` form; the whole catalogue works with
+  JavaScript disabled.
+- **Parsing is total, not optimistic.** `parseCatalogueSearchParams` never throws. It drops values
+  that are not in the vocabulary (unknown funding type, malformed country code, bad date) and
+  returns the list of keys it rejected, which the page renders as a visible warning. Nothing invalid
+  reaches the database.
+- **Amount filters require a currency.** Comparing amounts across currencies would be a lie, so a
+  min/max without a currency is rejected with an explanation instead of silently ignored.
+- **Unknown is not zero.** Amount filters, amount sorting and the "Not stated" panel all treat a
+  missing figure as missing. A record with no published amount never matches an amount filter and
+  always sorts last.
+- **Search is index-backed.** `opportunities.search_vector` is a generated weighted `tsvector`
+  (title and summary A, description B, eligibility summary C) with a GIN index. User input is
+  tokenised into `term:*` prefix queries; every tsquery operator is stripped, so `!`, `&`, `|` and
+  parentheses cannot change the query's meaning.
+- **Provider and category names are resolved first.** The term is matched against the small
+  reference tables, then the resulting ids are OR-ed with the text predicate. Passing ids (rather
+  than an ILIKE join) lets the planner build a bitmap OR over the GIN and btree indexes instead of
+  scanning every opportunity. Measured on 20,000 rows: full-text search 1.97 ms, text-or-provider
+  1.76 ms, both via index scans.
+- **Ranking is explicit.** `ts_rank_cd × 4` plus boosts for a title, provider or category match, so
+  an exact provider hit is not buried under a long description that merely mentions the word.
+- **Filtering happens in SQL, counting too.** The list and the total come from the same predicate,
+  so "showing 1–24 of 87" is always derived from the rows that exist.
+- **Crawl rules follow content, not vanity.** Filtered or paginated views send `noindex, follow`
+  and a canonical URL without query parameters; the unfiltered first page is indexable.
+- **Detail pages state what is missing.** A record without an amount, deadline, provider,
+  requirements or document list says so in a "Not stated in this record" panel instead of leaving
+  blank fields that look like zero or "not applicable".
+
 ## 5. Rendering and failure strategy
 
 - The catalogue and home status panel are `dynamic = 'force-dynamic'`: they must reflect live
@@ -166,7 +218,21 @@ publication gate enforced in both code and the database. Full detail in
 - **Billing**: plan catalogue and `subscription_plans` table exist; provider, subscriptions and
   entitlements are milestone 11.
 
-## 8. Known limitations (end of milestone 3)
+## 8. Known limitations (end of milestone 4)
+
+Discovery:
+
+- Search covers title, summary, description and eligibility summary, plus provider and category
+  names. It does not search requirement text, documents or provider descriptions.
+- Trigram indexing for mid-word matching is not installed: `pg_trgm` is unavailable in PGlite, which
+  the test suite runs on. Prefix search covers the common case; a trigram index is a production-only
+  optimisation to revisit when the catalogue outgrows the current plan.
+- Facet counts are not shown next to each filter option yet; facet lists come from the visible
+  catalogue but are not narrowed by the current selection.
+- Region, funding model, provider and currency are single-select; funding types, categories,
+  countries and applicant types accept multiple values.
+
+Carried over from earlier milestones:
 
 - No email provider is implemented. Verification, reset and invitation messages are only stored in
   `dev_email_outbox` when `ALLOW_EMAIL_OUTBOX=true`; otherwise the UI states that nothing was sent.
@@ -181,9 +247,8 @@ publication gate enforced in both code and the database. Full detail in
 - Content-Security-Policy allows inline scripts because Next injects its bootstrap script without
   a nonce. A nonce-based policy is scheduled for the hardening milestone.
 - No object storage exists; `documents` holds metadata only and uploads are not enabled.
-- No email provider; notifications are stored in the database only, and no email is sent.
-- The integration test suite runs on PGlite (PostgreSQL 17-compatible). Production migrations were
-  additionally verified against a real PostgreSQL 17 server in this milestone.
+- The integration test suite runs on PGlite (PostgreSQL 17-compatible). Migrations were also applied
+  to a real PostgreSQL 17.12 server, where the query plans in this document were measured.
 - Opportunity records can only be created by staff. There is no provider self-service portal yet
   (milestone 10) and no bulk ingestion (milestone 5); records are entered by hand from a verified
   source.
@@ -206,6 +271,14 @@ eligibility validation, wall-clock deadline conversion and funding vocabulary, p
 integration tests for authorisation, draft creation, slug collisions, review, verification,
 withdrawal, expiry, revalidation on critical edits, structured eligibility, taxonomy cycles and the
 audit trail. Browser coverage publishes a record end to end and then withdraws it.
+
+Milestone 4 adds the discovery layer: 27 parser unit tests, 11 query-helper unit tests, 39 PGlite
+integration tests (visibility, search, every filter, sorting, pagination, facets, detail reads) and
+13 browser tests covering search, filters, sorting, invalid-filter reporting, crawl rules, the
+detail page and the 404 for unpublished records. Query plans were measured on PostgreSQL 17.12 with
+20,000 synthetic rows: full-text search 1.97 ms (GIN bitmap scan), text-or-provider 1.76 ms (bitmap
+OR over the GIN and provider indexes), highest-award sort 0.04 ms (expression index), deadline sort
+0.18 ms (partial index).
 
 Milestone 2 adds 36 unit tests (password hashing and policy, tokens, CSRF, session policy, rate
 limit keys, invitation validation, database client pooling) and 41 PGlite integration tests (auth

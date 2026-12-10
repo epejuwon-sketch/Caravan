@@ -30,6 +30,14 @@ const EXPECTED_TABLES = [
   'users',
 ];
 
+/** Indexes the catalogue depends on; a missing one silently degrades every search. */
+const EXPECTED_INDEXES = [
+  'opportunities_search_idx',
+  'opportunities_public_newest_idx',
+  'opportunities_public_deadline_idx',
+  'opportunities_applicant_types_idx',
+];
+
 async function main(): Promise<void> {
   if (!isDatabaseConfigured()) {
     console.error('DATABASE_URL is not set; cannot verify the live schema.');
@@ -48,6 +56,18 @@ async function main(): Promise<void> {
   console.log(`Public tables found: ${present.size}`);
   if (missing.length > 0) {
     console.error(`Missing tables: ${missing.join(', ')}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  const indexRows = await db.execute<{ indexname: string }>(
+    sql`select indexname from pg_indexes where schemaname = 'public'`,
+  );
+  const indexes = new Set(indexRows.rows.map((row) => row.indexname));
+  const missingIndexes = EXPECTED_INDEXES.filter((index) => !indexes.has(index));
+
+  if (missingIndexes.length > 0) {
+    console.error(`Missing indexes: ${missingIndexes.join(', ')}`);
     process.exitCode = 1;
     return;
   }

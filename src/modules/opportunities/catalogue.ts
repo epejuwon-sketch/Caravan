@@ -1,18 +1,27 @@
 import { DatabaseNotConfiguredError, getDb } from '@/server/db/client';
 import type { AppDatabase } from '@/server/db/types';
+import type { CatalogueSearch } from '@/modules/discovery/search-params';
 import {
   countPublishedOpportunities,
   findPublishedOpportunityBySlug,
+  listCatalogueFacets,
   listEligibilityRequirements,
-  listPublishedOpportunities,
-  type CatalogueFilters,
+  searchPublishedOpportunities,
+  type CatalogueFacets,
   type EligibilityRequirement,
   type OpportunityDetail,
   type OpportunityListItem,
 } from './repository';
 
 export type CatalogueOutcome =
-  | { status: 'ok'; opportunities: OpportunityListItem[] }
+  | {
+      status: 'ok';
+      opportunities: OpportunityListItem[];
+      total: number;
+      page: number;
+      pageSize: number;
+      facets: CatalogueFacets;
+    }
   | { status: 'unconfigured' }
   | { status: 'unavailable' };
 
@@ -30,13 +39,23 @@ function logFailure(scope: string, error: unknown): void {
 }
 
 export async function loadCatalogue(
-  filters: CatalogueFilters,
+  search: CatalogueSearch,
   db: AppDatabase | null = null,
 ): Promise<CatalogueOutcome> {
   try {
     const database = db ?? getDb();
-    const opportunities = await listPublishedOpportunities(database, filters);
-    return { status: 'ok', opportunities };
+    const [result, facets] = await Promise.all([
+      searchPublishedOpportunities(database, search),
+      listCatalogueFacets(database),
+    ]);
+    return {
+      status: 'ok',
+      opportunities: result.items,
+      total: result.total,
+      page: result.page,
+      pageSize: result.pageSize,
+      facets,
+    };
   } catch (error) {
     if (error instanceof DatabaseNotConfiguredError) {
       return { status: 'unconfigured' };

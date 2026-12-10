@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isValidTimezoneName, utcToWallClock, wallClockToUtc } from '@/lib/datetime';
+import {
+  formatDeadlineWithZone,
+  isValidTimezoneName,
+  utcToWallClock,
+  wallClockToUtc,
+} from '@/lib/datetime';
 
 describe('deadline wall-clock conversion', () => {
   it('treats an unzoned value as UTC', () => {
@@ -51,5 +56,33 @@ describe('deadline wall-clock conversion', () => {
   it('renders an empty value for missing dates', () => {
     expect(utcToWallClock(null)).toBe('');
     expect(utcToWallClock(undefined, 'Africa/Lagos')).toBe('');
+  });
+});
+
+describe('deadline formatting', () => {
+  const instant = new Date('2026-03-31T22:30:00Z');
+
+  it('formats the deadline in the zone the provider stated', () => {
+    const formatted = formatDeadlineWithZone(instant, 'Africa/Lagos');
+    expect(formatted?.zone).toBe('Africa/Lagos');
+    // 22:30 UTC on 31 March is 23:30 in Lagos, still the same calendar day.
+    expect(formatted?.date).toContain('31 Mar 2026');
+    expect(formatted?.date).toContain('23:30');
+  });
+
+  it('falls back to UTC when the record has no zone', () => {
+    const formatted = formatDeadlineWithZone(instant, null);
+    expect(formatted?.zone).toBe('UTC');
+    expect(formatted?.date).toContain('22:30');
+  });
+
+  it('ignores a zone that is not a valid IANA name', () => {
+    const formatted = formatDeadlineWithZone(instant, 'Not/AZone');
+    expect(formatted?.zone).toBe('UTC');
+    expect(formatted?.date).toContain('22:30');
+  });
+
+  it('returns null when there is no deadline', () => {
+    expect(formatDeadlineWithZone(null, 'Africa/Lagos')).toBeNull();
   });
 });

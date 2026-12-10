@@ -183,6 +183,27 @@ user real money and time. The controls are therefore enforced in depth rather th
 - **Wall-clock deadlines.** Provider deadlines are converted from the provider's stated IANA zone to
   UTC, so a deadline is never shifted by the server's own timezone.
 
+## 7b. Public discovery exposure (milestone 4)
+
+The catalogue is the only unauthenticated surface that reads opportunity data, so its rules are
+narrow and enforced in one place — `publishedConditions` in `repository.ts`:
+
+- Only `published`, `verified`, non-deleted records are readable. The database constraint
+  `opportunities_published_requires_verification` makes "published but unverified" unrepresentable,
+  so the code rule and the data rule cannot disagree.
+- Detail pages use the same predicate. An unpublished slug returns a real 404, never a "not yet
+  available" page that would confirm the record exists.
+- Facet lists are built from the visible catalogue only, so a filter can never reveal the name of a
+  provider, country or currency that only appears on an unpublished record.
+- Search input is tokenised and re-serialised; tsquery operators, SQL wildcards and quotes are
+  stripped before the term becomes a prefix query. User text is always a bound parameter.
+- Query parameters are validated against a closed vocabulary. Unknown or malformed values are
+  dropped and reported to the user; they never reach the database.
+- Filtered and paginated views send `noindex, follow` and a canonical URL without parameters, so
+  crawlers do not index thousands of near-duplicate filter permutations.
+- The detail page shows provenance (source name, last verified date, official link) and states
+  explicitly that CARAVAN does not submit applications or process payments.
+
 ## 8. File uploads (milestone 8)
 
 Boundaries defined now:

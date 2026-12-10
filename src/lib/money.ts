@@ -72,8 +72,3 @@ export function formatDate(value: Date | string | null): string | null {
     timeZone: 'UTC',
   }).format(date);
 }
-
-export function formatDeadline(value: Date | string | null): string | null {
-  const formatted = formatDate(value);
-  return formatted ? `${formatted} (UTC)` : null;
-}

@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { VerificationBadge } from '@/components/verification-badge';
-import { formatAmountRange, formatDeadline } from '@/lib/money';
+import { formatDeadlineWithZone } from '@/lib/datetime';
+import { formatAmountRange } from '@/lib/money';
 import { fundingTypeLabel } from '@/modules/opportunities/labels';
 import type { OpportunityListItem } from '@/modules/opportunities/repository';
 
@@ -9,10 +10,11 @@ export function OpportunityCard({ opportunity }: { opportunity: OpportunityListI
   const amount = formatAmountRange({
     amountMin: opportunity.amountMin,
     amountMax: opportunity.amountMax,
+    amountFixed: opportunity.amountFixed,
     currencyCode: opportunity.currencyCode,
     isEstimate: opportunity.amountIsEstimate,
   });
-  const deadline = formatDeadline(opportunity.closesAt);
+  const deadline = formatDeadlineWithZone(opportunity.closesAt, opportunity.deadlineTimezone);
 
   return (
     <article className="group flex h-full flex-col gap-4 rounded-sm border border-line bg-ink-900 p-5 transition-colors hover:border-gold-600">
@@ -51,7 +53,7 @@ export function OpportunityCard({ opportunity }: { opportunity: OpportunityListI
         ) : null}
         <div className="flex items-baseline justify-between gap-4">
           <dt className="text-muted">Deadline</dt>
-          <dd className="text-cream">{deadline ?? 'Rolling / not stated'}</dd>
+          <dd className="text-cream">{deadline?.date ?? 'Rolling / not stated'}</dd>
         </div>
         <div className="flex items-baseline justify-between gap-4">
           <dt className="text-muted">Geography</dt>

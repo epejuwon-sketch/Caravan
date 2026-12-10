@@ -105,6 +105,8 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   function is cheap to call.
 - Data-backed e2e specs run `test.describe.configure({ mode: 'serial' })` because fixtures are
   shared; keep fixture names prefixed with `e2e-fixture-` and clean them up in `afterAll`.
+- Catalogue tests must cover the negative case as well as the positive one: an unpublished,
+  unverified or deleted record must not appear in results, facets, search or a detail read.
 
 ## 6a. Opportunity content rules
 
@@ -146,6 +148,17 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   handle `DatabaseNotConfiguredError`. The production build must never require a database.
 - **Next.js rewrites `tsconfig.json`** on build (JSX runtime, `.next/dev/types`). Keep those
   changes.
+- **Search predicates must stay indexable.** Never add an `ilike` on an `opportunities` column to
+  the catalogue's search `OR`: it turns every search into a sequential scan (measured: the GIN index
+  is abandoned as soon as one unindexable branch joins the OR). Match reference data by resolving
+  ids first and passing them to `inArray`, which the planner combines as a bitmap OR.
+- **Drizzle arrays in `sql` templates.** `${jsArray}` expands to a parameter list `($1, $2)`, which
+  cannot be cast to an array type. Use `sql.join` to build an explicit `ARRAY[...]` literal
+  (`enumArrayLiteral`) or `inArray`.
+- **`getByLabel` in Playwright matches substrings** — "Search" also matches the "Research funding"
+  checkbox. Use `{ exact: true }` or `getByRole('group', { name: … })` for fieldset legends.
+- **E2E specs share one database.** Scope assertions to your own fixtures (unique slug prefix plus
+  a `q=` term); never assert "no results" for a filter another spec could satisfy.
 
 ## 8. Style
 
@@ -180,6 +193,21 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   machine with computed publication blockers, `opportunity_revisions`, verification records,
   revalidation on critical edits, withdrawal with reason, expiry sweep, staff queue/record/taxonomy
   UI and new create/update/verify/approve/moderate/taxonomy capabilities.
+- Milestone 4 complete: public discovery. Generated weighted `tsvector` with a GIN index, 13
+  filters, 6 sort orders, relevance ranking, pagination with real totals, shareable canonical URLs,
+  `noindex` on filtered views, an honest "not stated in this record" panel on detail pages, and
+  partial/expression indexes for the public sort orders.
+- Milestone 4 conventions future work must keep:
+  - The catalogue vocabulary lives in `src/modules/discovery/search-params.ts`. Add a filter there
+    (parse, serialise, label) before touching the repository or the UI; pages never read raw
+    `searchParams`.
+  - `parseCatalogueSearchParams` returns `{ values, rejected }`. New filters must reject invalid
+    values instead of coercing them, and the page must keep reporting `rejected` to the user.
+  - Public reads go through `searchPublishedOpportunities` / `findPublishedOpportunityBySlug` so the
+    `publishedConditions` visibility rule stays in one place. Do not write a new public query.
+  - "Unknown" is never zero: a missing amount, deadline or provider must not match an amount or
+    date filter, must sort last, and must be named in the detail page's "not stated" panel.
+  - Amount filters require a currency. Do not add cross-currency comparison; there is no FX layer.
 - Milestone 3 conventions future work must keep:
   - Extend `src/modules/opportunities/*` and `src/modules/taxonomy/*`; do not create a parallel
     opportunity store or a second taxonomy.
@@ -208,3 +236,21 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
 - Deliberately absent until their milestones: provider/source management UI and ingestion, AURIELA
   runtime, eligibility matching, billing, provider portals, A.E. integration, full administration
   console.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

@@ -22,6 +22,20 @@
       "when": 1796938880205,
       "tag": "0002_funding_intelligence",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796940275615,
+      "tag": "0003_catalogue_search",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796944575817,
+      "tag": "0004_catalogue_award_index",
+      "breakpoints": true
     }
   ]
 }

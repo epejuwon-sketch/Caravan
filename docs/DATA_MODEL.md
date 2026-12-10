@@ -139,8 +139,35 @@ Together those constraints are the governance guarantee: no application bug, mig
 publish an unverified opportunity, publish without recording a review, or withdraw without a stated
 reason.
 
-Indexes cover publication status plus soft-delete, closing date, funding type, country and a GIN
-index on `applicant_types` for array filtering.
+### Search and catalogue indexes (milestone 4)
+
+`search_vector` is a stored generated `tsvector` built from the record itself:
+
+| Weight | Source columns        |
+| ------ | --------------------- |
+| A      | `title`, `summary`    |
+| B      | `description`         |
+| C      | `eligibility_summary` |
+
+Because it is generated, it can never drift from the text it indexes and no application code has to
+remember to update it. A GIN index (`opportunities_search_idx`) serves full-text search, and the
+catalogue also carries btree indexes on `category_id`, `provider_id`, `region_code`, `currency_code`
+and `funding_model` so facet filters stay index-backed.
+
+Three partial indexes cover the default catalogue orders for published rows only:
+
+| Index                               | Definition                                                       |
+| ----------------------------------- | ---------------------------------------------------------------- |
+| `opportunities_public_deadline_idx` | `closes_at` where published and not deleted                      |
+| `opportunities_public_newest_idx`   | `published_at desc nulls last` where published and not deleted   |
+| `opportunities_public_award_idx`    | `coalesce(amount_fixed, amount_max, amount_min) desc nulls last` |
+
+The award index is an expression index on the same `coalesce` the repository uses, so "highest
+award" reads the index instead of sorting the whole table (measured: 13.1 ms → 0.04 ms at 20,000
+rows).
+
+Plus the existing GIN index on `applicant_types` for array-overlap filtering and the publication
+status/soft-delete index.
 
 ### Eligibility model
 

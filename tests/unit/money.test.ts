@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmountRange, formatDate, formatDeadline } from '@/lib/money';
+import { formatAmountRange, formatDate } from '@/lib/money';
 
 describe('formatAmountRange', () => {
   it('returns null when no amount is published', () => {
@@ -83,13 +83,8 @@ describe('date formatting', () => {
     expect(formatDate(new Date('2026-03-31T23:30:00Z'))).toBe('31 Mar 2026');
   });
 
-  it('labels deadlines as UTC', () => {
-    expect(formatDeadline('2026-03-31T12:00:00Z')).toBe('31 Mar 2026 (UTC)');
-  });
-
   it('returns null for missing or invalid dates', () => {
     expect(formatDate(null)).toBeNull();
     expect(formatDate('not-a-date')).toBeNull();
-    expect(formatDeadline(null)).toBeNull();
   });
 });

@@ -10,7 +10,7 @@ honest report of what is and is not working.
 | 1   | Master foundation, product architecture and engineering baseline  | —         | Documented, tested foundation; domain model; permission model; honest public shell    |
 | 2   | Identity, authentication, organisations, roles and permissions    | 1         | Real sign-in, sessions, organisation membership lifecycle, enforced route protection  |
 | 3   | Opportunity database, taxonomy and eligibility model              | 1         | Admin-grade opportunity CRUD, category/funding taxonomy, structured eligibility       |
-| 4   | Public catalogue, search and discovery                            | 3         | Full-text search, advanced filters, pagination, saved searches                        |
+| 4   | Public catalogue, search and discovery                            | 3         | Full-text search, advanced filters, pagination, shareable URLs (complete)             |
 | 5   | Ingestion, source verification and provenance                     | 3         | Source registry, ingestion pipeline, verification queue, duplicate and fraud checks   |
 | 6   | AURIELA funding intelligence assistant                            | 3, 4      | Provider-agnostic assistant with citations, fact/suggestion separation and guardrails |
 | 7   | Eligibility matching and personalised recommendations             | 3, 4, 6   | Profile-driven matching, explainable eligibility gaps                                 |
@@ -62,10 +62,17 @@ Deliberate limits carried forward: providers and sources are not yet manageable 
 5/10), eligibility values are stored but not evaluated (milestone 7), and expiry is a manual action
 until the automation milestone.
 
-### 4 — Public catalogue and discovery
+### 4 — Public catalogue and discovery (complete)
 
-Full-text search, filters for type, applicant, country, amount range and deadline window,
-pagination, sorting, SEO metadata, accessible result states.
+Full-text search over a generated weighted `tsvector` with a GIN index; filters for funding type,
+category, country, region, applicant type, funding model, provider, currency, award range, deadline
+window and derived availability; four sort orders plus relevance; pagination with a real total;
+shareable, canonical URLs; verified-only visibility; and a detail page that names what the record
+does not state.
+
+Deliberate limits carried forward: saved searches and saved opportunities are milestone 8;
+facets do not yet show counts; mid-word matching has no trigram index because PGlite lacks
+`pg_trgm`; providers and sources are still not manageable in the UI (milestone 5/10).
 
 ### 5 — Ingestion and verification
 

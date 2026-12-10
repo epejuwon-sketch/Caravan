@@ -43,8 +43,10 @@ test.describe('public discovery', () => {
   test('invalid filters are reported instead of silently ignored', async ({ page }) => {
     await page.goto('/opportunities?type=bribe&country=NGA');
 
-    await expect(page.getByRole('status')).toContainText('Some filters were ignored');
-    await expect(page.getByRole('status')).toContainText('type');
+    await expect(page.getByRole('status')).toContainText(
+      'These filters were ignored because their values were not valid',
+    );
+    await expect(page.getByRole('status')).toContainText('funding type');
     await expect(page.getByRole('status')).toContainText('country');
   });
 
@@ -52,10 +54,12 @@ test.describe('public discovery', () => {
     await page.goto('/opportunities');
 
     const form = page.getByRole('form', { name: 'Filter opportunities' });
-    await expect(form.getByLabel('Search')).toBeVisible();
-    await expect(form.getByLabel('Funding type')).toBeVisible();
-    await expect(form.getByLabel('Applicant type')).toBeVisible();
-    await expect(form.getByLabel('Country')).toBeVisible();
+    await expect(
+      page.getByRole('search').getByRole('searchbox', { name: 'Search funding opportunities' }),
+    ).toBeVisible();
+    await expect(form.getByRole('group', { name: 'Funding type' })).toBeVisible();
+    await expect(form.getByRole('group', { name: 'Applicant type' })).toBeVisible();
+    await expect(form.getByRole('group', { name: 'Country' })).toBeVisible();
     await expect(form.getByRole('button', { name: 'Apply filters' })).toBeVisible();
   });
 

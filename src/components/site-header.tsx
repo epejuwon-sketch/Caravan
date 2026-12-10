@@ -60,9 +60,10 @@ export async function SiteHeader() {
               {viewer.status === 'authenticated' && csrfToken ? (
                 <SignOutButton csrfToken={csrfToken} />
               ) : (
+                // The compact CTA above already covers small screens.
                 <Link
                   href="/sign-in"
-                  className="text-sm font-semibold text-gold-300 hover:text-gold-200"
+                  className="hidden text-sm font-semibold text-gold-300 hover:text-gold-200 md:inline"
                 >
                   Sign in
                 </Link>
