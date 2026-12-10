@@ -1,0 +1,53 @@
+import { sql } from 'drizzle-orm';
+import { getDb, isDatabaseConfigured } from './client';
+
+const EXPECTED_TABLES = [
+  'applications',
+  'audit_events',
+  'countries',
+  'currencies',
+  'documents',
+  'eligibility_requirements',
+  'funding_providers',
+  'notifications',
+  'opportunities',
+  'opportunity_categories',
+  'opportunity_sources',
+  'organisation_members',
+  'organisations',
+  'regions',
+  'saved_opportunities',
+  'source_verifications',
+  'subscription_plans',
+  'users',
+];
+
+async function main(): Promise<void> {
+  if (!isDatabaseConfigured()) {
+    console.error('DATABASE_URL is not set; cannot verify the live schema.');
+    process.exitCode = 1;
+    return;
+  }
+
+  const db = getDb();
+  const rows = await db.execute<{ table_name: string }>(
+    sql`select table_name from information_schema.tables where table_schema = 'public' order by table_name`,
+  );
+
+  const present = new Set(rows.rows.map((row) => row.table_name));
+  const missing = EXPECTED_TABLES.filter((table) => !present.has(table));
+
+  console.log(`Public tables found: ${present.size}`);
+  if (missing.length > 0) {
+    console.error(`Missing tables: ${missing.join(', ')}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  console.log('Schema verification passed.');
+}
+
+main().catch((error: unknown) => {
+  console.error('Schema verification failed:', error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+});

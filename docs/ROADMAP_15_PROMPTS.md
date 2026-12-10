@@ -1,0 +1,114 @@
+# CARAVAN — 15-Milestone Delivery Roadmap
+
+Each milestone extends the existing implementation. No milestone restarts the project, replaces the
+stack without a recorded decision, or rebuilds a completed module. Every milestone ends with
+format, lint, typecheck, unit, integration, browser and production-build verification, plus an
+honest report of what is and is not working.
+
+| #   | Milestone                                                         | Builds on | Primary outcome                                                                       |
+| --- | ----------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------- |
+| 1   | Master foundation, product architecture and engineering baseline  | —         | Documented, tested foundation; domain model; permission model; honest public shell    |
+| 2   | Identity, authentication, organisations, roles and permissions    | 1         | Real sign-in, sessions, organisation membership lifecycle, enforced route protection  |
+| 3   | Opportunity database, taxonomy and eligibility model              | 1         | Admin-grade opportunity CRUD, category/funding taxonomy, structured eligibility       |
+| 4   | Public catalogue, search and discovery                            | 3         | Full-text search, advanced filters, pagination, saved searches                        |
+| 5   | Ingestion, source verification and provenance                     | 3         | Source registry, ingestion pipeline, verification queue, duplicate and fraud checks   |
+| 6   | AURIELA funding intelligence assistant                            | 3, 4      | Provider-agnostic assistant with citations, fact/suggestion separation and guardrails |
+| 7   | Eligibility matching and personalised recommendations             | 3, 4, 6   | Profile-driven matching, explainable eligibility gaps                                 |
+| 8   | Application workspace, deadlines and documents                    | 2, 3      | Application tracking, reminders, document upload with scanning and retention          |
+| 9   | Organisation dashboards, reviewer tools and administration        | 2, 5, 8   | Org dashboards, internal review workflow, platform admin console, audit viewer        |
+| 10  | Funding-provider, institutional and partner portals               | 3, 9      | Provider self-service listings, institutional workspaces, partner access              |
+| 11  | Subscription architecture, billing and monetisation               | 1, 2, 9   | Real plans, entitlements, payment provider, invoices, usage limits                    |
+| 12  | Analytics, reporting and opportunity intelligence                 | 5, 9, 11  | Aggregate analytics, funder reporting, data-quality intelligence                      |
+| 13  | Secure A.E. integration and connected administration              | 1, 9      | Scoped integration API, proposed actions, credential management, honest health status |
+| 14  | Security hardening, performance, automation and responsive polish | all       | Nonce CSP, rate limiting, load/perf work, CI automation, accessibility polish         |
+| 15  | Full-system audit, release verification and launch readiness      | all       | End-to-end audit, penetration test remediation, launch decision with evidence         |
+
+## Milestone details
+
+### 1 — Foundation (complete)
+
+Repository audit, product requirements, architecture decision record, module structure, domain
+model (18 tables), migration and seed tooling, permission model with organisation isolation, honest
+public catalogue and status panel, formatting/linting/type standards, unit + integration + browser
+tests, documentation and engineering rules.
+
+### 2 — Identity and organisations
+
+Authentication (provider choice recorded), sessions with revocation, invitations, organisation
+creation and membership management, role assignment, route and API guards using the existing
+permission matrix, audit events for every identity action, rate limiting on auth endpoints.
+
+### 3 — Opportunity database and taxonomy
+
+Opportunity CRUD with validation, category hierarchy, funding types, eligibility requirement
+editor, draft/review/publish workflow wired to `publishBlockers` and the database constraint.
+
+### 4 — Public catalogue and discovery
+
+Full-text search, filters for type, applicant, country, amount range and deadline window,
+pagination, sorting, SEO metadata, accessible result states.
+
+### 5 — Ingestion and verification
+
+Source registry, manual and scheduled ingestion, normalisation, duplicate detection, verification
+queue, reviewer sign-off, provenance history, staleness detection.
+
+### 6 — AURIELA
+
+Implement `FundingIntelligenceProvider`, server-side credentials, retrieval over verified records,
+citations, explicit "suggestion vs verified fact" labelling, refusal rules, conversation limits.
+
+### 7 — Eligibility matching
+
+Profile and organisation eligibility data, rule evaluation against structured requirements,
+explainable match scores, gap analysis, saved recommendations.
+
+### 8 — Application workspace
+
+Application lifecycle, internal deadlines, reminders, document upload with scanning, retention
+rules, checklist templates.
+
+### 9 — Organisation and administration
+
+Organisation dashboards, reviewer assignment and workflow, platform admin console, audit log
+viewer, user and organisation management, operational health.
+
+### 10 — Provider and partner portals
+
+Provider accounts, self-service opportunity submission, institutional workspaces, partner
+reporting, access boundaries between providers and applicants.
+
+### 11 — Subscriptions and billing
+
+Activate plans, entitlements, payment provider integration, invoices, dunning, usage limits,
+separation of free discovery from paid workflow features.
+
+### 12 — Analytics and intelligence
+
+Aggregate analytics, funder and organisation reporting, data-quality metrics, opportunity trend
+intelligence, privacy-preserving aggregation.
+
+### 13 — A.E. integration
+
+Implement the contract in [AE_INTEGRATION_CONTRACT.md](AE_INTEGRATION_CONTRACT.md): integration
+principals, scoped tokens, revocation, proposed actions, health checks and honest status.
+
+### 14 — Hardening and polish
+
+Nonce-based CSP, rate limiting everywhere, performance budgets, accessibility audit, responsive
+polish, CI automation, dependency and secret scanning.
+
+### 15 — Launch readiness
+
+Full-system audit, security review and remediation, performance verification, data-quality review,
+operational runbooks, go/no-go decision with evidence.
+
+## Standing rules for every milestone
+
+1. Inspect the repository and record the starting commit before changing anything.
+2. Extend existing modules; do not fork or duplicate them.
+3. Keep the permission matrix and organisation isolation intact.
+4. Never publish unverified opportunities, never fabricate data, never claim an unverified
+   integration.
+5. Add tests for new behaviour and keep the full suite green.
+6. Update documentation and `AGENTS.md` when conventions or architecture change.
