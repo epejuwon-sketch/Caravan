@@ -1,8 +1,8 @@
 # CARAVAN — Data Model
 
-Source of truth: `src/server/db/schema/*.ts`. Migrations: `drizzle/`. The model has 18 tables in
-milestone 1 — enough to support discovery, verification, workspace and administration without
-speculative tables for features that do not exist yet.
+Source of truth: `src/server/db/schema/*.ts`. Migrations: `drizzle/`. The model has 24 tables after
+milestone 2 — enough to support discovery, verification, authentication, organisations, workspace
+and administration without speculative tables for features that do not exist yet.
 
 ## 1. Relationship overview
 
@@ -10,6 +10,10 @@ speculative tables for features that do not exist yet.
 erDiagram
   REGIONS ||--o{ COUNTRIES : contains
   CURRENCIES ||--o{ COUNTRIES : used_by
+  USERS ||--o{ SESSIONS : authenticates
+  USERS ||--o{ EMAIL_VERIFICATION_TOKENS : proves
+  USERS ||--o{ PASSWORD_RESET_TOKENS : resets
+  ORGANISATIONS ||--o{ ORGANISATION_INVITATIONS : invites
   USERS ||--o{ ORGANISATION_MEMBERS : joins
   ORGANISATIONS ||--o{ ORGANISATION_MEMBERS : has
   ORGANISATIONS }o--|| COUNTRIES : located_in
@@ -52,6 +56,21 @@ erDiagram
 
 Organisation membership is the only source of organisation authority. A platform role never grants
 organisation-scope permission (see `src/modules/identity/permissions.ts`).
+
+Authentication tables (milestone 2):
+
+| Table                       | Purpose                                     | Key rules                                                                                                                                                                                         |
+| --------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions`                  | Server-side session records                 | Stores only the SHA-256 hash of the cookie token; `idle_expires_at` slides, `absolute_expires_at` never extends; `revoked_at`/`revoked_reason` for audit-friendly revocation                      |
+| `email_verification_tokens` | Single-use address confirmation             | Token hash only; 24 hour lifetime; `consumed_at` set on use; cascades with the user                                                                                                               |
+| `password_reset_tokens`     | Single-use password recovery                | Token hash only; 1 hour lifetime; `consumed_at` set on use; all sessions are revoked when one is consumed                                                                                         |
+| `organisation_invitations`  | Pending invitations to join an organisation | Bound to a normalised email address; role is restricted to `member`/`reviewer`/`admin`; single pending invitation per address enforced by a partial unique index; `expires_at` defaults to 7 days |
+| `rate_limit_buckets`        | Fixed-window counters for abuse limits      | Primary key `key` (`rule:identifier`); rows are prunable once `window_ends_at` has passed                                                                                                         |
+| `dev_email_outbox`          | Development/test stand-in for email         | Stores verification, reset and invitation bodies so tests can read one-time links; only written when `ALLOW_EMAIL_OUTBOX=true`; never used in production                                          |
+
+Invitation lifecycle: `pending` becomes `accepted`, `declined`, `revoked` or `expired`. Only an
+accepted invitation creates an `organisation_members` row, and it does so in the same transaction
+that marks the invitation accepted.
 
 ## 4. Funding and provenance
 
@@ -103,17 +122,20 @@ index on `applicant_types` for array filtering.
 
 ## 6. Ownership and access rules
 
-| Record                 | Owner                                  | Who may read                                                                                             | Who may write                                                |
-| ---------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `users`                | The user                               | The user; platform admins for support actions                                                            | The user (profile); platform admins (status/role)            |
-| `organisations`        | The organisation                       | Active members; platform admins                                                                          | Organisation owner/admin; platform admins                    |
-| `organisation_members` | The organisation                       | Active members; the member themselves                                                                    | Organisation owner/admin                                     |
-| `saved_opportunities`  | The user                               | The user only                                                                                            | The user only                                                |
-| `applications`         | The applicant user and/or organisation | Applicant; active organisation members per role                                                          | Applicant; organisation roles with `org.applications.manage` |
-| `documents`            | Uploader / organisation / application  | Owner, active organisation members, application owner                                                    | Owner and organisation roles with document permission        |
-| `notifications`        | The user                               | The user only                                                                                            | System services                                              |
-| `opportunities`        | The platform                           | Everyone once published and verified; staff before that                                                  | Reviewers and admins per permission matrix                   |
-| `audit_events`         | The platform                           | Platform roles with `platform.audit.read`; organisation roles with `org.audit.read` for their own events | Append-only through the audit module                         |
+| Record                     | Owner                                  | Who may read                                                                                             | Who may write                                                                      |
+| -------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `users`                    | The user                               | The user; platform admins for support actions                                                            | The user (profile); platform admins (status/role)                                  |
+| `organisations`            | The organisation                       | Active members; platform admins                                                                          | Organisation owner/admin; platform admins                                          |
+| `organisation_members`     | The organisation                       | Active members; the member themselves                                                                    | Organisation owner/admin                                                           |
+| `organisation_invitations` | The organisation                       | Organisation owner/admin; the invited address can read its own invitation                                | Organisation owner/admin; the invited user may accept/decline their own invitation |
+| `sessions`                 | The user                               | The user (own sessions only); never exposed to other users                                               | Revoked by the user or by identity services on password change/reset/deactivation  |
+| `dev_email_outbox`         | The environment                        | Nobody in production (only written when explicitly enabled for development/tests)                        | The email module only                                                              |
+| `saved_opportunities`      | The user                               | The user only                                                                                            | The user only                                                                      |
+| `applications`             | The applicant user and/or organisation | Applicant; active organisation members per role                                                          | Applicant; organisation roles with `org.applications.manage`                       |
+| `documents`                | Uploader / organisation / application  | Owner, active organisation members, application owner                                                    | Owner and organisation roles with document permission                              |
+| `notifications`            | The user                               | The user only                                                                                            | System services                                                                    |
+| `opportunities`            | The platform                           | Everyone once published and verified; staff before that                                                  | Reviewers and admins per permission matrix                                         |
+| `audit_events`             | The platform                           | Platform roles with `platform.audit.read`; organisation roles with `org.audit.read` for their own events | Append-only through the audit module                                               |
 
 Public pages read only published, verified, non-deleted opportunities and the public reference data
 (countries, currencies, categories).
@@ -122,8 +144,8 @@ Public pages read only published, verified, non-deleted opportunities and the pu
 
 - Users, organisations, opportunities, applications and documents use `deleted_at` soft deletion so
   history and audit links survive.
-- Deleting a user cascades to their memberships, saved opportunities, applications, documents and
-  notifications.
+- Deleting a user cascades to their memberships, sessions, verification tokens, password reset
+  tokens, invitations they sent, saved opportunities, applications, documents and notifications.
 - Deleting an organisation cascades to its memberships, applications and documents; organisation
   references on audit events become `NULL` so the trail is preserved.
 - An opportunity with applications cannot be hard-deleted (`ON DELETE RESTRICT`); archive it instead.
@@ -131,6 +153,11 @@ Public pages read only published, verified, non-deleted opportunities and the pu
 - Retention periods for rejected applications, uploaded documents and audit events are a legal and
   product decision, still open (see `PRODUCT_REQUIREMENTS.md` §10). Until decided, nothing is
   purged automatically.
+- Session rows are kept after revocation (with `revoked_at`) so support can explain access history;
+  expired rows may be pruned. `rate_limit_buckets` and `dev_email_outbox` are operational data and
+  can be cleared at any time.
+- `dev_email_outbox` stores one-time links, so it is excluded from production by configuration and
+  must be truncated before any environment is handed to real users.
 
 ## 8. Conventions
 

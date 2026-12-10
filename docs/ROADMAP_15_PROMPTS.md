@@ -32,11 +32,18 @@ model (18 tables), migration and seed tooling, permission model with organisatio
 public catalogue and status panel, formatting/linting/type standards, unit + integration + browser
 tests, documentation and engineering rules.
 
-### 2 — Identity and organisations
+### 2 — Identity and organisations (complete)
 
-Authentication (provider choice recorded), sessions with revocation, invitations, organisation
-creation and membership management, role assignment, route and API guards using the existing
-permission matrix, audit events for every identity action, rate limiting on auth endpoints.
+Authentication with Argon2id passwords, opaque server-side sessions (hash-at-rest, idle plus
+absolute expiry, revocation on password change/reset/deactivation), email verification and password
+reset tokens, CSRF double-submit protection, database-backed rate limiting, organisation creation,
+memberships, invitations (bound to the invited address, single pending invitation, 7 day expiry),
+role changes with last-owner protection, ownership transfer, route and service guards using the
+existing permission matrix, platform-owner bootstrap CLI, audit events for every identity action,
+account and organisation UI, and integration plus browser coverage.
+
+Deliberate limits carried forward: no email provider (messages only reach `dev_email_outbox` when
+explicitly enabled), no 2FA/SSO, and no administration console for suspension until milestone 9.
 
 ### 3 — Opportunity database and taxonomy
 

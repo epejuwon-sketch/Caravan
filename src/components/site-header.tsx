@@ -1,13 +1,25 @@
 import Link from 'next/link';
+import { SignOutButton } from '@/components/auth/sign-out-button';
+import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
 
-const NAV_LINKS = [
+const PUBLIC_LINKS = [
   { href: '/opportunities', label: 'Opportunities' },
   { href: '/#verification', label: 'Verification' },
   { href: '/#auriela', label: 'AURIELA' },
   { href: '/#organisations', label: 'For organisations' },
 ];
 
-export function SiteHeader() {
+const SIGNED_IN_LINKS = [
+  { href: '/opportunities', label: 'Opportunities' },
+  { href: '/organisations', label: 'Organisations' },
+  { href: '/account', label: 'Account' },
+];
+
+export async function SiteHeader() {
+  const viewer = await loadViewer();
+  const csrfToken = viewer.status === 'authenticated' ? await getCsrfToken() : null;
+  const links = viewer.status === 'authenticated' ? SIGNED_IN_LINKS : PUBLIC_LINKS;
+
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-ink-950/95 backdrop-blur">
       <div className="container-page flex flex-col gap-3 py-4 md:flex-row md:items-center md:justify-between md:gap-6">
@@ -17,15 +29,15 @@ export function SiteHeader() {
             <span className="text-base font-semibold tracking-[0.28em] text-cream">CARAVAN</span>
           </Link>
           <Link
-            href="/opportunities"
+            href={viewer.status === 'authenticated' ? '/account' : '/sign-in'}
             className="rounded-sm border border-gold-600 px-3 py-1.5 text-xs font-semibold tracking-wide text-gold-300 transition-colors hover:border-gold-400 hover:text-gold-200 md:hidden"
           >
-            Browse
+            {viewer.status === 'authenticated' ? 'Account' : 'Sign in'}
           </Link>
         </div>
         <nav aria-label="Primary" className="-mx-3 md:mx-0">
           <ul className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-sm md:flex-nowrap">
-            {NAV_LINKS.map((link) => (
+            {links.map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}
@@ -35,6 +47,18 @@ export function SiteHeader() {
                 </Link>
               </li>
             ))}
+            <li className="px-3 py-2">
+              {viewer.status === 'authenticated' && csrfToken ? (
+                <SignOutButton csrfToken={csrfToken} />
+              ) : (
+                <Link
+                  href="/sign-in"
+                  className="text-sm font-semibold text-gold-300 hover:text-gold-200"
+                >
+                  Sign in
+                </Link>
+              )}
+            </li>
           </ul>
         </nav>
       </div>

@@ -52,22 +52,50 @@ Browser ──HTTP──▶ Next.js (App Router, server components)
 
 ## 4. Module boundaries
 
-| Module          | Responsibility                                                                | Must not                              |
-| --------------- | ----------------------------------------------------------------------------- | ------------------------------------- |
-| `identity`      | Platform/organisation roles, permission matrix, session contract              | Contain UI or database queries        |
-| `discovery`     | Parse and validate untrusted search params                                    | Query the database                    |
-| `opportunities` | Repository queries, catalogue service, input validation, publish gate, labels | Render UI                             |
-| `auriela`       | Provider-agnostic assistant contract, honest availability                     | Call a provider or expose credentials |
-| `audit`         | Audit-event writing and metadata redaction                                    | Store secrets or document contents    |
-| `billing`       | Plan catalogue and intended entitlements                                      | Charge, invoice or grant entitlements |
-| `notifications` | Reserved for milestone 8                                                      | —                                     |
-| `organisations` | Reserved for milestone 2 (membership lifecycle)                               | —                                     |
+| Module          | Responsibility                                                                                       | Must not                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `identity`      | Password hashing, sessions, CSRF, rate limits, platform/organisation roles and the permission matrix | Render UI; contain business rules for organisations |
+| `discovery`     | Parse and validate untrusted search params                                                           | Query the database                                  |
+| `opportunities` | Repository queries, catalogue service, input validation, publish gate, labels                        | Render UI                                           |
+| `auriela`       | Provider-agnostic assistant contract, honest availability                                            | Call a provider or expose credentials               |
+| `audit`         | Audit-event writing and metadata redaction                                                           | Store secrets or document contents                  |
+| `billing`       | Plan catalogue and intended entitlements                                                             | Charge, invoice or grant entitlements               |
+| `notifications` | Email composition and provider selection (no provider yet; dev outbox)                               | Claim delivery that did not happen                  |
+| `organisations` | Organisation lifecycle, memberships, invitations, role rules, isolation checks                       | Render UI; grant platform roles                     |
 
 Dependency direction: `app` → `modules` → `server/db` and `lib`. Modules never import from `app`
 or `components`, and no module imports another module's internals — only its public functions.
 
 Planned modules that do not yet exist as code (created in their milestones): source ingestion,
 eligibility matching, application management, administration, analytics, integration interfaces.
+
+## 4a. Identity and organisation architecture (milestone 2)
+
+```
+Form (client component)
+  └─ server action (src/app/actions/*)      CSRF check → service call → cookie/redirect
+       └─ module service (src/modules/*)    authorisation + validation + audit + transaction
+            └─ Drizzle (src/server/db/*)    parameterised SQL
+```
+
+- **Sessions.** `createSession` generates a 32-byte opaque token, stores only its SHA-256 hash plus
+  an idle deadline and an absolute deadline, and sets an `httpOnly`, `sameSite=lax`, `secure` (in
+  production) cookie. `resolveSession` hashes the presented token, loads the row and the account,
+  rejects revoked/expired rows and inactive accounts, and slides the idle deadline forward without
+  ever passing the absolute cap.
+- **CSRF.** Double-submit: the proxy seeds a `caravan_csrf` cookie; each form carries a hidden field
+  copied from it; `guardCsrf` compares them with a constant-time comparison before any mutation.
+- **Rate limiting.** `rate_limit_buckets` is a fixed-window counter keyed by rule and identifier
+  (email or IP hash). The increment and window rollover are one `insert … on conflict do update`
+  statement, so concurrent instances cannot exceed the limit.
+- **Authorisation.** Services never trust an id from the client. `authorizeOrganisation(actor, id,
+permission)` reads the actor's database-loaded memberships, and every organisation query filters
+  by that id, so a forged identifier resolves to "not found" rather than another organisation's data.
+- **Route protection.** `src/proxy.ts` (Next 16's renamed middleware) only does UX work: seed the
+  CSRF cookie and redirect cookie-less visitors away from `/account`, `/organisations`,
+  `/invitations` and `/admin`. It is not an authorisation decision; each page re-checks the session.
+- **Platform roles.** Owner is granted only by the audited `auth:bootstrap-owner` CLI. Owners assign
+  member/reviewer/admin from `/admin/roles`; nobody can change their own role or grant owner.
 
 ## 5. Rendering and failure strategy
 
@@ -103,12 +131,18 @@ publication gate enforced in both code and the database. Full detail in
 - **Billing**: plan catalogue and `subscription_plans` table exist; provider, subscriptions and
   entitlements are milestone 11.
 
-## 8. Known limitations (milestone 1)
+## 8. Known limitations (end of milestone 2)
 
-- No authentication or session implementation; there is no login UI and no route is gated yet.
-  Public routes are read-only by design.
-- No rate limiter is wired up; `RATE_LIMIT_DRIVER` is reserved. Public routes are read-only and
-  parameterised, and the limiter lands with the write surfaces in milestone 2.
+- No email provider is implemented. Verification, reset and invitation messages are only stored in
+  `dev_email_outbox` when `ALLOW_EMAIL_OUTBOX=true`; otherwise the UI states that nothing was sent.
+  A provider lands with notifications (milestone 8).
+- Platform owner access requires the CLI bootstrap step; there is no self-service owner creation by
+  design.
+- Account suspension is enforced in the service layer and covered by integration tests, but the
+  administration console that exposes it arrives in milestone 9.
+- Two-factor authentication, passkeys and SSO are not implemented.
+- The rate limiter is database-backed and therefore adds one statement per guarded action; a shared
+  cache (Redis) is a later optimisation, not a requirement.
 - Content-Security-Policy allows inline scripts because Next injects its bootstrap script without
   a nonce. A nonce-based policy is scheduled for the hardening milestone.
 - No object storage exists; `documents` holds metadata only and uploads are not enabled.
@@ -118,6 +152,12 @@ publication gate enforced in both code and the database. Full detail in
 
 ## 9. Verification evidence
 
-See the final report in the milestone summary: formatting, lint, typecheck, 63 unit tests,
-15 database integration tests, 9 browser tests without a database, 13 with a database, a
-production build, and schema verification against PostgreSQL 17.
+Milestone 1: 63 unit tests, 15 database integration tests, 9 browser tests without a database,
+13 with a database, production build, schema verification against PostgreSQL 17.
+
+Milestone 2 adds 36 unit tests (password hashing and policy, tokens, CSRF, session policy, rate
+limit keys, invitation validation, database client pooling) and 41 PGlite integration tests (auth
+lifecycle, password reset, email verification, rate limiting, platform roles, organisation
+isolation, invitations, role rules, owner protection), plus 7 browser tests covering registration,
+sign-in, sign-out, cross-organisation denial, invitation binding, last-owner protection and
+"sign out everywhere".

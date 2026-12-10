@@ -60,7 +60,8 @@ authority.
 - Tests must include the negative case: an administrator of organisation A attempting to read or
   change organisation B.
 
-Status: guard implemented and tested; route handlers that use it arrive in milestone 2.
+Status: guards implemented and unit tested; every organisation service in milestone 2 calls them
+with the database-loaded actor, and integration tests assert cross-organisation denial.
 
 ## 4. Input validation
 
@@ -74,23 +75,49 @@ Status: guard implemented and tested; route handlers that use it arrive in miles
 
 ## 5. Sessions and authentication
 
-Not implemented in milestone 1. `src/modules/identity/session.ts` defines the contract only, with
-an explicit note that no implementation may treat an absent session as authorised.
+Implemented in milestone 2 (`src/modules/identity/session-service.ts`, `auth-service.ts`,
+`src/app/actions/*`).
 
-Requirements for milestone 2:
+| Control                | Implementation                                                                                                                                                                   |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Password storage       | Argon2id (19 MiB, 2 iterations, 1 lane) via `@node-rs/argon2`; hashes are verified in unit tests to start with `$argon2id$`                                                      |
+| Password policy        | Minimum 12 characters, maximum 1024, rejects obvious and repeated strings and anything containing the name or email                                                              |
+| Session token          | 32 random bytes, base64url; only the SHA-256 hash is stored; comparison is constant-time                                                                                         |
+| Cookie                 | `httpOnly`, `sameSite=lax`, `secure` in production, path `/`, no domain attribute                                                                                                |
+| Expiry                 | 7 day idle timeout (slides on use, at most once per 10 minutes) plus a 30 day absolute cap that never extends                                                                    |
+| Revocation             | Explicit row revocation on sign-out, password change, password reset, deactivation, suspension; sessions are re-checked on every request                                         |
+| Enumeration resistance | Unknown address, wrong password and suspended account return one generic message; the password hash is computed even when no account exists, so timing does not reveal existence |
+| Email verification     | Single-use token, 24 hour lifetime, stored as a hash, only consumed by a POST from the confirmation page                                                                         |
+| Password reset         | Single-use token, 1 hour lifetime, stored as a hash; requesting a reset revokes nothing until the reset completes; completing it revokes every session                           |
+| CSRF                   | Double-submit cookie + hidden field, constant-time comparison, enforced by `guardCsrf` in every mutating action                                                                  |
+| Redirect safety        | Post-sign-in redirects accept only internal paths (`safeRedirectPath`), rejecting absolute and protocol-relative URLs                                                            |
+| Account deactivation   | Requires the current password, revokes all sessions, and blocks sign-in (`account_inactive`)                                                                                     |
 
-- HttpOnly, `Secure`, `SameSite=Lax` cookies with a rotating session id; no tokens in
-  `localStorage`.
-- Session expiry and server-side revocation.
-- Password hashing with Argon2id if passwords are used, or a reviewed magic-link/SSO flow.
-- Re-authentication for sensitive actions (role changes, billing, integration credentials).
-- Login, invitation and password-reset rate limits.
+Re-authentication: changing a password requires the current password; deactivation requires the
+current password; role changes require an owner session. Two-factor authentication is not
+implemented and is listed as a known limitation.
 
 ## 6. Rate limiting
 
-Architecture only: `RATE_LIMIT_DRIVER` is reserved and no limiter is wired up. Public routes are
-read-only and parameterised, and there is no write surface yet. Milestone 2 introduces a limiter
-for authentication, invitations and every mutating endpoint, keyed by user and IP.
+Implemented in `src/modules/identity/rate-limit.ts` against the `rate_limit_buckets` table. The
+counter is a fixed window keyed by `rule:identifier`, and the increment plus window rollover run in
+one statement, so concurrent requests cannot exceed a limit.
+
+| Rule                    | Limit / window | Identifier    |
+| ----------------------- | -------------- | ------------- |
+| `auth.register`         | 5 / 15 min     | IP hash       |
+| `auth.sign_in.ip`       | 20 / 15 min    | IP hash       |
+| `auth.sign_in.email`    | 8 / 15 min     | email         |
+| `auth.reset.request`    | 5 / 15 min     | IP hash       |
+| `auth.reset.email`      | 3 / 60 min     | email         |
+| `auth.reset.complete`   | 10 / 15 min    | IP hash       |
+| `auth.verify_email`     | 10 / 15 min    | IP hash       |
+| `org.invitation.create` | 20 / 60 min    | actor user id |
+| `org.invitation.accept` | 20 / 60 min    | IP hash       |
+| `auth.sensitive`        | 10 / 60 min    | user id       |
+
+Blocked attempts return a message with the remaining wait time and never reveal whether the
+account exists. IPs are salted-hashed before use as identifiers; raw addresses are not stored.
 
 ## 7. Audit logging
 
@@ -102,11 +129,20 @@ for authentication, invitations and every mutating endpoint, keyed by user and I
 - Converts dates to ISO strings and drops unknown deep objects.
 - Stores a salted hash of the IP address; raw IPs are not stored.
 
-Events to record from milestone 2 onwards: sign-in success/failure, role changes, organisation
-membership changes, opportunity create/update/verify/publish/unpublish, document upload/delete,
-integration credential issue/revoke, billing changes.
+Events recorded in milestone 2: `identity.register`, `identity.sign_in`,
+`identity.sign_in_failed`, `identity.sign_out`, `identity.password_reset_requested`,
+`identity.password_reset_completed`, `identity.password_changed`, `identity.email_verified`,
+`identity.platform_role_changed`, `identity.status_changed`, `identity.account_deactivated`,
+`identity.platform_owner_bootstrapped`, `organisation.created`, `organisation.updated`,
+`organisation.invitation_sent`, `organisation.invitation_accepted`,
+`organisation.invitation_declined`, `organisation.invitation_revoked`,
+`organisation.member_role_changed`, `organisation.member_removed`, `organisation.member_left`,
+`organisation.ownership_transferred`.
 
-Status: writer and redaction implemented and unit tested; callers arrive with the write surfaces.
+Audit rows carry the actor, the organisation (where relevant), the entity and redacted metadata.
+They never contain passwords, tokens, cookies or document contents.
+
+Status: writer, redaction, and milestone-2 callers implemented and covered by integration tests.
 
 ## 8. File uploads (milestone 8)
 

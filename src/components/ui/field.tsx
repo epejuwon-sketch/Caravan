@@ -1,0 +1,177 @@
+import type { ReactNode } from 'react';
+
+const INPUT_CLASSES =
+  'w-full rounded-sm border border-line bg-ink-900 px-3 py-2.5 text-sm text-cream placeholder:text-muted/70 focus:border-gold-500 focus:outline-none';
+
+type FieldProps = {
+  label: string;
+  name: string;
+  type?: 'text' | 'email' | 'password' | 'url' | 'number';
+  required?: boolean;
+  autoComplete?: string;
+  defaultValue?: string;
+  placeholder?: string;
+  hint?: string;
+  errors?: string[];
+  disabled?: boolean;
+  minLength?: number;
+  maxLength?: number;
+};
+
+export function Field({
+  label,
+  name,
+  type = 'text',
+  required,
+  autoComplete,
+  defaultValue,
+  placeholder,
+  hint,
+  errors,
+  disabled,
+  minLength,
+  maxLength,
+}: FieldProps) {
+  const describedBy = [hint ? `${name}-hint` : null, errors?.length ? `${name}-error` : null]
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={name} className="block text-xs font-semibold tracking-wide text-muted-strong">
+        {label}
+        {required ? <span className="text-gold-400"> *</span> : null}
+      </label>
+      <input
+        id={name}
+        name={name}
+        type={type}
+        required={required}
+        autoComplete={autoComplete}
+        defaultValue={defaultValue}
+        placeholder={placeholder}
+        disabled={disabled}
+        minLength={minLength}
+        maxLength={maxLength}
+        aria-invalid={errors?.length ? true : undefined}
+        aria-describedby={describedBy || undefined}
+        className={INPUT_CLASSES}
+      />
+      {hint ? (
+        <p id={`${name}-hint`} className="text-xs text-muted">
+          {hint}
+        </p>
+      ) : null}
+      {errors?.length ? (
+        <p id={`${name}-error`} className="text-xs text-red-300">
+          {errors[0]}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+type TextareaFieldProps = {
+  label: string;
+  name: string;
+  defaultValue?: string;
+  placeholder?: string;
+  hint?: string;
+  errors?: string[];
+  rows?: number;
+  maxLength?: number;
+};
+
+export function TextareaField({
+  label,
+  name,
+  defaultValue,
+  placeholder,
+  hint,
+  errors,
+  rows = 4,
+  maxLength,
+}: TextareaFieldProps) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={name} className="block text-xs font-semibold tracking-wide text-muted-strong">
+        {label}
+      </label>
+      <textarea
+        id={name}
+        name={name}
+        rows={rows}
+        defaultValue={defaultValue}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        aria-invalid={errors?.length ? true : undefined}
+        className={INPUT_CLASSES}
+      />
+      {hint ? <p className="text-xs text-muted">{hint}</p> : null}
+      {errors?.length ? <p className="text-xs text-red-300">{errors[0]}</p> : null}
+    </div>
+  );
+}
+
+type SelectFieldProps = {
+  label: string;
+  name: string;
+  options: readonly { value: string; label: string }[];
+  defaultValue?: string;
+  errors?: string[];
+  hint?: string;
+};
+
+export function SelectField({
+  label,
+  name,
+  options,
+  defaultValue,
+  errors,
+  hint,
+}: SelectFieldProps) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={name} className="block text-xs font-semibold tracking-wide text-muted-strong">
+        {label}
+      </label>
+      <select
+        id={name}
+        name={name}
+        defaultValue={defaultValue}
+        aria-invalid={errors?.length ? true : undefined}
+        className={INPUT_CLASSES}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value} className="bg-ink-900">
+            {option.label}
+          </option>
+        ))}
+      </select>
+      {hint ? <p className="text-xs text-muted">{hint}</p> : null}
+      {errors?.length ? <p className="text-xs text-red-300">{errors[0]}</p> : null}
+    </div>
+  );
+}
+
+export function HiddenInput({ name, value }: { name: string; value: string }) {
+  return <input type="hidden" name={name} value={value} />;
+}
+
+export function FormSection({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rounded-sm border border-line bg-ink-900/60 p-6">
+      <h2 className="font-display text-xl text-cream">{title}</h2>
+      {description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
+      <div className="mt-5">{children}</div>
+    </section>
+  );
+}

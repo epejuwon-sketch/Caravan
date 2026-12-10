@@ -47,10 +47,10 @@ export function getDb(env: Record<string, string | undefined> = process.env): Da
 
   const db = drizzle(pool, { schema });
 
-  if (env.NODE_ENV !== 'production') {
-    globalForDb.__caravanPool = pool;
-    globalForDb.__caravanDb = db;
-  }
+  // Cache on globalThis in every environment. Without this, production builds
+  // create a fresh pool per call and leak connections until Postgres refuses them.
+  globalForDb.__caravanPool = pool;
+  globalForDb.__caravanDb = db;
 
   return db;
 }

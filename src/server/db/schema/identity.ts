@@ -26,8 +26,9 @@ export const users = pgTable(
     email: text('email').notNull(),
     emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
     displayName: text('display_name').notNull(),
-    /** Populated by the identity milestone (password hashing strategy TBD). */
+    /** Argon2id hash; null for accounts that have never set a password. */
     passwordHash: text('password_hash'),
+    passwordUpdatedAt: timestamp('password_updated_at', { withTimezone: true }),
     status: userStatus('status').notNull().default('invited'),
     platformRole: platformRole('platform_role').notNull().default('member'),
     lastSignedInAt: timestamp('last_signed_in_at', { withTimezone: true }),

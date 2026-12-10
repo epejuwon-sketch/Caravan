@@ -43,6 +43,7 @@ npm run db:generate    # generate migration after a schema change
 npm run db:migrate     # apply migrations
 npm run db:seed        # seed reference data (idempotent)
 npm run db:verify      # confirm the live schema has all expected tables
+npm run auth:bootstrap-owner -- owner@example.com  # grant platform owner (audited, CLI only)
 npm run verify         # format:check + lint + typecheck + test + build
 ```
 
@@ -137,8 +138,23 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
 ## 10. Current milestone state
 
 - Milestone 1 complete: foundation, domain model, permission model, public shell, tests, docs.
-- Next: milestone 2 — identity, authentication, organisations and enforced permissions. Start by
-  reading `docs/SECURITY.md` §5 and `src/modules/identity/*`, then implement sessions and route
-  protection without changing the permission matrix semantics.
-- Deliberately absent until their milestones: authentication UI, organisation workspace, admin
-  console, ingestion, AURIELA runtime, billing, A.E. integration.
+- Milestone 2 complete: authentication, sessions, email verification, password reset, organisations,
+  memberships, invitations, role enforcement, rate limiting, CSRF, audit logging, account UI.
+- Milestone 2 conventions future work must keep:
+  - Every mutation is a server action in `src/app/actions/*` that calls `guardCsrf(formData)` first,
+    then a service in `src/modules/*`. No business logic in components.
+  - Services take `db` as their first argument and return discriminated results
+    (`{ ok: true, ... } | { ok: false, code, message, fieldErrors? }`); authorisation failures throw
+    `AuthorisationError`. Never trust an `organisationId` or `userId` from the client: services
+    re-authorise the actor against the database-loaded memberships.
+  - Sessions are opaque tokens; only the SHA-256 hash is stored. `resolveSession` is the only way to
+    turn a cookie into a user, and it re-checks the account status on every call.
+  - Platform owner is granted only by `npm run auth:bootstrap-owner`; no web flow can create or
+    grant it.
+  - Email has no provider yet. `dev_email_outbox` stores messages for tests and development and is
+    refused unless `ALLOW_EMAIL_OUTBOX=true`. Never report an email as sent when
+    `delivery.delivered` is false.
+- Next: milestone 3 — opportunity database, taxonomy and eligibility model. Extend the existing
+  `opportunities` tables and modules; do not create a parallel opportunity store.
+- Deliberately absent until their milestones: opportunity ingestion, AURIELA runtime, billing,
+  provider portals, A.E. integration, administration console beyond platform roles.

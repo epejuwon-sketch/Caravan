@@ -14,17 +14,19 @@ an integration or metric that does not exist.
 
 ## Current status
 
-Milestone 1 of 15 — foundation only. What exists today:
+Milestones 1–2 of 15 complete. What exists today:
 
 | Area                                               | State                                                       |
 | -------------------------------------------------- | ----------------------------------------------------------- |
 | Public discovery catalogue (verified records only) | Implemented, reads from PostgreSQL                          |
 | Opportunity detail with source attribution         | Implemented                                                 |
-| Domain model (18 tables) and migrations            | Implemented and tested                                      |
-| Permission model and organisation isolation guards | Implemented and unit tested                                 |
+| Domain model (24 tables) and migrations            | Implemented and tested                                      |
+| Permission model and organisation isolation guards | Implemented and tested                                      |
+| Accounts, sessions, email verification, reset      | Implemented; email delivery is **not configured** yet       |
+| Organisations, memberships, invitations, roles     | Implemented                                                 |
+| Platform-role administration                       | Implemented for platform roles only                         |
 | AURIELA funding intelligence                       | Boundary and rules defined; **no provider, not available**  |
-| Authentication and accounts                        | **Not implemented** (milestone 2)                           |
-| Organisation workspace, reviewer tools             | **Not implemented** (milestones 2, 9)                       |
+| Reviewer tools, administration console             | **Not implemented** (milestone 9)                           |
 | Billing and subscriptions                          | Plan architecture only; **no billing, nothing purchasable** |
 | A.E. integration                                   | Contract documented only; **no connection**                 |
 
@@ -66,21 +68,40 @@ missing configuration honestly instead of showing empty or invented data.
 
 ## Scripts
 
-| Script                            | Purpose                                                                     |
-| --------------------------------- | --------------------------------------------------------------------------- |
-| `npm run dev`                     | Development server                                                          |
-| `npm run build`                   | Production build                                                            |
-| `npm start`                       | Serve the production build                                                  |
-| `npm run lint`                    | ESLint (flat config, Next.js rules + TypeScript)                            |
-| `npm run format` / `format:check` | Prettier write / verify                                                     |
-| `npm run typecheck`               | `tsc --noEmit` with strict settings                                         |
-| `npm test`                        | Vitest unit + integration tests                                             |
-| `npm run test:e2e`                | Playwright browser tests (add `E2E_DATABASE_URL=...` for data-backed tests) |
-| `npm run db:generate`             | Generate SQL migrations from the Drizzle schema                             |
-| `npm run db:migrate`              | Apply migrations                                                            |
-| `npm run db:seed`                 | Seed reference data (regions, currencies, countries, categories, plans)     |
-| `npm run db:verify`               | Verify the live schema contains every expected table                        |
-| `npm run verify`                  | Format check, lint, typecheck, tests and production build                   |
+| Script                                    | Purpose                                                                     |
+| ----------------------------------------- | --------------------------------------------------------------------------- |
+| `npm run dev`                             | Development server                                                          |
+| `npm run build`                           | Production build                                                            |
+| `npm start`                               | Serve the production build                                                  |
+| `npm run lint`                            | ESLint (flat config, Next.js rules + TypeScript)                            |
+| `npm run format` / `format:check`         | Prettier write / verify                                                     |
+| `npm run typecheck`                       | `tsc --noEmit` with strict settings                                         |
+| `npm test`                                | Vitest unit + integration tests                                             |
+| `npm run test:e2e`                        | Playwright browser tests (add `E2E_DATABASE_URL=...` for data-backed tests) |
+| `npm run db:generate`                     | Generate SQL migrations from the Drizzle schema                             |
+| `npm run db:migrate`                      | Apply migrations                                                            |
+| `npm run db:seed`                         | Seed reference data (regions, currencies, countries, categories, plans)     |
+| `npm run db:verify`                       | Verify the live schema contains every expected table                        |
+| `npm run auth:bootstrap-owner -- <email>` | Grant platform owner to an existing account (audited, CLI only)             |
+| `npm run verify`                          | Format check, lint, typecheck, tests and production build                   |
+
+## Accounts and organisations
+
+- Register at `/register`. Passwords are hashed with Argon2id; sessions are opaque tokens whose
+  hashes are stored server-side, with a 7 day idle timeout and a 30 day absolute cap.
+- Email verification, password reset and invitations need an email provider. None is configured in
+  this milestone, so the UI says plainly that no email was sent. For development and tests set
+  `EMAIL_PROVIDER=outbox` and `ALLOW_EMAIL_OUTBOX=true` to store messages in `dev_email_outbox`.
+- Create an organisation at `/organisations/new`; the creator becomes the owner. Owners and admins
+  can invite people by email, change roles, remove members and transfer ownership. The last owner
+  cannot leave or be demoted.
+- The first platform owner must be granted from the server:
+
+```bash
+npm run auth:bootstrap-owner -- you@example.com
+```
+
+No web flow can create or grant platform owner.
 
 ### Browser tests with a real database
 
@@ -89,23 +110,34 @@ E2E_DATABASE_URL="postgresql://caravan:caravan@127.0.0.1:5432/caravan" npm run t
 ```
 
 The data-backed specs insert clearly named `e2e-fixture-*` records, exercise the catalogue and
-detail pages, and delete the fixtures afterwards. They skip when `E2E_DATABASE_URL` is unset.
+detail pages, and delete the fixtures afterwards. The account specs register `@e2e.test` users,
+clean them up before and after the run, and read one-time invitation links from `dev_email_outbox`.
+All of them skip when `E2E_DATABASE_URL` is unset.
 
 ## Repository layout
 
 ```
 src/
   app/                      Next.js App Router routes
+    (auth)/                 sign in, register, verify email, forgot/reset password
+    account/                profile and security settings
+    organisations/          list, create, detail, settings
+    invitations/[token]     invitation acceptance
+    admin/roles             platform-role administration
     opportunities/(catalogue) list page + its loading boundary
     opportunities/[slug]    opportunity detail
+    actions/                server actions (CSRF check → module service)
   components/               Presentation components (no business logic)
+  proxy.ts                  Next 16 proxy: CSRF cookie + anonymous redirects
   lib/                      Framework-free helpers (money, dates)
   modules/                  Domain modules
-    identity/               roles, permissions, session contract
+    identity/               passwords, sessions, CSRF, rate limits, roles, permissions
+    organisations/          organisation lifecycle, memberships, invitations
     discovery/              search-parameter parsing
     opportunities/          repository, catalogue service, validation, labels
     auriela/                provider-agnostic assistant contract
     audit/                  audit-event writing and redaction
+    notifications/          email composition and provider selection (dev outbox)
     billing/                plan catalogue (no billing engine)
   server/db/                Drizzle schema, client, migrations, seed, verification
 drizzle/                    Generated SQL migrations
@@ -123,8 +155,8 @@ docs/                       Product, architecture, data, security, integration, 
 - [15-prompt roadmap](docs/ROADMAP_15_PROMPTS.md)
 - [Engineering rules](AGENTS.md)
 
-## Non-goals in this milestone
+## Non-goals at this point
 
-No authentication UI, no organisation workspace, no admin console, no AURIELA chat, no billing,
-no payments, no A.E. connection, no seeded opportunities. Those arrive in the milestones listed in
-the roadmap.
+No reviewer tools or administration console, no opportunity ingestion, no AURIELA chat, no billing,
+no payments, no A.E. connection, no seeded opportunities, and no email delivery provider. Those
+arrive in the milestones listed in the roadmap.
