@@ -75,6 +75,19 @@ test.describe('public discovery', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 
+  test('the densest public screens do not overflow a phone viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    for (const path of ['/opportunities', '/sign-in', '/register']) {
+      await page.goto(path);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `${path} overflows horizontally`).toBeLessThanOrEqual(1);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    }
+  });
+
   test('security headers are sent with the document', async ({ page }) => {
     const response = await page.goto('/');
     const headers = response?.headers() ?? {};
