@@ -35,6 +35,8 @@ export const PERMISSIONS = [
   // Provider verification decisions. Deliberately platform-admin only: a provider
   // member must never be able to approve its own claim.
   'platform.providers.verify',
+  // Machine-identity control. Owner-only: a compromised admin account must not be
+  // able to mint an integration credential or release the kill switch.
   'platform.integrations.manage',
   'platform.billing.manage',
   // Operational reporting and data-quality review. Financial sections inside the

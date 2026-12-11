@@ -252,6 +252,29 @@ entitlements and personal subscriptions never grant organisation entitlements. I
 to the paying user or to members of the paying organisation with `org.billing.read`; everyone else
 gets a 404.
 
+## 5c. Machine integration records (milestone 13)
+
+| Table                          | Purpose                                                                                                        | Owner rule                                                   |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `integration_clients`          | A machine identity: owner user, optional organisation ceiling, scopes, lifecycle status                        | Platform owner only (`platform.integrations.manage`)         |
+| `integration_tokens`           | SHA-256 hash, unique prefix, scopes, expiry, revocation, rotation lineage                                      | Same as its principal                                        |
+| `integration_controls`         | Single row (`id = 'platform'`) holding the kill switch and its reason                                          | Same; release requires the same permission                   |
+| `integration_nonces`           | Single-use nonce per principal with a bounded TTL                                                              | Written by the auth layer; never read by any UI              |
+| `integration_idempotency`      | Stored outcome per `(client, key)`, 24 hours                                                                   | Written by the request layer                                 |
+| `integration_proposed_actions` | A change awaiting human decision: capability, target, payload, canonical hash, justification, status, decision | Platform owner decides; executed as the **approver's** actor |
+
+Notes that the schema enforces rather than documents:
+
+- `target_id` is null exactly when the action creates a record
+  (`integration_proposed_actions_target_matches_capability`). A creation can never pretend to target
+  an existing row, and an update can never omit its target.
+- `payload_hash` must be 64 characters, so a row cannot be inserted with an unhashed payload.
+- A decided status must carry `decided_at` and an actor; `pending` and `expired` may not.
+- Revoked principals must carry `revoked_at`; the record cannot be resurrected by a status update
+  alone.
+- `audit_events.actor_integration_id` is a nullable FK, so an integration-attributed event survives
+  the principal's deletion as history while remaining attributable.
+
 ## 6. Ownership and access rules
 
 | Record                        | Owner                                                  | Who may read                                                                                             | Who may write                                                                                         |
@@ -332,3 +355,8 @@ verification `stale`. Non-critical edits such as the summary keep it live but ar
 - Enum types for closed vocabularies; arrays only for small, filterable sets (`applicant_types`).
 - Snake_case in SQL, camelCase in TypeScript.
 - Every table that stores user data has a documented owner and deletion rule (above).
+
+Machine identities follow the same rules as people, with one addition: they own nothing. Their
+records are owned by the platform owner who created them, their data is the projection they were
+granted, and deleting the principal cascades to its tokens, nonces, idempotency keys and proposals
+while audit events keep their `actor_integration_id` reference set to null.

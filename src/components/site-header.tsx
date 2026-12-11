@@ -44,6 +44,13 @@ export async function SiteHeader() {
         ]
       : [];
 
+  // Integration control is a platform-owner decision, not a review-queue task.
+  const integrationLinks =
+    viewer.status === 'authenticated' &&
+    canPlatform(viewer.context.user.platformRole, 'platform.integrations.manage')
+      ? [{ href: '/admin/integrations', label: 'Integrations' }]
+      : [];
+
   const oversightLinks =
     viewer.status === 'authenticated' &&
     canPlatform(viewer.context.user.platformRole, 'platform.organisations.read')
@@ -75,7 +82,7 @@ export async function SiteHeader() {
 
   const links =
     viewer.status === 'authenticated'
-      ? [...SIGNED_IN_LINKS, ...accountLinks, ...staffLinks, ...oversightLinks]
+      ? [...SIGNED_IN_LINKS, ...accountLinks, ...staffLinks, ...oversightLinks, ...integrationLinks]
       : PUBLIC_LINKS;
 
   return (

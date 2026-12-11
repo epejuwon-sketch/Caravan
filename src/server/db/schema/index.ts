@@ -10,3 +10,4 @@ export * from './eligibility';
 export * from './reviews';
 export * from './provider';
 export * from './billing';
+export * from './integration';

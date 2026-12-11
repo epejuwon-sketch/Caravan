@@ -10,6 +10,7 @@ export function SubmitButton({
   className = '',
   name,
   value,
+  disabled,
 }: {
   children: ReactNode;
   pendingLabel?: string;
@@ -18,6 +19,8 @@ export function SubmitButton({
   /** Set on buttons that choose between several actions in one form. */
   name?: string;
   value?: string;
+  /** Set when the surrounding form cannot submit (for example, a dead principal). */
+  disabled?: boolean;
 }) {
   const { pending } = useFormStatus();
 
@@ -33,7 +36,7 @@ export function SubmitButton({
       type="submit"
       name={name}
       value={value}
-      disabled={pending}
+      disabled={pending || disabled}
       className={`inline-flex items-center justify-center rounded-sm px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${styles} ${className}`}
     >
       {pending ? (pendingLabel ?? 'Working…') : children}

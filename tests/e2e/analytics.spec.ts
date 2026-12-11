@@ -27,6 +27,11 @@ const staffEmail = `analytics.staff.${runId}${EMAIL_DOMAIN}`;
 let client: Client;
 
 async function cleanup(): Promise<void> {
+  await client.query(
+    `delete from applications
+      where opportunity_id in (select id from opportunities where slug in ($1, $2))`,
+    [opportunitySlug, formulaSlug],
+  );
   await client.query(`delete from opportunities where slug in ($1, $2)`, [
     opportunitySlug,
     formulaSlug,
@@ -134,6 +139,14 @@ test.describe('analytics and reporting', () => {
     await expect(applicant.page.getByText(/Showing /)).toBeVisible();
     await expect(applicant.page.getByText('E2E Analytics Grant').first()).toBeVisible();
 
+    // The applicant needs a real application before the personal report can offer its export.
+    const applicantId = await userId(applicantEmail);
+    await client.query(
+      `insert into applications (opportunity_id, applicant_user_id, status)
+       select id, $1, 'draft' from opportunities where slug = $2`,
+      [applicantId, opportunitySlug],
+    );
+
     const catalogueCsv = await downloadText(applicant.page, /Public opportunity catalogue/);
     expect(catalogueCsv.startsWith('\ufeff')).toBe(true);
     expect(catalogueCsv).toContain('E2E Analytics Grant');
@@ -160,14 +173,20 @@ test.describe('analytics and reporting', () => {
       staff.page.getByRole('heading', { name: 'Platform analytics', level: 1 }),
     ).toBeVisible();
     await expect(staff.page.getByRole('heading', { name: 'Catalogue and sources' })).toBeVisible();
+    // Finance is owner-only: an administrator reads operations, not revenue.
+    await expect(staff.page.getByText('Verified payments only.')).toHaveCount(0);
+
+    await client.query(`update users set platform_role = 'owner' where id = $1`, [staffId]);
+    await staff.page.goto('/admin/analytics');
     await expect(staff.page.getByText('Verified payments only.')).toBeVisible();
+
+    // The platform export lives on the console itself.
+    const platformCsv = await downloadText(staff.page, /Platform operations/);
+    expect(platformCsv).toContain('Published opportunities');
 
     await staff.page.goto('/admin/data-quality');
     await expect(staff.page.getByRole('heading', { name: 'Data quality', level: 1 })).toBeVisible();
     await expect(staff.page.getByText('Published records checked')).toBeVisible();
-
-    const platformCsv = await downloadText(staff.page, /Platform operations/);
-    expect(platformCsv).toContain('Published opportunities');
 
     await applicant.close();
     await staff.close();

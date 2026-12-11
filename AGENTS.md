@@ -433,9 +433,46 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   - A rule the database already enforces as a constraint does not belong in data-quality findings.
   - When a query repeats a parameterised expression in both `select` and `groupBy`, group by the
     ordinal (``sql`1` ``); repeating it binds the parameters twice and Postgres rejects the query.
-- Next: milestone 13 — the secure A.E. integration described in `docs/AE_INTEGRATION_CONTRACT.md`.
-- Deliberately absent until their milestones: live payments, A.E. integration, full administration
-  console.
+- Milestone 13 complete: the machine/API integration layer. Integration principals with an owning
+  user, hashed bearer tokens, capability allowlist, human approval queue for every write, kill
+  switch, replay guard and integration audit trail. See `docs/AE_INTEGRATION_CONTRACT.md` and the
+  operator runbook `docs/AE_INTEGRATION.md`. Verified with 835 Vitest tests, 67 Playwright tests
+  (including `tests/e2e/integrations.spec.ts`), a migration applied to a fresh database, and a
+  production build. A.E. itself is still not connected.
+- Milestone 13 conventions future work must keep:
+  - A machine identity is a row in `integration_clients`, never a session. It carries no role and it
+    applies nothing itself. A write executes as the **approving human**, through the ordinary
+    service. `resolveOwnerActor` must still succeed at approval time, so suspending or removing the
+    owner stops the integration without touching its record.
+  - One envelope for every refusal. Handlers may return `{ status, body }`, but `runIntegrationRoute`
+    passes anything at or above 400 through `errorEnvelope`, so a caller always parses
+    `{ error: { code, message, requestId, details? } }`. Do not special-case a handler's shape.
+  - The kill switch is a singleton row seeded by migration `0014`. `setKillSwitch` upserts, so
+    engaging it always works even on a database that predates the seed; a raw `update` on a missing
+    row would silently do nothing, which is why the seed exists.
+  - `platform.integrations.manage` stays owner-only. Do not widen it to `admin`.
+  - The capability registry in `src/modules/integration/capabilities.ts` is the allowlist. A route
+    that is not registered there cannot be reached. Every non-GET capability must declare
+    `requiresApproval: true`; a write that applies directly is a design failure, not a shortcut.
+  - Writes never execute on request. They are stored as `integration_proposed_actions` with a
+    canonical payload hash; approval re-hashes and refuses on mismatch (`tampered`), refuses replay,
+    refuses expiry, and refuses a target that is no longer a draft.
+  - An agent's free text is data. `validateAgentProposal` rejects authority-bearing fields and
+    `scanUntrustedText` flags instruction-shaped text for the reviewer. Never feed proposal text
+    into a prompt, a shell or a query.
+  - Tokens are stored as SHA-256 hashes only, looked up by prefix and compared in constant time.
+    Never log, return or audit a token value or a hash of a presented secret.
+  - Organisation scope is a ceiling, not a hint: a principal bound to one organisation gets 404 for
+    any other, even when its owner is a member of that other organisation.
+  - Suspension and revocation revoke live tokens immediately; a resumed principal needs a new token.
+  - Status must stay honest: `not_configured` → `configured_unverified` → `verified`, where
+    `verified` requires a recorded successful request. Never render "connected" from a stored
+    credential.
+  - **A.E. is not connected.** Do not add a token for it, a fake dashboard or a "connected" badge.
+    The remaining A.E. work is on A.E.'s side, consuming this API.
+- Next: milestone 14 — security hardening, performance, automation and responsive polish.
+- Deliberately absent until their milestones: live payments, an A.E. deployment actually connected,
+  outbound webhooks, OAuth client-credentials, refresh tokens.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

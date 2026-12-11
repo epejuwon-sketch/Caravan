@@ -28,6 +28,12 @@ const EXPECTED_TABLES = [
   'funding_type_definitions',
   'ingestion_candidates',
   'ingestion_jobs',
+  'integration_clients',
+  'integration_controls',
+  'integration_idempotency',
+  'integration_nonces',
+  'integration_proposed_actions',
+  'integration_tokens',
   'notifications',
   'opportunities',
   'opportunity_categories',
@@ -73,6 +79,11 @@ const EXPECTED_INDEXES = [
   'audit_events_created_idx',
   'payment_attempts_created_idx',
   'payment_transactions_verified_idx',
+  // Integration containment: one principal's request history in time order.
+  'audit_events_integration_idx',
+  'integration_clients_slug_key',
+  'integration_tokens_prefix_key',
+  'integration_proposed_actions_status_idx',
 ];
 
 async function main(): Promise<void> {

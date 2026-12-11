@@ -354,6 +354,30 @@ export const paymentTransactionStatus = pgEnum('payment_transaction_status', [
 
 export const refundStatus = pgEnum('refund_status', ['pending', 'succeeded', 'failed']);
 
+/**
+ * An integration principal is a machine identity, never a person. It is active
+ * until a human suspends or revokes it; revocation is immediate and permanent.
+ */
+export const integrationClientStatus = pgEnum('integration_client_status', [
+  'active',
+  'suspended',
+  'revoked',
+]);
+
+/**
+ * A proposed action is a request from an integration for a change CARAVAN will
+ * not perform on its own authority. Only `pending` can be decided, and only a
+ * human can move it.
+ */
+export const proposedActionStatus = pgEnum('proposed_action_status', [
+  'pending',
+  'approved',
+  'rejected',
+  'expired',
+  'executed',
+  'failed',
+]);
+
 export const webhookEventStatus = pgEnum('webhook_event_status', [
   'received',
   'processed',
@@ -466,6 +490,8 @@ export type PaymentAttemptStatus = (typeof paymentAttemptStatus.enumValues)[numb
 export type PaymentTransactionStatus = (typeof paymentTransactionStatus.enumValues)[number];
 export type RefundStatus = (typeof refundStatus.enumValues)[number];
 export type WebhookEventStatus = (typeof webhookEventStatus.enumValues)[number];
+export type IntegrationClientStatus = (typeof integrationClientStatus.enumValues)[number];
+export type ProposedActionStatus = (typeof proposedActionStatus.enumValues)[number];
 
 /** Who produced a stored AURIELA turn. System prompts are never persisted. */
 export const aurielaMessageRole = pgEnum('auriela_message_role', ['user', 'assistant']);

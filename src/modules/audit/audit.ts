@@ -5,6 +5,8 @@ import type { ActorType } from '@/server/db/schema/enums';
 export type AuditEventInput = {
   actorType: ActorType;
   actorUserId?: string | null;
+  /** The integration principal behind a machine request; null for human events. */
+  actorIntegrationId?: string | null;
   action: string;
   entityType: string;
   entityId?: string | null;
@@ -78,6 +80,7 @@ export async function recordAuditEvent(db: AuditWriter, event: AuditEventInput):
   await db.insert(auditEvents).values({
     actorType: event.actorType,
     actorUserId: event.actorUserId ?? null,
+    actorIntegrationId: event.actorIntegrationId ?? null,
     action: event.action,
     entityType: event.entityType,
     entityId: event.entityId ?? null,

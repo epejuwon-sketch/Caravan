@@ -1,7 +1,10 @@
 # CARAVAN ↔ A.E. Integration Contract
 
-Status: **design only.** No endpoint, credential or connection exists in milestone 1, and no screen
-claims a connection. Implementation belongs to milestone 13.
+Status: **implemented at the CARAVAN boundary in milestone 13.** The API, credentials, scopes,
+approval workflow, kill switch and audit trail exist and are tested. **A.E. itself is not connected.**
+No A.E. deployment holds a token from this repository, and no screen claims a live link. The
+administration console reports `not configured` until a principal exists, and
+`configured, not yet verified` until a real authenticated request has succeeded.
 
 ## 1. Boundary
 
@@ -9,123 +12,171 @@ claims a connection. Implementation belongs to milestone 13.
 A.E.  ──HTTPS──▶  Authenticated CARAVAN API  ──▶  CARAVAN services  ──▶  PostgreSQL
 ```
 
-Rules:
+Rules, all enforced by construction:
 
-- A.E. never receives database credentials, a database connection string, or network access to the
-  database.
-- A.E. never imports CARAVAN code or runs inside CARAVAN's runtime.
-- CARAVAN never reads A.E.'s database or internal state. All exchange goes through the API.
+- A.E. never receives database credentials, a connection string, or network access to PostgreSQL.
+  No code path hands one out.
+- A.E. never imports CARAVAN code and never runs inside CARAVAN's runtime.
+- CARAVAN never reads A.E.'s database or internal state. Every exchange is an HTTP request.
 - CARAVAN remains the system of record for opportunities, organisations, applications and audit
-  history.
+  history. A.E. can read a bounded projection and can _propose_ changes; it cannot write directly.
 
-## 2. Authentication
+## 2. Identity: the integration principal
 
-| Requirement           | Design                                                                                                                 |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Client authentication | OAuth 2.0 client credentials (or an equivalent signed service token) issued per integration instance                   |
-| Token lifetime        | Short-lived access tokens (target ≤ 15 minutes) plus a refresh/reissue path                                            |
-| Storage               | Client secret stored only in the CARAVAN secret manager and A.E.'s secret manager; never in source, logs or URLs       |
-| Revocation            | Immediate revocation of an integration client; revocation must take effect on the next request, not after token expiry |
-| Rotation              | Secret rotation without downtime; old secret valid only for a defined overlap window                                   |
-| Transport             | HTTPS only; certificate validation on both sides                                                                       |
+A machine identity is not a person. It is a row in `integration_clients` with:
 
-Tokens are bound to an **integration principal**, not to a human. The integration principal has
-its own record, audit identity (`actor_type = 'integration'`) and explicit scopes.
+| Field                        | Meaning                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------ |
+| `slug`, `name`               | Stable identifier used in the audit trail                                            |
+| `owner_user_id`              | The staff member whose **live** permissions every write is executed with             |
+| `organisation_id`            | Optional single organisation binding; when set, organisation reads are limited to it |
+| `scopes`                     | Fixed allowlist from `INTEGRATION_SCOPES`; a principal cannot invent a scope         |
+| `status`                     | `active`, `suspended`, `revoked`                                                     |
+| `last_successful_request_at` | Set only by a real, authenticated, successful request                                |
 
-## 3. Scopes
+`platform.integrations.manage` is **owner-only**. A platform administrator cannot create a
+principal, issue a token or release the kill switch. A compromised admin session must not be able to
+mint a machine credential.
 
-Read-only by default. Scopes are granted per integration and reviewed by a CARAVAN administrator.
+### Why an owner, not a role
 
-| Scope                 | Allows                                                    |
-| --------------------- | --------------------------------------------------------- |
-| `opportunities:read`  | List and read published, verified opportunities           |
-| `organisations:read`  | Read the organisation context the grant is limited to     |
-| `applications:read`   | Read applications within the granted organisation context |
-| `documents:read`      | Read document metadata (never file bytes)                 |
-| `audit:read`          | Read audit events for the granted organisation context    |
-| `actions:propose`     | Create _proposed actions_ for human approval              |
-| `opportunities:write` | Create or update draft opportunities (never publish)      |
+A principal does not carry a role, and it cannot apply anything itself. A human decides every
+write, and the change executes as **that human**, through the ordinary service
+(`createOpportunityDraft`, `updateOpportunity`), which re-checks their live permissions.
 
-Publishing, verification, user management, billing and credential management are **not**
-delegable to an integration.
+The owner still matters twice. Their identity is the attribution recorded on the proposal, and
+`resolveOwnerActor` runs at approval time: if the owner has been suspended, deleted or deactivated,
+the approval fails with `owner_inactive` and nothing is applied. Demoting or removing the owner
+therefore stops the integration without anyone editing the integration record, and there is no
+cached permission to go stale.
 
-## 4. Identity and ownership context
+## 3. Credentials
 
-Every request must carry explicit context:
+| Property   | Implementation                                                                                  |
+| ---------- | ----------------------------------------------------------------------------------------------- |
+| Format     | `cvn_<12 hex prefix>_<43 base64url secret>`                                                     |
+| Storage    | SHA-256 hash only. Plaintext is shown once, at issue time, and is not recoverable               |
+| Lookup     | By unique prefix, then constant-time comparison of the hash                                     |
+| Lifetime   | 1–365 days, default 90                                                                          |
+| Narrowing  | A token may carry a subset of its principal's scopes; it can never widen them                   |
+| Revocation | Per token, or in bulk when the principal is suspended or revoked; effective on the next request |
+| Rotation   | Issue a new token, then revoke the old one; `rotated_from_token_id` records the lineage         |
 
-- `X-Caravan-Organisation-Id` when the operation is organisation-scoped, and the token must be
-  granted for that organisation. CARAVAN validates membership scope server-side; the header is a
-  request, not a permission.
-- `X-Caravan-Request-Id` for correlation, echoed in the response and recorded in the audit trail.
-- `Idempotency-Key` for every non-GET request.
+Secrets live in environment configuration and each side's secret manager. Nothing is written to the
+repository, a log, a URL or an error message.
 
-A request without valid context is rejected with `403`, never silently widened.
+## 4. Scopes and capabilities
 
-## 5. Planned API surface (v1)
+The capability registry (`src/modules/integration/capabilities.ts`) is the complete allowlist. A
+capability that is not in it does not exist, whatever a caller sends.
 
-| Method | Path                                      | Scope                 | Notes                                                          |
-| ------ | ----------------------------------------- | --------------------- | -------------------------------------------------------------- |
-| GET    | `/api/v1/integrations/health`             | token                 | Returns real dependency status; see §8                         |
-| GET    | `/api/v1/opportunities`                   | `opportunities:read`  | Cursor pagination, max 100 per page, published + verified only |
-| GET    | `/api/v1/opportunities/{id}`              | `opportunities:read`  | Includes verification status and source attribution            |
-| GET    | `/api/v1/organisations/{id}`              | `organisations:read`  | Organisation-scoped                                            |
-| GET    | `/api/v1/organisations/{id}/applications` | `applications:read`   | Organisation-scoped, no document contents                      |
-| POST   | `/api/v1/opportunities/drafts`            | `opportunities:write` | Creates a draft; verification and publication stay human       |
-| POST   | `/api/v1/actions`                         | `actions:propose`     | Creates a proposed action for human approval                   |
+| Capability           | Method | Path                                      | Scope                | Data         |
+| -------------------- | ------ | ----------------------------------------- | -------------------- | ------------ |
+| `health.read`        | GET    | `/api/v1/health`                          | `health:read`        | internal     |
+| `opportunities.list` | GET    | `/api/v1/opportunities`                   | `opportunities:read` | public       |
+| `opportunities.read` | GET    | `/api/v1/opportunities/{id}`              | `opportunities:read` | public       |
+| `organisations.read` | GET    | `/api/v1/organisations/{id}`              | `organisations:read` | internal     |
+| `applications.list`  | GET    | `/api/v1/organisations/{id}/applications` | `applications:read`  | confidential |
+| `documents.list`     | GET    | `/api/v1/documents`                       | `documents:read`     | confidential |
+| `actions.propose`    | POST   | `/api/v1/actions`                         | `actions:propose`    | internal     |
 
-## 6. Proposed actions (sensitive writes)
+Every non-GET capability has `requiresApproval: true`. There is no capability that publishes,
+verifies, deletes, pays, changes a permission or returns document bytes.
 
-Sensitive writes are never executed directly by an integration. Instead:
+## 5. Request protocol
 
-1. A.E. creates a **proposed action** describing the change and its justification.
-2. CARAVAN stores it with `status = 'pending'`, the integration principal and the target record.
-3. A human with the required permission reviews and approves or rejects it in the CARAVAN UI.
-4. Approval executes the change through the normal application service, producing the normal audit
-   events; rejection records the decision and reason.
+| Header                 | Required | Notes                                                    |
+| ---------------------- | -------- | -------------------------------------------------------- |
+| `Authorization`        | yes      | `Bearer <token>`                                         |
+| `X-Caravan-Timestamp`  | yes      | ISO-8601 or epoch. Must be within ±5 minutes             |
+| `X-Caravan-Nonce`      | yes      | 16–128 chars, unique per principal for the skew window   |
+| `X-Caravan-Request-Id` | no       | Correlation id; echoed and recorded. Generated if absent |
+| `Idempotency-Key`      | for POST | 8–128 chars; one stored outcome per key, 24 hours        |
+| `Content-Type`         | for POST | `application/json`; body limit 64 KiB                    |
 
-Proposed actions expire if unreviewed beyond a configured window.
+Check order, all server-side:
 
-## 7. Validation and reliability
+1. Kill switch → `503`
+2. Bearer present and well formed → `401`
+3. Token exists and hash matches → `401`
+4. Token not revoked, not expired → `401`
+5. Principal not revoked, not suspended → `403`
+6. Timestamp inside skew, nonce well formed → `401`
+7. Capability exists, enabled, scope held → `404` / `403`
+8. Rate limit (global 600/min, plus per capability) → `429` with `Retry-After`
+9. Nonce single-use → `409`
 
-- Request and response bodies validated with shared Zod schemas; unknown fields rejected.
-- Consistent error envelope: `{ error: { code, message, requestId } }` with no internal detail.
-- Rate limits per integration client, separate from user limits.
-- Timeouts and retry-safe semantics: `GET` idempotent; `POST` protected by `Idempotency-Key`.
-- Pagination is cursor-based; no unbounded exports.
-- Breaking changes require a new API version.
+## 6. Proposed actions: how a write happens
+
+1. A.E. sends `POST /api/v1/actions` with a capability, a payload and a justification.
+2. CARAVAN validates the body against a strict schema. Unknown fields and authority-bearing fields
+   (`role`, `permission`, `status`, `approved`, `token`, …) are rejected and audited.
+3. The payload is hashed with a deterministic canonicalisation. The row stores the hash and the JSON.
+   **Nothing is applied.**
+4. A human with `platform.integrations.manage` opens `/admin/integrations/actions/{id}`, reads the
+   payload and justification, and approves or rejects.
+5. On approval the payload is re-hashed. A mismatch marks the action `failed` and audits
+   `integration.action.tampered` — altered content is never applied.
+6. Execution runs as the approver through the ordinary service, so their live permissions are
+   checked again. Only a `draft` opportunity can be reached.
+7. Expiry is 72 hours. Approvals cannot be replayed: a decided action is never pending again.
+
+Two action types exist:
+
+- `opportunity.draft.create` — creates a new draft. It cannot express a publication or verification.
+- `opportunity.draft.update.propose` — patches a whitelisted set of descriptive fields on a draft.
+
+## 7. Error envelope
+
+```json
+{ "error": { "code": "insufficient_scope", "message": "…", "requestId": "…" } }
+```
+
+Messages state what the caller must do. They never name an internal check, a table, a stack frame or
+a record the caller cannot already see. Every refusal is audited with the precise reason. Responses
+carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and a restrictive CSP.
 
 ## 8. Health and honest status
 
-`/api/v1/integrations/health` reports:
+`GET /api/v1/health` answers only after authentication and reports what it measured:
 
 ```json
-{
-  "status": "ok | degraded | down",
-  "database": "ok | error",
-  "integrationPrincipal": "active | revoked",
-  "lastSuccessfulRequestAt": "ISO-8601 | null"
-}
+{ "status": "ok", "database": "ok", "integrationPrincipal": "active", "principal": "ae-production" }
 ```
 
-The administration UI may display "connected" only after a real, successful, authenticated request
-has been observed for that integration. Until then it must display "not configured" or
-"configured, not yet validated". A stored credential is not evidence of a working connection.
+`deriveIntegrationStatus` produces one of: `not_configured`, `configured_unverified`, `verified`,
+`suspended`, `revoked`, `unavailable`. `verified` requires a recorded successful request. A stored
+credential is never treated as evidence of a working link.
 
-## 9. Audit trail
+## 9. Containment
 
-Every integration request records an audit event with `actor_type = 'integration'`, the integration
-principal, the action, the entity, the organisation context, the request id and sanitised metadata
-(no request bodies containing personal data). Credential issue, rotation and revocation are audited
-too.
+| Control              | Effect                                                                       |
+| -------------------- | ---------------------------------------------------------------------------- |
+| Token revocation     | The next request fails; no expiry wait                                       |
+| Principal suspension | Immediate; every live token is revoked in the same operation                 |
+| Principal revocation | Permanent; the record cannot be resumed, only replaced                       |
+| Kill switch          | Platform-wide; refuses every request before any business table is read       |
+| Rate limits          | Per principal and per capability                                             |
+| Replay guard         | Nonce stored per principal with a bounded TTL                                |
+| AI containment       | Instruction-shaped text is flagged, never executed; authority fields refused |
 
-## 10. Security checklist for milestone 13
+The kill switch does not delete evidence. It stops traffic so the incident can be reviewed.
 
-- [ ] Integration principals and scopes persisted and manageable by administrators
-- [ ] Token issue, refresh and revocation implemented and tested, including revocation latency
-- [ ] Scope enforcement tested per endpoint, including cross-organisation attempts
-- [ ] Request/response validation and error envelope implemented
-- [ ] Rate limiting and idempotency implemented
-- [ ] Proposed-action workflow with human approval and expiry
-- [ ] Audit events for every request and every credential event
-- [ ] Health endpoint reports real dependency state
-- [ ] Documentation and runbook published; no "connected" status without validation
+## 10. What is not done here
+
+- No A.E. deployment is connected. No token is stored for one.
+- No OAuth 2.0 client-credentials flow. Tokens are opaque bearer credentials issued by CARAVAN. An
+  OAuth layer can be placed in front without changing the capability surface.
+- No outbound webhooks from CARAVAN to A.E.
+- No refresh tokens; rotation is issue-then-revoke.
+
+## 11. Verification status
+
+Covered by tests: token format and hashing, constant-time comparison, revocation and expiry, scope
+narrowing and widening refusal, kill switch, suspension and permanent revocation, nonce replay,
+timestamp skew, organisation isolation (404 for a foreign organisation even when the owner belongs to
+it), draft-only proposal targeting, approval, rejection, tamper detection, replay of an approval,
+expiry, idempotent proposal replay, and that no token value reaches the audit trail.
+
+Not covered by automated tests: the thin route wrapper in `src/modules/integration/route.ts` against a
+live Next.js server. It is exercised by the production build and the type checker only.

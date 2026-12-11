@@ -336,6 +336,39 @@ Planned for milestone 5/9: duplicate detection on ingested opportunities, provid
 checks, source reputation, and a reporting path for users. Milestone 1 establishes the provenance
 fields (`source_id`, `source_verifications`) that make these possible.
 
+## 14a. Machine integration boundary (milestone 13)
+
+An integration is a machine identity, and is treated as less trusted than a signed-in person.
+
+- **No session reuse.** An integration cannot present a user cookie and cannot inherit a role. It
+  authenticates with an opaque bearer token whose SHA-256 hash is stored; the plaintext exists only
+  in the holder's secret manager.
+- **Human execution, owner liveness.** A write executes as the approving human, through the ordinary
+  service, which re-checks that human's live permissions. The principal owner must still resolve as
+  an active actor at approval time (`resolveOwnerActor`), so suspending or removing the owner stops
+  the integration without touching its record.
+- **Allowlist, not blocklist.** `capabilities.ts` enumerates every reachable capability with its
+  scope, data classification and rate limit. An unregistered capability is a 404, not a fallback.
+- **No direct writes.** Every mutating capability is a proposal. The payload is canonically hashed
+  and re-hashed at approval; a mismatch fails closed and audits `integration.action.tampered`.
+  Approvals are single-use and expire after 72 hours.
+- **AI containment.** Proposal payloads are validated against strict schemas that reject unknown
+  fields; authority-bearing keys (`role`, `permission`, `status`, `approved`, `token`, `scopes`, …)
+  are refused anywhere in the payload and the refusal is audited. Free text from an agent is scanned
+  for instruction-shaped patterns and flagged for the reviewer. It is never executed, interpolated
+  into a prompt, or used to build a query.
+- **Replay and freshness.** Requests carry a timestamp inside a ±5 minute window and a single-use
+  nonce per principal. Reuse is a 409 and is audited.
+- **Containment controls.** Per-token revocation, principal suspension (which revokes live tokens),
+  permanent principal revocation, and a platform kill switch that refuses traffic before any
+  business table is read. The kill switch deletes nothing.
+- **Owner-only administration.** `platform.integrations.manage` is not granted to `admin`. Minting a
+  machine credential or releasing the kill switch requires the platform owner role.
+- **Organisation ceiling.** A principal bound to an organisation returns 404 for any other, even when
+  its owner is a member there. The binding is not a preference.
+- **Honest status.** `verified` requires a recorded successful request. A stored credential is never
+  rendered as a working connection.
+
 ## 15. Open security decisions
 
 - Identity provider and password policy for milestone 2.

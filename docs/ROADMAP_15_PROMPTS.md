@@ -187,8 +187,21 @@ bars and tables are server-rendered.
 
 ### 13 — A.E. integration
 
-Implement the contract in [AE_INTEGRATION_CONTRACT.md](AE_INTEGRATION_CONTRACT.md): integration
-principals, scoped tokens, revocation, proposed actions, health checks and honest status.
+**Complete at the CARAVAN boundary.** The contract in
+[AE_INTEGRATION_CONTRACT.md](AE_INTEGRATION_CONTRACT.md) is implemented and tested: integration
+principals with an owning user, hashed bearer tokens with constant-time comparison, immediate
+revocation, per-principal and per-capability rate limits, nonce replay protection, a platform kill
+switch, a capability allowlist, and a human approval queue for every write. Payloads are hash-bound,
+so an altered proposal cannot execute; approvals cannot be replayed and expire after 72 hours.
+Every request, refusal and credential event is audited with `actor_type = 'integration'`.
+
+AI containment: an agent's output is validated against a strict schema, authority-bearing fields
+(`role`, `status`, `approved`, `token`, …) are refused and audited, and instruction-shaped free text
+is flagged for the reviewer instead of being interpreted. Integration management is owner-only.
+
+Deliberate limits carried forward: **A.E. is not connected** — no token exists for it; there is no
+OAuth client-credentials flow, no outbound webhooks, and no refresh tokens. See
+[AE_INTEGRATION.md](AE_INTEGRATION.md) for the operating runbook.
 
 ### 14 — Hardening and polish
 

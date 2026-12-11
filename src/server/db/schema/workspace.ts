@@ -17,6 +17,7 @@ import { organisations, users } from './identity';
 import { opportunities } from './funding';
 import { eligibilityRequirements } from './funding';
 import { aurielaConversations } from './auriela';
+import { integrationClients } from './integration';
 import {
   actorType,
   applicationStatus,
@@ -238,6 +239,14 @@ export const auditEvents = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     actorType: actorType('actor_type').notNull(),
     actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    /**
+     * The integration principal behind a machine request. Null for human and
+     * system events. Kept separate from `actorUserId` so an integration's own
+     * activity can be reviewed and contained without guessing from metadata.
+     */
+    actorIntegrationId: uuid('actor_integration_id').references(() => integrationClients.id, {
+      onDelete: 'set null',
+    }),
     action: text('action').notNull(),
     entityType: text('entity_type').notNull(),
     entityId: uuid('entity_id'),
@@ -258,6 +267,8 @@ export const auditEvents = pgTable(
     index('audit_events_organisation_idx').on(t.organisationId, t.createdAt),
     // Platform activity reporting scans audit events by time across all actors.
     index('audit_events_created_idx').on(t.createdAt),
+    // Integration monitoring reads one principal's events in time order.
+    index('audit_events_integration_idx').on(t.actorIntegrationId, t.createdAt),
   ],
 );
 
