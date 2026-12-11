@@ -31,18 +31,38 @@ import { validateUpload } from './upload-policy';
 export type DocumentOutcome =
   { ok: true; documentId: string; notice?: string } | { ok: false; code: string; message: string };
 
-function mayRead(actor: Actor, record: DocumentRecord): boolean {
+/**
+ * Document access follows the application it is attached to. A document on an
+ * application is readable by whoever may read that application, which is how an
+ * assigned reviewer gets it — and only for the application they were assigned.
+ * An unlinked organisation document keeps the organisation-level rule.
+ */
+async function mayRead(db: AppDatabase, actor: Actor, record: DocumentRecord): Promise<boolean> {
   if (!record.organisationId) return record.ownerUserId === actor.userId;
+  if (!isActiveOrganisationMember(actor, record.organisationId)) return false;
+
+  if (record.applicationId) {
+    const accessible = await findAccessibleApplication(db, actor, record.applicationId);
+    return accessible !== null;
+  }
+
   const role = getOrganisationRole(actor, record.organisationId);
-  if (!role || !isActiveOrganisationMember(actor, record.organisationId)) return false;
-  return canOrganisation(role, 'org.applications.read');
+  return role ? canOrganisation(role, 'org.applications.read') : false;
 }
 
-function mayWrite(actor: Actor, record: DocumentRecord): boolean {
+async function mayWrite(db: AppDatabase, actor: Actor, record: DocumentRecord): Promise<boolean> {
   if (!record.organisationId) return record.ownerUserId === actor.userId;
+  if (!isActiveOrganisationMember(actor, record.organisationId)) return false;
+
+  if (record.applicationId) {
+    const accessible = await findAccessibleApplication(db, actor, record.applicationId, {
+      permission: 'manage',
+    });
+    return accessible !== null;
+  }
+
   const role = getOrganisationRole(actor, record.organisationId);
-  if (!role || !isActiveOrganisationMember(actor, record.organisationId)) return false;
-  return canOrganisation(role, 'org.applications.manage');
+  return role ? canOrganisation(role, 'org.applications.manage') : false;
 }
 
 async function findDocument(
@@ -64,7 +84,8 @@ async function findDocument(
     .limit(1);
 
   if (!record) return null;
-  const allowed = permission === 'read' ? mayRead(actor, record) : mayWrite(actor, record);
+  const allowed =
+    permission === 'read' ? await mayRead(db, actor, record) : await mayWrite(db, actor, record);
   return allowed ? record : null;
 }
 

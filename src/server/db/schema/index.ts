@@ -7,3 +7,4 @@ export * from './workspace';
 export * from './auth';
 export * from './auriela';
 export * from './eligibility';
+export * from './reviews';

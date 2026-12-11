@@ -13,9 +13,11 @@ import {
   StatusForm,
   UploadDocumentForm,
 } from '@/components/workspace/forms';
+import { InformationResponseForm } from '@/components/reviews/forms';
 import { DeadlineChip, DocumentRow, StatusBadge } from '@/components/workspace/panels';
 import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
 import { loadApplicationDetail } from '@/modules/workspace/applications';
+import { loadReviewDetail } from '@/modules/reviews/service';
 import { deadlineLabel, deadlineState, remainingLabel } from '@/modules/workspace/deadlines';
 import {
   CHECKLIST_SOURCE_HINTS,
@@ -65,6 +67,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   if (!detail) notFound();
 
   const csrfToken = await getCsrfToken();
+
   const {
     application,
     opportunity,
@@ -77,6 +80,23 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
     nextStatuses,
     canManage,
   } = detail;
+
+  const organisationMessages = application.organisationId
+    ? await (async () => {
+        const review = await loadReviewDetail(db, {
+          actor: viewer.context.actor,
+          applicationId: application.id,
+        });
+        if (!review) return [];
+        const requests = review.comments.filter((comment) => comment.kind === 'info_request');
+        return requests.map((request) => ({
+          ...request,
+          replies: review.comments.filter(
+            (comment) => comment.kind === 'response' && comment.parentId === request.id,
+          ),
+        }));
+      })()
+    : [];
 
   const deadline = deadlineState(opportunity.closesAt, now);
   const driftByItem = new Map(drift.map((entry) => [entry.itemId, entry]));
@@ -335,6 +355,56 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               to attach an existing file instead of uploading it twice.
             </p>
           </section>
+
+          {application.organisationId ? (
+            <section aria-labelledby="organisation-messages-heading" className="space-y-3">
+              <h2 id="organisation-messages-heading" className="font-display text-xl text-cream">
+                Messages from the organisation
+              </h2>
+              {organisationMessages.length === 0 ? (
+                <p className="text-sm text-muted">
+                  No information requests. Internal review notes are never shown here.
+                </p>
+              ) : (
+                <ul className="space-y-3">
+                  {organisationMessages.map((message) => (
+                    <li
+                      key={message.id}
+                      className="rounded-sm border border-amber-700/40 bg-amber-500/5 p-4"
+                    >
+                      <p className="text-xs tracking-wide text-amber-200 uppercase">
+                        Information requested
+                      </p>
+                      <p className="mt-1 text-sm text-cream">{message.body}</p>
+                      <p className="mt-1 text-xs text-muted">
+                        Asked by {message.authorName ?? 'your organisation'} on{' '}
+                        {message.createdAt.toISOString().slice(0, 10)}
+                        {message.resolvedAt ? ' · answered' : ''}
+                      </p>
+                      {message.replies.length > 0 ? (
+                        <ul className="mt-3 space-y-1 border-t border-amber-700/30 pt-2 text-sm text-cream">
+                          {message.replies.map((reply) => (
+                            <li key={reply.id}>
+                              <span className="text-xs text-muted">Your reply: </span>
+                              {reply.body}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {!message.resolvedAt ? (
+                        <InformationResponseForm
+                          csrfToken={csrfToken}
+                          slug={detail.organisationSlug ?? ''}
+                          applicationId={application.id}
+                          parentId={message.id}
+                        />
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null}
 
           <section aria-labelledby="notes-heading" className="space-y-3">
             <h2 id="notes-heading" className="font-display text-xl text-cream">

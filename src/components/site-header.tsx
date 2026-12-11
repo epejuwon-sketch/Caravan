@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { SignOutButton } from '@/components/auth/sign-out-button';
 import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
 import { canPlatform } from '@/modules/identity/permissions';
+import { unreadNotificationCount } from '@/modules/notifications/in-app';
+import { getDb } from '@/server/db/client';
 
 const PUBLIC_LINKS = [
   { href: '/opportunities', label: 'Opportunities' },
@@ -33,8 +35,39 @@ export async function SiteHeader() {
         ]
       : [];
 
+  const oversightLinks =
+    viewer.status === 'authenticated' &&
+    canPlatform(viewer.context.user.platformRole, 'platform.organisations.read')
+      ? [
+          { href: '/admin/organisations', label: 'Organisations' },
+          { href: '/admin/reviews', label: 'Review monitoring' },
+        ]
+      : [];
+
+  let unread = 0;
+  if (viewer.status === 'authenticated') {
+    try {
+      unread = await unreadNotificationCount(getDb(), viewer.context.actor);
+    } catch {
+      // A header must not fail the page when the database is briefly unavailable.
+      unread = 0;
+    }
+  }
+
+  const accountLinks =
+    viewer.status === 'authenticated'
+      ? [
+          {
+            href: '/notifications',
+            label: unread > 0 ? `Notifications (${unread})` : 'Notifications',
+          },
+        ]
+      : [];
+
   const links =
-    viewer.status === 'authenticated' ? [...SIGNED_IN_LINKS, ...staffLinks] : PUBLIC_LINKS;
+    viewer.status === 'authenticated'
+      ? [...SIGNED_IN_LINKS, ...accountLinks, ...staffLinks, ...oversightLinks]
+      : PUBLIC_LINKS;
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-ink-950/95 backdrop-blur">

@@ -11,11 +11,14 @@ import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { AppDatabase } from '@/server/db/types';
 import {
   applicationChecklistItems,
+  applicationReviewers,
+  applicationReviews,
   applications,
   documents,
   eligibilityRequirements,
   fundingProviders,
   opportunities,
+  organisations,
   opportunitySources,
   applicantProfiles,
   type Application,
@@ -57,17 +60,44 @@ export function scopeOf(application: ApplicationRow): ApplicationScope {
   return { organisationId: application.organisationId ?? null };
 }
 
+/** True when the user holds an active review assignment for this application. */
+async function hasActiveReviewAssignment(
+  db: AppDatabase,
+  userId: string,
+  applicationId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: applicationReviewers.id })
+    .from(applicationReviewers)
+    .innerJoin(applicationReviews, eq(applicationReviews.id, applicationReviewers.reviewId))
+    .where(
+      and(
+        eq(applicationReviews.applicationId, applicationId),
+        eq(applicationReviewers.userId, userId),
+        isNull(applicationReviewers.removedAt),
+      ),
+    )
+    .limit(1);
+
+  return Boolean(row);
+}
+
 /**
  * Loads an application only if the actor may read it, otherwise null. Callers
  * render a 404 for null, so an identifier from another account or organisation
  * reveals nothing — not even that the record exists.
+ *
+ * Organisation access has two levels. A role holding `org.applications.read`
+ * reads every application in that organisation. A role holding only
+ * `org.reviews.read` (the `reviewer` role) reads an application only while it
+ * holds an active review assignment, and never gains manage rights from it.
  */
 export async function findAccessibleApplication(
   db: AppDatabase,
   actor: Actor,
   applicationId: string,
   options: { permission?: 'read' | 'manage' } = {},
-): Promise<{ application: ApplicationRow; canManage: boolean } | null> {
+): Promise<{ application: ApplicationRow; canManage: boolean; viaAssignment: boolean } | null> {
   const [application] = await db
     .select()
     .from(applications)
@@ -78,17 +108,29 @@ export async function findAccessibleApplication(
 
   if (!application.organisationId) {
     if (application.applicantUserId !== actor.userId) return null;
-    return { application, canManage: true };
+    return { application, canManage: true, viaAssignment: false };
   }
 
   const role = getOrganisationRole(actor, application.organisationId);
   if (!role || !isActiveOrganisationMember(actor, application.organisationId)) return null;
-  if (!canOrganisation(role, 'org.applications.read')) return null;
+
+  if (!canOrganisation(role, 'org.applications.read')) {
+    // The person who started the application can always read it while they remain
+    // an active member, even if their role no longer includes the pipeline.
+    if (application.applicantUserId === actor.userId) {
+      if (options.permission === 'manage') return null;
+      return { application, canManage: false, viaAssignment: false };
+    }
+    if (!canOrganisation(role, 'org.reviews.read')) return null;
+    if (options.permission === 'manage') return null;
+    const assigned = await hasActiveReviewAssignment(db, actor.userId, application.id);
+    return assigned ? { application, canManage: false, viaAssignment: true } : null;
+  }
 
   const canManage = canOrganisation(role, 'org.applications.manage');
   if (options.permission === 'manage' && !canManage) return null;
 
-  return { application, canManage };
+  return { application, canManage, viaAssignment: false };
 }
 
 export type CreateApplicationOutcome =
@@ -390,6 +432,8 @@ export type ApplicationDetail = {
   evaluation: MatchResult | null;
   hasProfile: boolean;
   nextStatuses: ApplicationStatusValue[];
+  /** Set for an organisation application, so shared messages can link back. */
+  organisationSlug: string | null;
 };
 
 export type DocumentSummary = {
@@ -516,11 +560,22 @@ export async function loadApplicationDetail(
     evaluation = await evaluateOpportunityBySlug(db, profile, opportunity.slug, { now });
   }
 
+  const organisationSlug = application.organisationId
+    ? ((
+        await db
+          .select({ slug: organisations.slug })
+          .from(organisations)
+          .where(eq(organisations.id, application.organisationId))
+          .limit(1)
+      )[0]?.slug ?? null)
+    : null;
+
   return {
     application,
     canManage,
     opportunity,
     opportunityVisible,
+    organisationSlug,
     checklist: items,
     progress,
     drift,

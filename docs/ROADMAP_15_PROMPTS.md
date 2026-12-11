@@ -128,8 +128,17 @@ per-application reviewer assignment — that arrives with milestone 9.
 
 ### 9 — Organisation and administration
 
-Organisation dashboards, reviewer assignment and workflow, platform admin console, audit log
-viewer, user and organisation management, operational health.
+**Complete.** Organisation dashboards with real aggregates over the organisation's own records, a
+per-organisation reviewer criteria model, reviewer assignment, per-reviewer assessments, internal
+notes and shared information requests, a state machine for the review, an activity log, in-app
+notifications with an unread count, and read-only platform oversight of organisations and reviews.
+See `docs/REVIEWS.md`.
+
+Deliberate limits carried forward: a review produces an internal recommendation only — it never
+changes the application status, never contacts the provider and is never presented as a funding
+probability. Platform oversight sees summaries, membership and workflow state but never applicant
+documents or personal records. Notifications are in-app only (no email sender yet); there is no
+user suspension, no bulk administration and no organisation-merge tooling.
 
 ### 10 — Provider and partner portals
 

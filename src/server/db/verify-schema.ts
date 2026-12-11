@@ -4,6 +4,10 @@ import { getDb, isDatabaseConfigured } from './client';
 const EXPECTED_TABLES = [
   'applicant_profiles',
   'application_checklist_items',
+  'application_review_assessments',
+  'application_review_comments',
+  'application_reviewers',
+  'application_reviews',
   'applications',
   'auriela_conversations',
   'auriela_messages',
@@ -30,6 +34,7 @@ const EXPECTED_TABLES = [
   'password_reset_tokens',
   'rate_limit_buckets',
   'regions',
+  'review_criteria',
   'saved_opportunities',
   'sessions',
   'source_retrievals',
@@ -40,6 +45,9 @@ const EXPECTED_TABLES = [
 
 /** Indexes the catalogue depends on; a missing one silently degrades every search. */
 const EXPECTED_INDEXES = [
+  'application_reviewers_active_key',
+  'application_reviews_application_key',
+  'review_criteria_organisation_title_key',
   'ingestion_jobs_active_source_key',
   'ingestion_candidates_pending_fingerprint_key',
   'opportunities_search_idx',

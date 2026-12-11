@@ -65,12 +65,12 @@ export function Field({
         className={INPUT_CLASSES}
       />
       {hint ? (
-        <p id={`${name}-hint`} className="text-xs text-muted">
+        <p id={`${fieldId}-hint`} className="text-xs text-muted">
           {hint}
         </p>
       ) : null}
       {errors?.length ? (
-        <p id={`${name}-error`} className="text-xs text-red-300">
+        <p id={`${fieldId}-error`} className="text-xs text-red-300">
           {errors[0]}
         </p>
       ) : null}
@@ -223,7 +223,7 @@ export function FormSection({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-sm border border-line bg-ink-900/60 p-6">
+    <section aria-label={title} className="rounded-sm border border-line bg-ink-900/60 p-6">
       <h2 className="font-display text-xl text-cream">{title}</h2>
       {description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
       <div className="mt-5">{children}</div>

@@ -129,15 +129,32 @@ describe('organisation role permissions', () => {
     }
   });
 
-  it('allows reviewers to read applications but not manage them', () => {
+  it('gives reviewers the review queue but no blanket application access', () => {
     const reviewer = actor({
       memberships: [{ organisationId: ORG_A, role: 'reviewer', status: 'active' }],
     });
 
-    expect(() => authorizeOrganisation(reviewer, ORG_A, 'org.applications.read')).not.toThrow();
+    // A reviewer reaches an application only through an active assignment, which
+    // findAccessibleApplication enforces. The role itself carries no blanket read.
+    expect(() => authorizeOrganisation(reviewer, ORG_A, 'org.reviews.read')).not.toThrow();
+    expect(() => authorizeOrganisation(reviewer, ORG_A, 'org.applications.read')).toThrow(
+      AuthorisationError,
+    );
     expect(() => authorizeOrganisation(reviewer, ORG_A, 'org.applications.manage')).toThrow(
       AuthorisationError,
     );
+    expect(() => authorizeOrganisation(reviewer, ORG_A, 'org.reviews.manage')).toThrow(
+      AuthorisationError,
+    );
+  });
+
+  it('lets organisation admins configure and complete reviews', () => {
+    const admin = actor({
+      memberships: [{ organisationId: ORG_A, role: 'admin', status: 'active' }],
+    });
+
+    expect(() => authorizeOrganisation(admin, ORG_A, 'org.reviews.read')).not.toThrow();
+    expect(() => authorizeOrganisation(admin, ORG_A, 'org.reviews.manage')).not.toThrow();
   });
 
   it('rejects platform permissions at organisation scope', () => {

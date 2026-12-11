@@ -27,6 +27,9 @@ export const PERMISSIONS = [
   'platform.audit.read',
   'platform.settings.manage',
   'platform.taxonomy.manage',
+  // Read-only oversight of organisation records. Deliberately separate from any
+  // organisation-scope permission and from application document access.
+  'platform.organisations.read',
   'platform.integrations.manage',
   'platform.billing.manage',
 
@@ -36,6 +39,8 @@ export const PERMISSIONS = [
   'org.members.manage',
   'org.applications.read',
   'org.applications.manage',
+  'org.reviews.read',
+  'org.reviews.manage',
   'org.audit.read',
   'org.billing.manage',
 ] as const;
@@ -72,6 +77,7 @@ export const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly Permission
     'platform.audit.read',
     'platform.settings.manage',
     'platform.taxonomy.manage',
+    'platform.organisations.read',
   ],
   reviewer: [
     ...SELF_SERVICE,
@@ -96,6 +102,8 @@ export const ORGANISATION_ROLE_PERMISSIONS: Record<OrganisationMemberRole, reado
       'org.members.manage',
       'org.applications.read',
       'org.applications.manage',
+      'org.reviews.read',
+      'org.reviews.manage',
       'org.audit.read',
       'org.billing.manage',
     ],
@@ -106,9 +114,13 @@ export const ORGANISATION_ROLE_PERMISSIONS: Record<OrganisationMemberRole, reado
       'org.members.manage',
       'org.applications.read',
       'org.applications.manage',
+      'org.reviews.read',
+      'org.reviews.manage',
       'org.audit.read',
     ],
-    reviewer: [...SELF_SERVICE, 'org.read', 'org.applications.read'],
+    // A reviewer holds no blanket application permission: access is granted per
+    // application through an active review assignment. See docs/ORG_REVIEWS.md.
+    reviewer: [...SELF_SERVICE, 'org.read', 'org.reviews.read'],
     member: [...SELF_SERVICE, 'org.read'],
   };
 

@@ -118,6 +118,9 @@ export default async function OrganisationPage({
           <p className="max-w-2xl text-sm text-muted-strong">{organisation.description}</p>
         ) : null}
         <div className="flex flex-wrap gap-3 pt-2">
+          <ButtonLink href={`/organisations/${organisation.slug}/dashboard`}>
+            Organisation overview
+          </ButtonLink>
           {canUpdate ? (
             <ButtonLink href={`/organisations/${organisation.slug}/settings`} variant="secondary">
               Organisation settings

@@ -7,6 +7,7 @@ import {
   getAurielaAvailability,
   type ApplicationContext,
   type AurielaProviderFailureCode,
+  type ReviewContext,
   type FundingIntelligenceProvider,
   type MatchContext,
 } from './contract';
@@ -72,6 +73,11 @@ export type AnswerQuestionInput = {
    * application the actor may read is loaded, and the record is fetched by id.
    */
   applicationContext?: ApplicationContext | null;
+  /**
+   * Set when the user is working inside an internal organisation review. The
+   * caller builds it after checking access and filters private notes out.
+   */
+  reviewContext?: ReviewContext | null;
 };
 
 function failure(
@@ -188,6 +194,7 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
       noMatches: !retrieval.matched,
       matchContext: input.matchContext ?? null,
       applicationContext: input.applicationContext ?? null,
+      reviewContext: input.reviewContext ?? null,
     },
   );
 

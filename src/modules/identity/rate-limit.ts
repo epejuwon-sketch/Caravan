@@ -36,6 +36,8 @@ export const RATE_LIMITS = {
   applicationCreate: { name: 'application.create', limit: 20, windowMs: 60 * MINUTE },
   applicationWrite: { name: 'application.write', limit: 120, windowMs: 60 * MINUTE },
   documentUpload: { name: 'document.upload', limit: 30, windowMs: 60 * MINUTE },
+  // Internal review writes (assignments, criteria, assessments, notes) are audited.
+  reviewWrite: { name: 'review.write', limit: 120, windowMs: 60 * MINUTE },
   aurielaConversationCreate: {
     name: 'auriela.conversation.create',
     limit: 15,

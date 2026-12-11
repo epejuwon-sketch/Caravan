@@ -174,6 +174,34 @@ export type ApplicationContext = {
   submissionRecorded: boolean;
 };
 
+/**
+ * The organisation's internal review, filtered to what the current user may see.
+ * Private reviewer notes are removed before this object is constructed, so a
+ * provider can never receive them. A recommendation here is internal and is never
+ * a funding provider's decision.
+ */
+export type ReviewContextCriterion = {
+  title: string;
+  weight: number;
+  isRequired: boolean;
+  /** This viewer's own verdict, or null when they have not assessed it. */
+  verdict: string | null;
+  note: string | null;
+};
+
+export type ReviewContext = {
+  reviewState: string;
+  reviewStateLabel: string;
+  recommendation: string | null;
+  criteria: ReviewContextCriterion[];
+  /** Notes and comments the viewer is allowed to read, already visibility-filtered. */
+  visibleComments: { author: string; kind: string; body: string }[];
+  coveragePercent: number;
+  complete: boolean;
+  /** True when the viewer is the applicant, so the model must not reveal internal process. */
+  applicantView: boolean;
+};
+
 /** What a provider adapter receives. Retrieval has already happened. */
 export type GroundedRequest = {
   question: string;
@@ -186,6 +214,8 @@ export type GroundedRequest = {
   matchContext?: MatchContext | null;
   /** Present only when the user is working inside one of their own applications. */
   applicationContext?: ApplicationContext | null;
+  /** Present only when the user is working inside an internal organisation review. */
+  reviewContext?: ReviewContext | null;
 };
 
 /**

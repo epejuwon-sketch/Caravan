@@ -280,6 +280,41 @@ export const documentStatus = pgEnum('document_status', [
 
 export const notificationChannel = pgEnum('notification_channel', ['in_app', 'email']);
 
+/** Internal review workflow state. Never the applicant's own application status. */
+export const reviewState = pgEnum('review_state', [
+  'assigned',
+  'in_review',
+  'info_requested',
+  'completed',
+]);
+
+/** An internal recommendation. It is not a funder decision and never changes the application. */
+export const reviewRecommendation = pgEnum('review_recommendation', [
+  'proceed',
+  'further_preparation',
+  'do_not_proceed',
+  'unable_to_assess',
+]);
+
+export const reviewAssessmentVerdict = pgEnum('review_assessment_verdict', [
+  'meets',
+  'partially_meets',
+  'does_not_meet',
+  'unable_to_assess',
+]);
+
+export const reviewCommentKind = pgEnum('review_comment_kind', [
+  'note',
+  'info_request',
+  'response',
+]);
+
+/**
+ * `internal` is visible to organisation reviewers and managers only. `shared` is
+ * the one channel an applicant can read: an information request and its answer.
+ */
+export const reviewCommentVisibility = pgEnum('review_comment_visibility', ['internal', 'shared']);
+
 export const actorType = pgEnum('actor_type', ['user', 'system', 'integration']);
 
 export const subscriptionTier = pgEnum('subscription_tier', [
@@ -316,6 +351,11 @@ export type DocumentStatus = (typeof documentStatus.enumValues)[number];
 export type ChecklistSource = (typeof checklistSource.enumValues)[number];
 export type DocumentCategory = (typeof documentCategory.enumValues)[number];
 export type NotificationChannel = (typeof notificationChannel.enumValues)[number];
+export type ReviewState = (typeof reviewState.enumValues)[number];
+export type ReviewRecommendation = (typeof reviewRecommendation.enumValues)[number];
+export type ReviewAssessmentVerdict = (typeof reviewAssessmentVerdict.enumValues)[number];
+export type ReviewCommentKind = (typeof reviewCommentKind.enumValues)[number];
+export type ReviewCommentVisibility = (typeof reviewCommentVisibility.enumValues)[number];
 export type ActorType = (typeof actorType.enumValues)[number];
 export type SubscriptionTier = (typeof subscriptionTier.enumValues)[number];
 

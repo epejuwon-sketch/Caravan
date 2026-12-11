@@ -333,8 +333,27 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
     runs pending migrations in one transaction, so `ALTER TYPE ... ADD VALUE` cannot be used by an
     index or check created alongside it. Use a column predicate (`archived_at is null`) or a
     `::text` comparison in checks.
-- Next: milestone 9 — organisation dashboards, reviewer tools and administration, building on the
-  organisation scoping already in `src/modules/workspace/applications.ts` (`canManage` per scope).
+- Milestone 9 complete: organisation dashboards, reviewer workflow, notifications and read-only
+  platform oversight. See `docs/REVIEWS.md`.
+- Milestone 9 conventions future work must keep:
+  - A review is internal. `completeReview` records a recommendation and never writes
+    `applications.status`, never contacts the provider and never reports a funding probability.
+    Every score panel carries "Internal preparation score, not a probability of funding".
+  - `allowedReviewStates` in `src/modules/reviews/state.ts` owns the state machine; the service, the
+    UI and the tests all read it. Do not add a second transition table.
+  - Completion requires an assessment for every active required criterion. Enforce that in
+    `completeReview`, not only in the form.
+  - Comment visibility is filtered in `loadReviewDetail` before the data reaches a component
+    (`canViewComment`). Never ship an internal note to a component and hide it with CSS.
+  - `canReadInternal` = `org.applications.read` or "this actor is the assigned reviewer". A reviewer
+    still cannot manage applications or complete reviews.
+  - Oversight (`platform.organisations.read`) is read-only and excludes applicant documents,
+    personal records and private notes. Opening an organisation writes an audit event.
+  - Notifications are in-app rows only; there is no email/push sender yet. Do not claim one.
+  - Repeated form controls need unique DOM ids (`id` prop on `Field`, `TextareaField`,
+    `SelectField`); several criteria render the same field names on one page.
+- Next: milestone 10 — funding-provider, institutional and partner portals, built on the existing
+  organisation membership and permission model.
 - Deliberately absent until their milestones: billing, provider portals, A.E. integration, full
   administration console.
 
