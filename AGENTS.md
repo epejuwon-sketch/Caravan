@@ -574,12 +574,46 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
     `severity-note`). Duplicate ids break label association for screen readers and for `getByLabel`
     in tests. Do the same for any new form that shares a field name with another form on the page.
 
+- OLAJI milestone 3 complete (of 8): operational alerting, escalation and response coordination.
+  `security_alerts` + `security_alert_activity` (migration `0017_security_operations`);
+  `src/modules/olaji/alert-routing.ts` holds the versioned routing and escalation policy;
+  `src/modules/olaji/alert-workflow.ts` owns every state change; `/admin/security/alerts` and
+  `/admin/security/alerts/[id]` are the queue and the working surface. Conventions future work must
+  keep:
+  - **One writer for alert state.** Only `alert-workflow.ts` sets `state`, `priority`,
+    `delivery_attempts`, `assigned_to_user_id`, `acknowledged_*`, `escalated_at`,
+    `escalation_count`, `resolved_at`, `resolution` or `suppression_reason`. `ALERT_TRANSITIONS` is
+    the state machine; a move that is not in the table is refused, including a no-op.
+  - **Routing is a policy, not a preference.** `routeAlert` computes priority from stored values
+    and returns the sentence that explains it. Confidence may only cap a priority, never raise one.
+    The explanation is stored on the alert. Do not let a page, an action or a form set priority.
+  - **Raising is idempotent and transactional.** `raiseAlertForFinding` runs inside the finding's
+    transaction and relies on the unique index on `finding_id`; if the alert cannot be written the
+    finding rolls back and the events stay pending, so the next pass retries both.
+  - **Delivery is claimed, never assumed.** `deliverAlert` claims a row with a conditional update
+    before notifying. A second worker gets `skipped`. A delivery failure is stored with its reason
+    and retried within the attempt bound; it is never reported as delivered.
+  - **In-app is the only channel.** There is no email, SMS, push or webhook sender. Notification
+    bodies carry the reference, level, severity and confidence only — never notes, resolutions or
+    the subject's identity. Do not add "email sent" copy anywhere.
+  - **The subject never receives an alert about themselves** and nothing here restricts them.
+  - **Escalation is time-based and bounded.** `escalateDueAlerts` escalates an alert at most once
+    (urgent 30m, high 2h, normal 24h, low 72h) and is a no-op on a second pass. Manual escalation
+    needs a written reason.
+  - **Every alert mutation records an activity row and an audit event** in the same transaction.
+  - **Each alert form gets a unique textarea id** (`alert-ack-note`, `alert-assign-note`,
+    `alert-note`, `alert-escalate-note`, `alert-resolution`, `alert-suppress-reason`,
+    `alert-reopen-note`), because several share the field name `note`.
+  - **Maintenance steps run in isolation.** `runMaintenance` records a failing step as `failed`
+    with its error and continues; do not reintroduce an unguarded step.
+
 - Deliberately absent until they are genuinely available: live payments (`LIVE_MODE_SUPPORTED` is
   false), an email provider, an AURIELA provider, a malware scanner, object storage, hosted CI, and
   any A.E. deployment. Report them as absent, never as pending or "coming soon".
 - Deliberately absent until their OLAJI milestones: automated response (suspension, restriction,
-  step-up verification), anomaly detection and baselining, outbound security alerting,
-  cross-case linking and SLA timers, and a per-organisation security console.
+  step-up verification), anomaly detection and baselining, outbound alerting beyond in-app
+  notifications (email, SMS, push, webhook, on-call paging), cross-case linking and SLA timers, and
+  a per-organisation security console.
 - Deliberately absent until their milestones: live payments, an A.E. deployment actually connected,
   outbound webhooks, OAuth client-credentials, refresh tokens.
 

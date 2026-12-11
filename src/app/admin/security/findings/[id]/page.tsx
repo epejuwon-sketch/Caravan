@@ -9,12 +9,14 @@ import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
 import type { RiskLevel } from '@/server/db/schema/enums';
 import { canReadSecurity } from '@/modules/olaji/admin';
 import {
+  alertStateLabel,
   categoryLabel,
   eventTypeLabel,
   levelLabel,
   reviewStatusLabel,
   trustLabel,
 } from '@/modules/olaji/labels';
+import { alertForFinding } from '@/modules/olaji/alert-workflow';
 import { getFinding, listFindingReviewHistory } from '@/modules/olaji/risk';
 import { getDb } from '@/server/db/client';
 
@@ -51,7 +53,11 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
 
   const { id } = await params;
   const db = getDb();
-  const [detail, csrfToken] = await Promise.all([getFinding(db, id), getCsrfToken()]);
+  const [detail, csrfToken, alert] = await Promise.all([
+    getFinding(db, id),
+    getCsrfToken(),
+    alertForFinding(db, id),
+  ]);
   if (!detail) notFound();
 
   const { finding, evidence, caseReference } = detail;
@@ -211,6 +217,30 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
               </li>
             ))}
           </ul>
+        )}
+      </FormSection>
+
+      <FormSection
+        title="Operational alert"
+        description="An alert is how this finding reaches staff. It carries its own lifecycle and does not change the finding."
+      >
+        {alert ? (
+          <p className="text-sm text-muted-strong">
+            Alert{' '}
+            <Link
+              href={`/admin/security/alerts/${alert.id}`}
+              className="font-mono text-gold-300 underline-offset-4 hover:underline"
+            >
+              {alert.reference}
+            </Link>{' '}
+            · {alertStateLabel(alert.state)}. Delivery, acknowledgement and escalation are recorded
+            there.
+          </p>
+        ) : (
+          <p className="text-sm text-muted">
+            No alert has been raised for this finding. Findings created by the evaluator raise one
+            in the same transaction; a finding from an earlier milestone may have none.
+          </p>
         )}
       </FormSection>
 

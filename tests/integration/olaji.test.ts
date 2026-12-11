@@ -317,14 +317,45 @@ describe('audit stream integration', () => {
     const second = await syncSecurityEventsFromAudit(db);
 
     expect(first.inserted).toBe(1);
+    // A translated row is filtered out of the next scan, so a repeat reads
+    // nothing at all rather than re-reading it and discarding it.
+    expect(second.scanned).toBe(0);
     expect(second.inserted).toBe(0);
-    expect(second.duplicate).toBe(1);
+    expect(second.duplicate).toBe(0);
 
     const [row] = await db
       .select({ total: sql<number>`count(*)` })
       .from(securityEvents)
       .where(eq(securityEvents.type, 'opportunity.published'));
     expect(Number(row?.total)).toBe(1);
+  });
+
+  it('advances past translated rows so a bounded scan never starves new evidence', async () => {
+    const subject = await makeUser('starved-subject@test.dev');
+    for (let index = 0; index < 6; index += 1) {
+      await recordAuditEvent(db, {
+        actorType: 'user',
+        actorUserId: subject,
+        action: 'identity.sign_in.failed',
+        entityType: 'user',
+        entityId: subject,
+        ipHash: `starvation-${index}`,
+      });
+    }
+
+    const first = await syncSecurityEventsFromAudit(db, { limit: 4 });
+    const second = await syncSecurityEventsFromAudit(db, { limit: 4 });
+    const third = await syncSecurityEventsFromAudit(db, { limit: 4 });
+
+    expect(first.inserted).toBe(4);
+    expect(second.inserted).toBe(2);
+    expect(third.inserted).toBe(0);
+
+    const [row] = await db
+      .select({ total: sql<number>`count(*)` })
+      .from(securityEvents)
+      .where(eq(securityEvents.type, 'identity.sign_in_failed'));
+    expect(Number(row?.total)).toBe(6);
   });
 
   it('keys every translated event on its audit row', async () => {

@@ -1,5 +1,6 @@
 import { Client } from 'pg';
 import { expect, test, type Page } from '@playwright/test';
+import { lockSecurityQueue, unlockSecurityQueue } from './support/security-queue-lock';
 
 /**
  * OLAJI end to end: a burst of failed sign-ins in the audit trail is translated
@@ -104,12 +105,15 @@ test.beforeAll(async () => {
   test.skip(!databaseUrl, 'E2E_DATABASE_URL is not set; skipping OLAJI security tests');
   client = new Client({ connectionString: databaseUrl });
   await client.connect();
+  // Both OLAJI specs drive the global queue action over one database.
+  await lockSecurityQueue(client);
   runId = Date.now().toString(36);
 });
 
 test.afterAll(async () => {
   if (!client) return;
   await cleanup();
+  await unlockSecurityQueue(client);
   await client.end();
 });
 

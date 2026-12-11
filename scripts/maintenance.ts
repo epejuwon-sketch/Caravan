@@ -33,7 +33,8 @@ async function main(): Promise<void> {
   const prefix = report.dryRun ? '[dry-run] ' : '';
   console.log(`${prefix}maintenance at ${report.ranAt}`);
   for (const step of report.steps) {
-    console.log(`  ${step.name.padEnd(38)} ${step.affected}`);
+    const state = step.failed ? `FAILED: ${step.error ?? 'unknown error'}` : `${step.affected}`;
+    console.log(`  ${step.name.padEnd(38)} ${state}`);
   }
 }
 

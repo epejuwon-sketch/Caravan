@@ -583,6 +583,54 @@ export const securityCaseActivityKind = pgEnum('security_case_activity_kind', [
 
 export type SecurityCaseActivityKind = (typeof securityCaseActivityKind.enumValues)[number];
 
+/**
+ * How urgent an operational alert is. Derived deterministically from the
+ * finding's level and confidence by a versioned routing policy, never chosen by
+ * a person at raise time.
+ */
+export const securityAlertPriority = pgEnum('security_alert_priority', [
+  'low',
+  'normal',
+  'high',
+  'urgent',
+]);
+
+/**
+ * The operational alert lifecycle.
+ *
+ * `ready` means routed and waiting for delivery. `delivery_failed` keeps the
+ * alert and its error so a bounded retry can run; `suppressed` is the only
+ * terminal state and always carries a written reason.
+ */
+export const securityAlertState = pgEnum('security_alert_state', [
+  'pending',
+  'ready',
+  'delivered',
+  'acknowledged',
+  'escalated',
+  'resolved',
+  'delivery_failed',
+  'suppressed',
+]);
+
+export const securityAlertActivityKind = pgEnum('security_alert_activity_kind', [
+  'created',
+  'delivered',
+  'delivery_failed',
+  'acknowledged',
+  'assigned',
+  'escalated',
+  'resolved',
+  'reopened',
+  'suppressed',
+  'case_linked',
+  'note',
+]);
+
+export type SecurityAlertPriority = (typeof securityAlertPriority.enumValues)[number];
+export type SecurityAlertState = (typeof securityAlertState.enumValues)[number];
+export type SecurityAlertActivityKind = (typeof securityAlertActivityKind.enumValues)[number];
+
 export type SecurityEventCategory = (typeof securityEventCategory.enumValues)[number];
 export type SecurityEventTrust = (typeof securityEventTrust.enumValues)[number];
 export type SecurityProcessingStatus = (typeof securityProcessingStatus.enumValues)[number];

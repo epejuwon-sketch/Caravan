@@ -11,6 +11,7 @@ import type {
 import type { AppDatabase } from '@/server/db/types';
 import { canPlatform, type Actor } from '@/modules/identity/permissions';
 import { assertSecurityManage } from './access';
+import { linkAlertsToCase } from './alert-workflow';
 
 /**
  * Investigation workflow.
@@ -358,6 +359,14 @@ export async function attachFindingToCase(
       entityType: 'security_case',
       entityId: input.caseId,
       metadata: { reference: existing.reference, findingId: finding.id },
+    });
+
+    await linkAlertsToCase(tx, {
+      findingIds: [finding.id],
+      caseId: input.caseId,
+      caseReference: existing.reference,
+      actorUserId: input.actor.userId,
+      now,
     });
   });
 

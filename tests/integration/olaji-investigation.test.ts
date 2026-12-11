@@ -200,7 +200,9 @@ describe('audit translation of the new actions', () => {
     const second = await syncSecurityEventsFromAudit(db, { since: new Date(0) });
     expect(first.inserted).toBe(1);
     expect(second.inserted).toBe(0);
-    expect(second.duplicate).toBe(1);
+    // The row is filtered out of the second scan, so it is never re-read.
+    expect(second.scanned).toBe(0);
+    expect(await db.select().from(securityEvents)).toHaveLength(1);
   });
 });
 

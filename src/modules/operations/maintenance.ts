@@ -1,6 +1,7 @@
 import { and, count, eq, inArray, lt, lte, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { recordAuditEvent } from '@/modules/audit/audit';
+import { deliverReadyAlerts, escalateDueAlerts } from '@/modules/olaji/alert-workflow';
 import { expireProposedActions } from '@/modules/integration/proposed-actions';
 import {
   expireDueOpportunities,
@@ -11,6 +12,7 @@ import {
   opportunities,
   passwordResetTokens,
   rateLimitBuckets,
+  securityAlerts,
   securityEvents,
   sessions,
 } from '@/server/db/schema';
@@ -29,7 +31,13 @@ import type { AppDatabase } from '@/server/db/types';
  * so an operator's scheduler must. Every step is idempotent and bounded, which
  * makes the run safe to repeat and safe to interrupt.
  */
-export type MaintenanceStep = { name: string; affected: number };
+export type MaintenanceStep = {
+  name: string;
+  affected: number;
+  /** Set when the step threw. Later steps still run. */
+  failed?: boolean;
+  error?: string;
+};
 
 export type MaintenanceReport = {
   ranAt: string;
@@ -79,6 +87,26 @@ async function countRows(db: AppDatabase, table: PgTable, where: SQL): Promise<n
   return Number(row?.total ?? 0);
 }
 
+/** How long a suppressed alert is kept before the purge step removes it. */
+const SUPPRESSED_ALERT_RETENTION_DAYS = 365;
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Runs one step in isolation. A failing step records its error and the run
+ * continues, because one broken cleanup must not stop the retention deadline
+ * for everything else.
+ */
+async function step(name: string, run: () => Promise<number>): Promise<MaintenanceStep> {
+  try {
+    return { name, affected: await run() };
+  } catch (error) {
+    return { name, affected: 0, failed: true, error: errorMessage(error).slice(0, 300) };
+  }
+}
+
 export async function runMaintenance(
   db: AppDatabase,
   options: MaintenanceOptions = {},
@@ -97,114 +125,167 @@ export async function runMaintenance(
     and ${opportunities.deletedAt} is null
     and ${opportunities.revalidationDueAt} is not null
     and ${opportunities.revalidationDueAt} <= ${now}`;
-  steps.push({
-    name: 'opportunities.expired',
-    affected: dryRun
-      ? await countRows(db, opportunities, dueOpportunity)
-      : (await expireDueOpportunities(db, { now, limit })).expired,
-  });
-  steps.push({
-    name: 'opportunities.revalidation_due',
-    affected: dryRun
-      ? await countRows(db, opportunities, dueRevalidation)
-      : (await markOverdueVerificationsStale(db, { now, limit })).invalidated,
-  });
-  steps.push({
-    name: 'integration.proposals_expired',
-    affected: dryRun
-      ? await countRows(
-          db,
-          integrationProposedActions,
-          and(
-            eq(integrationProposedActions.status, 'pending'),
-            lt(integrationProposedActions.expiresAt, now),
-          )!,
-        )
-      : await expireProposedActions(db, now),
-  });
+  const suppressedBefore = new Date(
+    now.getTime() - SUPPRESSED_ALERT_RETENTION_DAYS * 24 * 60 * 60 * 1000,
+  );
 
-  steps.push({
-    name: 'integration.nonces_purged',
-    affected: await purgeRows(
-      db,
-      integrationNonces,
-      integrationNonces.id,
-      lt(integrationNonces.expiresAt, now),
-      limit,
-      dryRun,
+  steps.push(
+    await step('opportunities.expired', async () =>
+      dryRun
+        ? countRows(db, opportunities, dueOpportunity)
+        : (await expireDueOpportunities(db, { now, limit })).expired,
     ),
-  });
-  steps.push({
-    name: 'integration.idempotency_purged',
-    affected: await purgeRows(
-      db,
-      integrationIdempotency,
-      integrationIdempotency.id,
-      lt(integrationIdempotency.expiresAt, now),
-      limit,
-      dryRun,
+  );
+  steps.push(
+    await step('opportunities.revalidation_due', async () =>
+      dryRun
+        ? countRows(db, opportunities, dueRevalidation)
+        : (await markOverdueVerificationsStale(db, { now, limit })).invalidated,
     ),
-  });
-  steps.push({
-    name: 'sessions.expired_purged',
-    affected: await purgeRows(
-      db,
-      sessions,
-      sessions.id,
-      lte(sessions.expiresAt, now),
-      limit,
-      dryRun,
+  );
+  steps.push(
+    await step('integration.proposals_expired', async () =>
+      dryRun
+        ? countRows(
+            db,
+            integrationProposedActions,
+            and(
+              eq(integrationProposedActions.status, 'pending'),
+              lt(integrationProposedActions.expiresAt, now),
+            )!,
+          )
+        : await expireProposedActions(db, now),
     ),
-  });
-  steps.push({
-    name: 'identity.verification_codes_purged',
-    affected: await purgeRows(
-      db,
-      emailVerificationTokens,
-      emailVerificationTokens.id,
-      lte(emailVerificationTokens.expiresAt, now),
-      limit,
-      dryRun,
+  );
+  steps.push(
+    await step('integration.nonces_purged', () =>
+      purgeRows(
+        db,
+        integrationNonces,
+        integrationNonces.id,
+        lt(integrationNonces.expiresAt, now),
+        limit,
+        dryRun,
+      ),
     ),
-  });
-  steps.push({
-    name: 'identity.reset_codes_purged',
-    affected: await purgeRows(
-      db,
-      passwordResetTokens,
-      passwordResetTokens.id,
-      lte(passwordResetTokens.expiresAt, now),
-      limit,
-      dryRun,
+  );
+  steps.push(
+    await step('integration.idempotency_purged', () =>
+      purgeRows(
+        db,
+        integrationIdempotency,
+        integrationIdempotency.id,
+        lt(integrationIdempotency.expiresAt, now),
+        limit,
+        dryRun,
+      ),
     ),
-  });
-  steps.push({
-    name: 'rate_limit.buckets_purged',
-    affected: await purgeRows(
-      db,
-      rateLimitBuckets,
-      rateLimitBuckets.key,
-      lte(rateLimitBuckets.expiresAt, now),
-      limit,
-      dryRun,
+  );
+  steps.push(
+    await step('sessions.expired_purged', () =>
+      purgeRows(db, sessions, sessions.id, lte(sessions.expiresAt, now), limit, dryRun),
     ),
-  });
+  );
+  steps.push(
+    await step('identity.verification_codes_purged', () =>
+      purgeRows(
+        db,
+        emailVerificationTokens,
+        emailVerificationTokens.id,
+        lte(emailVerificationTokens.expiresAt, now),
+        limit,
+        dryRun,
+      ),
+    ),
+  );
+  steps.push(
+    await step('identity.reset_codes_purged', () =>
+      purgeRows(
+        db,
+        passwordResetTokens,
+        passwordResetTokens.id,
+        lte(passwordResetTokens.expiresAt, now),
+        limit,
+        dryRun,
+      ),
+    ),
+  );
+  steps.push(
+    await step('rate_limit.buckets_purged', () =>
+      purgeRows(
+        db,
+        rateLimitBuckets,
+        rateLimitBuckets.key,
+        lte(rateLimitBuckets.expiresAt, now),
+        limit,
+        dryRun,
+      ),
+    ),
+  );
 
   // Security evidence is deleted on its own retention deadline, per category,
   // set when the event was recorded. Deleting the event cascades to its
   // processing row and its evidence links; a finding keeps its explanation and
   // loses only the pointer to a deleted event.
-  steps.push({
-    name: 'security.events_purged',
-    affected: await purgeRows(
-      db,
-      securityEvents,
-      securityEvents.id,
-      lte(securityEvents.retainUntil, now),
-      limit,
-      dryRun,
+  steps.push(
+    await step('security.events_purged', () =>
+      purgeRows(
+        db,
+        securityEvents,
+        securityEvents.id,
+        lte(securityEvents.retainUntil, now),
+        limit,
+        dryRun,
+      ),
     ),
-  });
+  );
+
+  // Alerts are delivered here as well as from the queue button, so an alert
+  // whose first delivery failed is retried without anyone pressing anything.
+  // Both paths are bounded and the claim is conditional, so they cannot deliver
+  // the same alert twice.
+  steps.push(
+    await step('security.alerts_delivered', async () => {
+      if (dryRun) {
+        return countRows(
+          db,
+          securityAlerts,
+          and(
+            inArray(securityAlerts.state, ['ready', 'delivery_failed']),
+            lt(securityAlerts.deliveryAttempts, 5),
+          )!,
+        );
+      }
+      return (await deliverReadyAlerts(db, { now, limit })).delivered;
+    }),
+  );
+
+  // Escalation is time-based and happens at most once per alert, so a repeated
+  // run over the same rows changes nothing.
+  steps.push(
+    await step('security.alerts_escalated', async () => {
+      const report = await escalateDueAlerts(db, { now, limit, dryRun });
+      return report.escalated;
+    }),
+  );
+
+  // Only suppressed alerts age out: they are the one state where nobody is
+  // expected to act, and the audit trail still records that they existed.
+  steps.push(
+    await step('security.alerts_purged', () =>
+      purgeRows(
+        db,
+        securityAlerts,
+        securityAlerts.id,
+        and(
+          eq(securityAlerts.state, 'suppressed'),
+          lte(securityAlerts.updatedAt, suppressedBefore),
+        )!,
+        limit,
+        dryRun,
+      ),
+    ),
+  );
 
   const report: MaintenanceReport = { ranAt: now.toISOString(), dryRun, steps };
 
@@ -215,7 +296,8 @@ export async function runMaintenance(
       entityType: 'system',
       metadata: {
         ranAt: report.ranAt,
-        steps: Object.fromEntries(steps.map((step) => [step.name, step.affected])),
+        steps: Object.fromEntries(steps.map((entry) => [entry.name, entry.affected])),
+        failedSteps: steps.filter((entry) => entry.failed).map((entry) => entry.name),
       },
     });
   }

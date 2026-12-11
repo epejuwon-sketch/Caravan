@@ -288,6 +288,8 @@ their processing rows and evidence links. The dashboard reports what is due; it 
 | `/admin/security/findings/[id]` | One finding: explanation, policy, evidence, review, case                             |
 | `/admin/security/cases`         | Queue with status filters, assignee and an unassigned count                          |
 | `/admin/security/cases/[id]`    | One case: findings, status, assignment, severity, notes and the full timeline        |
+| `/admin/security/alerts`        | Alert queue with state, priority, category, owner and time filters and live counts   |
+| `/admin/security/alerts/[id]`   | One alert: routing decision, delivery history, decisions, forms and the timeline     |
 
 Every figure is a live query. Empty states say what an empty result means; there are no sample
 numbers, sparklines or security scores. Labels come from `src/modules/olaji/labels.ts`, so no raw
@@ -300,7 +302,8 @@ enum key reaches the page.
 - No automated response and no evidence-request workflow with the subject.
 - No cross-case linking, no bulk case actions and no SLA timers.
 - No anomaly detection, no baselining, no behavioural profiling.
-- No outbound alerting (email, Slack, webhook); there is no sender in CARAVAN yet.
+- No outbound channel beyond in-app notifications; there is no email, SMS, push or webhook sender
+  in CARAVAN, and no on-call paging.
 - No per-organisation security console for organisation admins.
 
 ## 12. Verification
@@ -322,3 +325,123 @@ enum key reaches the page.
   notes never reach the audit trail.
 - `tests/e2e/olaji.spec.ts` — staff work a case from finding to closure in the browser, filter the
   queue, and use the case page at phone width without horizontal overflow.
+- `tests/unit/olaji-alerting.test.ts` — the routing policy never lets confidence raise a priority,
+  caps low-confidence findings at normal, floors every step-down, explains itself, and the
+  escalation clock is idempotent; the transition table has no no-op, no jump out of suppression.
+- `tests/integration/olaji-alerting.test.ts` — one alert per finding; delivery reaches staff who
+  can read security and never the subject; a second delivery attempt duplicates nothing; a
+  delivery failure is recorded and retried; the attempt bound stops retries; acknowledge, assign,
+  escalate, resolve, reopen and suppress follow the state machine and require reasons; duplicate
+  acknowledgement is refused; only staff can be assigned; every action needs the write permission;
+  notes stay out of notification text; a case links its alerts; evaluation raises the alert in the
+  finding's transaction; counts are live; maintenance delivers, escalates and purges; and a
+  deliberately broken step does not stop the rest of the run.
+- `tests/e2e/olaji-alerts.spec.ts` — a reviewer takes an alert from raised to resolved in the
+  browser, filters the queue by state, follows a finding to its alert, and uses the queue at phone
+  width without horizontal overflow.
+
+## 13. Operational alerting, escalation and response coordination
+
+Milestone 3 turns findings into work that somebody is accountable for. An **alert** is the record
+that a finding was routed to named staff, and it owns its own lifecycle: creation, delivery,
+acknowledgement, escalation, resolution and suppression. The finding is never mutated by any of
+this, and no alert action touches the subject of an investigation.
+
+### `security_alerts` — one routable decision
+
+| Column group | Contents                                                                                                                            |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Identity     | `reference` (`ALERT-000123`, unique), `finding_id` (unique — one alert per finding)                                                 |
+| Snapshot     | `signal_type`, `category`, `level`, `severity`, `confidence`, taken when the alert is made                                          |
+| Routing      | `priority`, `routing_policy_key`, `routing_policy_version`, `routing_explanation`                                                   |
+| Delivery     | `state`, `delivery_attempts`, `delivered_at`, `recipient_count`, `last_delivery_error`                                              |
+| Ownership    | `assigned_to_user_id`                                                                                                               |
+| Decisions    | `acknowledged_by_user_id`, `acknowledged_at`, `escalated_at`, `escalation_count`, `resolved_at`, `resolution`, `suppression_reason` |
+| Linkage      | `case_id` (set by opening a case or by hand)                                                                                        |
+
+The alert stores its own copy of level, severity and confidence so it still reads correctly after
+the finding is reviewed or its evidence is purged. `security_alert_activity` is the timeline:
+`created`, `delivered`, `delivery_failed`, `acknowledged`, `assigned`, `escalated`, `resolved`,
+`reopened`, `suppressed`, `case_linked`, `note`. Entries are append-only.
+
+### Routing policy
+
+`src/modules/olaji/alert-routing.ts`, version 1. Base priority comes from the finding level
+(informational/low → low, medium → normal, high → high, critical → urgent), then:
+
+1. **Confidence can only cap.** Below 40%, no alert is more urgent than `normal`. Confidence never
+   raises a priority, so a 100%-sure informational finding stays quiet.
+2. **An open case steps priority down one level.** Somebody is already looking.
+3. **An earlier acknowledged alert for the same finding steps down one level.** The floor is `low`.
+
+Every step appends a sentence, and the concatenated sentences are the stored explanation. There is
+no separate narrative that could drift from the rule. The policy key and version are stored with
+each alert, so a later threshold change ships as version 2 and old alerts keep the sentence that
+justified them.
+
+### Delivery: in-app, claimed, bounded
+
+`deliverAlert` runs in one transaction: it reads the alert, promotes a stray `pending` row to
+`ready`, then **claims** the alert with a conditional update (`state in (ready, delivery_failed)`
+and `delivery_attempts < 5`) that increments the attempt counter. Two workers cannot both claim the
+same row; the second update matches nothing and returns `skipped`. After the claim it resolves
+recipients, writes one `in_app` notification per recipient, and sets `delivered`.
+
+Recipients are active platform `owner`/`admin` users, ordered by address, capped at 25, and the
+**subject of the finding is always excluded**, even when they hold the permission. If nobody
+qualifies, the alert becomes `delivery_failed` with a written reason; the next pass retries, up to
+the attempt bound. `deliverReadyAlerts` is bounded, and one failing alert does not stop the batch.
+
+There is no email sender in CARAVAN. Nothing in the schema, the UI or the audit trail says an email
+was sent, and the copy on every surface says delivery is in-app only.
+
+### Escalation
+
+Escalation is time-based, not repetition-based. A delivered or acknowledged alert whose window has
+passed escalates **once**: urgent 30 minutes, high 2 hours, normal 24 hours, low 72 hours. The
+automatic path increments `escalation_count`, raises priority one level, records the window that
+expired, notifies the owner (if any) and writes an audit event. The count bound makes a repeated
+maintenance pass a no-op. A reviewer can also escalate by hand with a written reason at any point
+after delivery.
+
+### State machine
+
+```
+pending → ready → delivered → acknowledged → resolved
+   │        │          │            │
+   │        │          └→ escalated ┘
+   │        └→ delivery_failed → ready (retry) | suppressed
+   └→ suppressed                      resolved → acknowledged (reopen)
+```
+
+`ALERT_TRANSITIONS` is the only definition; `canAlertTransition` refuses every move it does not
+list, including no-ops. Suppression is only possible before delivery and is terminal. Resolution
+requires a written reason and an acknowledgement first: an alert cannot be resolved by someone who
+never recorded seeing it.
+
+### Permissions and confidentiality
+
+Every read requires `platform.security.read`; every write requires `platform.security.write`
+(`assertSecurityManage`). The action layer also rate-limits alert writes on the same budget as case
+writes. Alerts can only be assigned to active users who hold the security read permission.
+
+Notes, resolutions and routing explanations are visible to platform security staff only. They are
+never included in the notification body, which carries only the reference, level, severity,
+confidence and a pointer to the alert. Nothing in this module suspends, restricts or notifies the
+subject.
+
+### Maintenance
+
+`runMaintenance` gains three steps: `security.alerts_delivered` (retries claimable alerts),
+`security.alerts_escalated` (bounded, dry-run aware) and `security.alerts_purged` (suppressed
+alerts older than a year). Each step now runs in isolation: a step that throws is recorded as
+`failed` with its error, and the remaining steps still run, so one broken cleanup cannot stop
+retention for everything else.
+
+### Limits
+
+- One alert per finding. A new finding is a new alert; there is no re-alerting or digesting.
+- No on-call rotation, no paging, no acknowledgement SLA beyond the escalation window.
+- No bulk operations on alerts.
+- No outbound channels.
+- No AI involvement in routing or escalation.

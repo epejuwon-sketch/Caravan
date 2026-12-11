@@ -6,6 +6,14 @@ import { AuthorisationError } from '@/modules/identity/permissions';
 import {
   canReadSecurity,
   createSecurityCase,
+  recordAlertAcknowledgement,
+  recordAlertAssignment,
+  recordAlertCaseLink,
+  recordAlertEscalation,
+  recordAlertNote,
+  recordAlertReopen,
+  recordAlertResolution,
+  recordAlertSuppression,
   processSecurityQueue,
   recordCaseAssignment,
   recordCaseFindingAttach,
@@ -368,4 +376,195 @@ export async function caseDetachFindingAction(
     if (error instanceof AuthorisationError) return forbidden();
     throw error;
   }
+}
+
+/* ------------------------------------------------------------------ alerts */
+
+type AlertResult = { ok: true; state: string } | { ok: false; code: string; message: string };
+
+/**
+ * Shared plumbing for every alert action: the double-submit token, the caller's
+ * permission and the database handle are checked once, then the service that
+ * owns the transition runs. The success message says what actually happened.
+ */
+async function alertAction(
+  formData: FormData,
+  run: (
+    viewer: Awaited<ReturnType<typeof requireViewer>>,
+    db: NonNullable<ReturnType<typeof tryGetDb>>,
+  ) => Promise<AlertResult>,
+  success: string,
+  alertId: string,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  try {
+    const result = await run(viewer, db);
+    if (!result.ok) return { status: 'error', message: result.message };
+
+    revalidatePath('/admin/security');
+    revalidatePath('/admin/security/alerts');
+    revalidatePath(`/admin/security/alerts/${alertId}`);
+    return { status: 'success', message: success };
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
+}
+
+export async function alertAcknowledgeAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const alertId = field(formData, 'alertId');
+  return alertAction(
+    formData,
+    (viewer, db) =>
+      recordAlertAcknowledgement(db, {
+        actor: viewer.actor,
+        alertId,
+        note: field(formData, 'note') || undefined,
+        assigneeUserId: field(formData, 'assigneeUserId') || undefined,
+      }),
+    'Alert acknowledged. It stays open until you resolve it.',
+    alertId,
+  );
+}
+
+export async function alertAssignAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const alertId = field(formData, 'alertId');
+  const assignee = field(formData, 'assigneeUserId');
+  return alertAction(
+    formData,
+    (viewer, db) =>
+      recordAlertAssignment(db, {
+        actor: viewer.actor,
+        alertId,
+        assigneeUserId: assignee || null,
+        note: field(formData, 'note'),
+      }),
+    assignee ? 'Alert assigned.' : 'Alert unassigned.',
+    alertId,
+  );
+}
+
+export async function alertNoteAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const alertId = field(formData, 'alertId');
+  return alertAction(
+    formData,
+    (viewer, db) =>
+      recordAlertNote(db, {
+        actor: viewer.actor,
+        alertId,
+        note: field(formData, 'note'),
+      }),
+    'Note added to the alert timeline.',
+    alertId,
+  );
+}
+
+export async function alertEscalateAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const alertId = field(formData, 'alertId');
+  return alertAction(
+    formData,
+    (viewer, db) =>
+      recordAlertEscalation(db, {
+        actor: viewer.actor,
+        alertId,
+        note: field(formData, 'note'),
+      }),
+    'Alert escalated. The reason is on the timeline and in the audit trail.',
+    alertId,
+  );
+}
+
+export async function alertResolveAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const alertId = field(formData, 'alertId');
+  return alertAction(
+    formData,
+    (viewer, db) =>
+      recordAlertResolution(db, {
+        actor: viewer.actor,
+        alertId,
+        resolution: field(formData, 'resolution'),
+      }),
+    'Alert resolved. Nothing about the subject’s access changed.',
+    alertId,
+  );
+}
+
+export async function alertSuppressAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const alertId = field(formData, 'alertId');
+  return alertAction(
+    formData,
+    (viewer, db) =>
+      recordAlertSuppression(db, {
+        actor: viewer.actor,
+        alertId,
+        reason: field(formData, 'reason'),
+      }),
+    'Alert suppressed with your written reason.',
+    alertId,
+  );
+}
+
+export async function alertReopenAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const alertId = field(formData, 'alertId');
+  return alertAction(
+    formData,
+    (viewer, db) =>
+      recordAlertReopen(db, {
+        actor: viewer.actor,
+        alertId,
+        note: field(formData, 'note'),
+      }),
+    'Alert reopened and acknowledged by you.',
+    alertId,
+  );
+}
+
+export async function alertLinkCaseAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const alertId = field(formData, 'alertId');
+  const caseId = field(formData, 'caseId');
+  if (!caseId) return { status: 'error', message: 'Choose a case to link.' };
+
+  return alertAction(
+    formData,
+    (viewer, db) =>
+      recordAlertCaseLink(db, {
+        actor: viewer.actor,
+        alertId,
+        caseId,
+      }),
+    'Alert linked to the case.',
+    alertId,
+  );
 }

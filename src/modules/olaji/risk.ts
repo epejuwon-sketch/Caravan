@@ -19,6 +19,7 @@ import type {
 import type { AppDatabase } from '@/server/db/types';
 import type { Actor } from '@/modules/identity/permissions';
 import { assertSecurityManage } from './access';
+import { raiseAlertForFinding } from './alert-workflow';
 import { insertSecurityEvent, markEventFailed, markEventsProcessed, pendingEvents } from './events';
 import {
   POLICY_DEFINITIONS,
@@ -409,6 +410,22 @@ async function evaluateGroup(db: AppDatabase, group: SubjectGroup, now: Date): P
         )
         .onConflictDoNothing();
     }
+
+    // The alert is raised in this transaction on purpose. If it cannot be
+    // written, the finding rolls back too and the events stay pending, so the
+    // next pass retries both rather than leaving a finding nobody was told
+    // about. Creation is idempotent on `finding_id`.
+    await raiseAlertForFinding(tx, {
+      findingId,
+      signalType: group.rule.signalType,
+      category: group.rule.category,
+      level: decision.level,
+      severity: decision.severity,
+      confidence: decision.confidence,
+      subjectUserId: group.rule.subject === 'user' ? group.subjectId : null,
+      caseOpen: false,
+      now,
+    });
 
     // OLAJI's own conclusion is stored as a derived event, so a later reviewer
     // can see what the system thought and when, separately from the facts.

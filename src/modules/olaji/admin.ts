@@ -4,6 +4,19 @@ import { consumeRateLimit, RATE_LIMITS, retryAfterMessage } from '@/modules/iden
 import type { SecurityCaseStatus, RiskLevel } from '@/server/db/schema/enums';
 import type { AppDatabase } from '@/server/db/types';
 import { assertSecurityManage } from './access';
+import {
+  acknowledgeAlert,
+  addAlertNote,
+  assignAlert,
+  deliverReadyAlerts,
+  escalateAlert,
+  linkAlertToCase,
+  reopenAlert,
+  resolveAlert,
+  suppressAlert,
+  type AlertOutcome,
+  type DeliveryBatchReport,
+} from './alert-workflow';
 import { openCase, type OpenCaseResult } from './cases';
 import {
   addCaseNote,
@@ -43,6 +56,7 @@ export type ProcessOutcome =
       ok: true;
       audit: AuditSyncReport;
       evaluation: RiskEvaluationReport;
+      delivery: DeliveryBatchReport;
     }
   | { ok: false; code: 'rate_limited' | 'unavailable'; message: string };
 
@@ -73,6 +87,10 @@ export async function processSecurityQueue(
   const audit = await syncSecurityEventsFromAudit(db, { since: input.since, now });
   const evaluation = await runRiskEvaluation(db, { now });
 
+  // Delivery runs in the same pass so a reviewer sees a new alert immediately.
+  // It is bounded, and maintenance repeats it, so a failure here loses nothing.
+  const delivery = await deliverReadyAlerts(db, { now });
+
   await recordAuditEvent(db, {
     actorType: 'user',
     actorUserId: input.actor.userId,
@@ -86,10 +104,12 @@ export async function processSecurityQueue(
       examined: evaluation.examined,
       findingsCreated: evaluation.findingsCreated,
       failed: evaluation.failed,
+      alertsDelivered: delivery.delivered,
+      alertsFailed: delivery.failed,
     },
   });
 
-  return { ok: true, audit, evaluation };
+  return { ok: true, audit, evaluation, delivery };
 }
 
 export async function recordFindingReview(
@@ -214,4 +234,103 @@ export function recordCaseFindingDetach(
 ): Promise<CaseOutcome | { ok: false; code: 'rate_limited'; message: string }> {
   const now = input.now ?? new Date();
   return caseWrite(db, input.actor, now, () => detachFindingFromCase(db, { ...input, now }));
+}
+
+/**
+ * Alert mutations share one write budget with case writes: both are staff
+ * actions on security records, and the limit exists to bound a stuck page rather
+ * than an attacker. Each service keeps its own guard for any other caller.
+ */
+async function alertWrite<T extends { ok: boolean }>(
+  db: AppDatabase,
+  actor: Actor,
+  now: Date,
+  run: () => Promise<T>,
+): Promise<T | { ok: false; code: 'rate_limited'; message: string }> {
+  assertSecurityManage(actor);
+
+  const limit = await consumeRateLimit(db, RATE_LIMITS.securityAdminWrite, `user:${actor.userId}`, {
+    now,
+  });
+  if (!limit.allowed) {
+    return { ok: false, code: 'rate_limited', message: retryAfterMessage(limit) };
+  }
+
+  return run();
+}
+
+export function recordAlertAcknowledgement(
+  db: AppDatabase,
+  input: {
+    actor: Actor;
+    alertId: string;
+    note?: string;
+    assigneeUserId?: string | null;
+    now?: Date;
+  },
+): Promise<AlertOutcome | { ok: false; code: 'rate_limited'; message: string }> {
+  const now = input.now ?? new Date();
+  return alertWrite(db, input.actor, now, () => acknowledgeAlert(db, { ...input, now }));
+}
+
+export function recordAlertAssignment(
+  db: AppDatabase,
+  input: {
+    actor: Actor;
+    alertId: string;
+    assigneeUserId: string | null;
+    note: string;
+    now?: Date;
+  },
+): Promise<AlertOutcome | { ok: false; code: 'rate_limited'; message: string }> {
+  const now = input.now ?? new Date();
+  return alertWrite(db, input.actor, now, () => assignAlert(db, { ...input, now }));
+}
+
+export function recordAlertNote(
+  db: AppDatabase,
+  input: { actor: Actor; alertId: string; note: string; now?: Date },
+): Promise<AlertOutcome | { ok: false; code: 'rate_limited'; message: string }> {
+  const now = input.now ?? new Date();
+  return alertWrite(db, input.actor, now, () => addAlertNote(db, { ...input, now }));
+}
+
+export function recordAlertEscalation(
+  db: AppDatabase,
+  input: { actor: Actor; alertId: string; note: string; now?: Date },
+): Promise<AlertOutcome | { ok: false; code: 'rate_limited'; message: string }> {
+  const now = input.now ?? new Date();
+  return alertWrite(db, input.actor, now, () => escalateAlert(db, { ...input, now }));
+}
+
+export function recordAlertResolution(
+  db: AppDatabase,
+  input: { actor: Actor; alertId: string; resolution: string; now?: Date },
+): Promise<AlertOutcome | { ok: false; code: 'rate_limited'; message: string }> {
+  const now = input.now ?? new Date();
+  return alertWrite(db, input.actor, now, () => resolveAlert(db, { ...input, now }));
+}
+
+export function recordAlertSuppression(
+  db: AppDatabase,
+  input: { actor: Actor; alertId: string; reason: string; now?: Date },
+): Promise<AlertOutcome | { ok: false; code: 'rate_limited'; message: string }> {
+  const now = input.now ?? new Date();
+  return alertWrite(db, input.actor, now, () => suppressAlert(db, { ...input, now }));
+}
+
+export function recordAlertReopen(
+  db: AppDatabase,
+  input: { actor: Actor; alertId: string; note: string; now?: Date },
+): Promise<AlertOutcome | { ok: false; code: 'rate_limited'; message: string }> {
+  const now = input.now ?? new Date();
+  return alertWrite(db, input.actor, now, () => reopenAlert(db, { ...input, now }));
+}
+
+export function recordAlertCaseLink(
+  db: AppDatabase,
+  input: { actor: Actor; alertId: string; caseId: string; now?: Date },
+): Promise<AlertOutcome | { ok: false; code: 'rate_limited'; message: string }> {
+  const now = input.now ?? new Date();
+  return alertWrite(db, input.actor, now, () => linkAlertToCase(db, { ...input, now }));
 }

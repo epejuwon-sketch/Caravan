@@ -32,6 +32,8 @@ const EXPECTED_TABLES = [
   'risk_findings',
   'saved_opportunities',
   'security_case_activity',
+  'security_alert_activity',
+  'security_alerts',
   'security_cases',
   'security_event_processing',
   'security_events',

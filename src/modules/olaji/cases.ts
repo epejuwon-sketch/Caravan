@@ -7,6 +7,7 @@ import type { RiskLevel, SecurityCaseStatus } from '@/server/db/schema/enums';
 import type { AppDatabase } from '@/server/db/types';
 import type { Actor } from '@/modules/identity/permissions';
 import { assertSecurityManage } from './access';
+import { linkAlertsToCase } from './alert-workflow';
 
 /**
  * Opening an investigation case.
@@ -116,6 +117,14 @@ export async function openCase(
           .update(riskFindings)
           .set({ caseId, updatedAt: now })
           .where(inArray(riskFindings.id, findingIds));
+
+        await linkAlertsToCase(tx, {
+          findingIds,
+          caseId,
+          caseReference: reference,
+          actorUserId: input.actor.userId,
+          now,
+        });
       }
 
       await tx.insert(securityCaseActivity).values({

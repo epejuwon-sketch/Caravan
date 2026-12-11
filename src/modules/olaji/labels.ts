@@ -1,6 +1,9 @@
 import type {
   RiskLevel,
   RiskReviewStatus,
+  SecurityAlertActivityKind,
+  SecurityAlertPriority,
+  SecurityAlertState,
   SecurityCaseStatus,
   SecurityEventCategory,
   SecurityEventTrust,
@@ -76,6 +79,51 @@ export const CASE_STATUS_LABELS: Record<SecurityCaseStatus, string> = {
 
 export function caseStatusLabel(status: SecurityCaseStatus): string {
   return CASE_STATUS_LABELS[status] ?? 'Unknown';
+}
+
+export const ALERT_STATE_LABELS: Record<SecurityAlertState, string> = {
+  pending: 'Pending routing',
+  ready: 'Ready for delivery',
+  delivered: 'Delivered',
+  acknowledged: 'Acknowledged',
+  escalated: 'Escalated',
+  resolved: 'Resolved',
+  delivery_failed: 'Delivery failed',
+  suppressed: 'Suppressed',
+};
+
+export function alertStateLabel(state: SecurityAlertState): string {
+  return ALERT_STATE_LABELS[state] ?? 'Unknown';
+}
+
+export const ALERT_PRIORITY_LABELS: Record<SecurityAlertPriority, string> = {
+  low: 'Low',
+  normal: 'Normal',
+  high: 'High',
+  urgent: 'Urgent',
+};
+
+export function alertPriorityLabel(priority: SecurityAlertPriority): string {
+  return ALERT_PRIORITY_LABELS[priority] ?? 'Unknown';
+}
+
+/** One line describing what a timeline entry records, in the reader's words. */
+export const ALERT_ACTIVITY_LABELS: Record<SecurityAlertActivityKind, string> = {
+  created: 'Alert raised',
+  delivered: 'Delivered in-app',
+  delivery_failed: 'Delivery failed',
+  acknowledged: 'Acknowledged',
+  assigned: 'Assigned',
+  escalated: 'Escalated',
+  resolved: 'Resolved',
+  reopened: 'Reopened',
+  suppressed: 'Suppressed',
+  case_linked: 'Linked to a case',
+  note: 'Note',
+};
+
+export function alertActivityLabel(kind: SecurityAlertActivityKind): string {
+  return ALERT_ACTIVITY_LABELS[kind] ?? 'Update';
 }
 
 export const PROCESSING_STATUS_LABELS: Record<SecurityProcessingStatus, string> = {

@@ -57,6 +57,8 @@ const EXPECTED_TABLES = [
   'risk_findings',
   'saved_opportunities',
   'security_case_activity',
+  'security_alert_activity',
+  'security_alerts',
   'security_cases',
   'security_event_processing',
   'security_events',
@@ -100,6 +102,10 @@ const EXPECTED_INDEXES = [
   'security_events_retention_idx',
   'security_case_activity_case_idx',
   'security_cases_assignee_idx',
+  // OLAJI alerting: the delivery sweep, the escalation sweep and the queue.
+  'security_alerts_state_idx',
+  'security_alerts_priority_idx',
+  'security_alert_activity_alert_idx',
 ];
 
 async function main(): Promise<void> {

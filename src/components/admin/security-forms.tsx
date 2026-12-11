@@ -2,6 +2,14 @@
 
 import { useActionState } from 'react';
 import {
+  alertAcknowledgeAction,
+  alertAssignAction,
+  alertEscalateAction,
+  alertLinkCaseAction,
+  alertNoteAction,
+  alertReopenAction,
+  alertResolveAction,
+  alertSuppressAction,
   caseAssignAction,
   caseAttachFindingAction,
   caseDetachFindingAction,
@@ -362,6 +370,240 @@ export function DetachFindingForm({
       />
       <SubmitButton variant="secondary" pendingLabel="Removing…">
         Remove from case
+      </SubmitButton>
+    </form>
+  );
+}
+
+/* ------------------------------------------------------------------ alerts */
+
+export function AlertAcknowledgeForm({
+  csrfToken,
+  alertId,
+  staff,
+  currentAssignee,
+}: {
+  csrfToken: string;
+  alertId: string;
+  staff: readonly { id: string; email: string }[];
+  currentAssignee: string | null;
+}) {
+  const [state, action] = useActionState(alertAcknowledgeAction, IDLE);
+
+  return (
+    <form action={action} className="space-y-4">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="alertId" value={alertId} />
+      <FormStatus state={state} />
+      <SelectField
+        label="Owner"
+        name="assigneeUserId"
+        defaultValue={currentAssignee ?? ''}
+        options={[
+          { value: '', label: 'Leave unassigned' },
+          ...staff.map((person) => ({ value: person.id, label: person.email })),
+        ]}
+        hint="Acknowledging records that a person has seen this. It does not resolve it."
+      />
+      <TextareaField
+        id="alert-ack-note"
+        label="Acknowledgement note"
+        name="note"
+        rows={2}
+        maxLength={2000}
+        hint="Optional. What you are checking first."
+      />
+      <SubmitButton pendingLabel="Acknowledging…">Acknowledge alert</SubmitButton>
+    </form>
+  );
+}
+
+export function AlertAssignForm({
+  csrfToken,
+  alertId,
+  staff,
+  currentAssignee,
+}: {
+  csrfToken: string;
+  alertId: string;
+  staff: readonly { id: string; email: string }[];
+  currentAssignee: string | null;
+}) {
+  const [state, action] = useActionState(alertAssignAction, IDLE);
+
+  return (
+    <form action={action} className="space-y-4">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="alertId" value={alertId} />
+      <FormStatus state={state} />
+      <SelectField
+        label="Assignee"
+        name="assigneeUserId"
+        defaultValue={currentAssignee ?? ''}
+        options={[
+          { value: '', label: 'Unassigned' },
+          ...staff.map((person) => ({ value: person.id, label: person.email })),
+        ]}
+        hint="Only staff who can read security records are listed."
+      />
+      <TextareaField
+        id="alert-assign-note"
+        label="Assignment reason"
+        name="note"
+        rows={2}
+        maxLength={2000}
+        hint="Why this person, or why the alert is going back to the queue."
+      />
+      <SubmitButton variant="secondary" pendingLabel="Assigning…">
+        Update assignment
+      </SubmitButton>
+    </form>
+  );
+}
+
+export function AlertNoteForm({ csrfToken, alertId }: { csrfToken: string; alertId: string }) {
+  const [state, action] = useActionState(alertNoteAction, IDLE);
+
+  return (
+    <form action={action} className="space-y-4">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="alertId" value={alertId} />
+      <FormStatus state={state} />
+      <TextareaField
+        id="alert-note"
+        label="Operational note"
+        name="note"
+        rows={3}
+        maxLength={2000}
+        hint="What you checked and what you ruled out. Notes stay inside platform security."
+      />
+      <SubmitButton variant="secondary" pendingLabel="Adding…">
+        Add note
+      </SubmitButton>
+    </form>
+  );
+}
+
+export function AlertEscalateForm({ csrfToken, alertId }: { csrfToken: string; alertId: string }) {
+  const [state, action] = useActionState(alertEscalateAction, IDLE);
+
+  return (
+    <form action={action} className="space-y-4">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="alertId" value={alertId} />
+      <FormStatus state={state} />
+      <TextareaField
+        id="alert-escalate-note"
+        label="Why escalate"
+        name="note"
+        rows={2}
+        maxLength={2000}
+        hint="Escalation raises priority by one level and records your reason."
+      />
+      <SubmitButton variant="secondary" pendingLabel="Escalating…">
+        Escalate alert
+      </SubmitButton>
+    </form>
+  );
+}
+
+export function AlertResolveForm({ csrfToken, alertId }: { csrfToken: string; alertId: string }) {
+  const [state, action] = useActionState(alertResolveAction, IDLE);
+
+  return (
+    <form action={action} className="space-y-4">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="alertId" value={alertId} />
+      <FormStatus state={state} />
+      <TextareaField
+        id="alert-resolution"
+        label="Resolution"
+        name="resolution"
+        rows={3}
+        maxLength={2000}
+        hint="What was found and what was decided. Required before an alert can be resolved."
+      />
+      <SubmitButton pendingLabel="Resolving…">Resolve alert</SubmitButton>
+    </form>
+  );
+}
+
+export function AlertSuppressForm({ csrfToken, alertId }: { csrfToken: string; alertId: string }) {
+  const [state, action] = useActionState(alertSuppressAction, IDLE);
+
+  return (
+    <form action={action} className="space-y-4">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="alertId" value={alertId} />
+      <FormStatus state={state} />
+      <TextareaField
+        id="alert-suppress-reason"
+        label="Why suppress"
+        name="reason"
+        rows={2}
+        maxLength={1000}
+        hint="Suppression is only possible before delivery. It is final and needs a written reason."
+      />
+      <SubmitButton variant="secondary" pendingLabel="Suppressing…">
+        Suppress alert
+      </SubmitButton>
+    </form>
+  );
+}
+
+export function AlertReopenForm({ csrfToken, alertId }: { csrfToken: string; alertId: string }) {
+  const [state, action] = useActionState(alertReopenAction, IDLE);
+
+  return (
+    <form action={action} className="space-y-4">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="alertId" value={alertId} />
+      <FormStatus state={state} />
+      <TextareaField
+        id="alert-reopen-note"
+        label="Why reopen"
+        name="note"
+        rows={2}
+        maxLength={2000}
+        hint="The earlier resolution stays on the timeline; this records the new work."
+      />
+      <SubmitButton variant="secondary" pendingLabel="Reopening…">
+        Reopen alert
+      </SubmitButton>
+    </form>
+  );
+}
+
+export function AlertLinkCaseForm({
+  csrfToken,
+  alertId,
+  cases,
+}: {
+  csrfToken: string;
+  alertId: string;
+  cases: readonly { id: string; reference: string; title: string }[];
+}) {
+  const [state, action] = useActionState(alertLinkCaseAction, IDLE);
+
+  return (
+    <form action={action} className="space-y-4">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="alertId" value={alertId} />
+      <FormStatus state={state} />
+      <SelectField
+        label="Case"
+        name="caseId"
+        options={[
+          { value: '', label: 'Choose a case' },
+          ...cases.map((entry) => ({
+            value: entry.id,
+            label: `${entry.reference} — ${entry.title}`,
+          })),
+        ]}
+        hint="Links this alert to an existing enquiry so the two records agree."
+      />
+      <SubmitButton variant="secondary" pendingLabel="Linking…">
+        Link to case
       </SubmitButton>
     </form>
   );

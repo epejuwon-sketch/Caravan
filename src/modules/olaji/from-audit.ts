@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, notExists, sql } from 'drizzle-orm';
 import { auditEvents, securityEvents } from '@/server/db/schema';
 import type { SecurityEventCategory, SecurityEventTrust } from '@/server/db/schema/enums';
 import type { AppDatabase } from '@/server/db/types';
@@ -243,6 +243,12 @@ const MAX_LIMIT = 500;
  * schedule that overlaps is the intended mode: an overlap costs a duplicate
  * check, while a gap would lose evidence. A wider `since` is how an operator
  * backfills deliberately.
+ *
+ * The scan is bounded, so it must read rows it has not already translated —
+ * ordering the same first N rows on every pass would starve every later row on
+ * a busy trail, and new evidence would never be ingested. Rows already keyed in
+ * `security_events` are filtered in SQL; the intake still counts a duplicate if
+ * another pass wins the race between the scan and the insert.
  */
 export async function syncSecurityEventsFromAudit(
   db: AppDatabase,
@@ -273,6 +279,12 @@ export async function syncSecurityEventsFromAudit(
         // Only actions this adapter understands, filtered in SQL so a busy trail
         // is not paged through in memory. The list is code, never caller input.
         inArray(auditEvents.action, [...AUDIT_MAPPED_ACTIONS]),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(securityEvents)
+            .where(eq(securityEvents.eventKey, sql`'audit:' || ${auditEvents.id}::text`)),
+        ),
       ),
     )
     .orderBy(asc(auditEvents.createdAt))

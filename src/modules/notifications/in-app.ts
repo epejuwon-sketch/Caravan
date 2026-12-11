@@ -30,6 +30,9 @@ export const NOTIFICATION_TYPES = {
   providerDecisionReleased: 'provider.decision_released',
   providerMessageReceived: 'provider.message_received',
   partnerAccessGranted: 'partner.access_granted',
+  // OLAJI operational alerts. In-app only: no email sender exists in CARAVAN.
+  securityAlertRaised: 'security.alert_raised',
+  securityAlertEscalated: 'security.alert_escalated',
 } as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
@@ -73,7 +76,7 @@ export async function notify(db: AppDatabase, input: NotifyInput): Promise<void>
 }
 
 export async function notifyMany(
-  db: AppDatabase,
+  db: Pick<AppDatabase, 'insert'>,
   userIds: readonly string[],
   input: Omit<NotifyInput, 'userId'> & { excludeUserId?: string },
 ): Promise<void> {

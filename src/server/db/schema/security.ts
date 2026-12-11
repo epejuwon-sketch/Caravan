@@ -16,6 +16,9 @@ import {
   actorType,
   riskLevel,
   riskReviewStatus,
+  securityAlertActivityKind,
+  securityAlertPriority,
+  securityAlertState,
   securityCaseActivityKind,
   securityCaseStatus,
   securityEventCategory,
@@ -402,6 +405,157 @@ export const securityPolicies = pgTable(
     ),
   ],
 );
+/**
+ * An operational alert: the record that a finding was routed to people.
+ *
+ * This is deliberately not a row in `notifications`. A notification is one
+ * recipient's inbox entry with a read flag; an alert has a lifecycle (routed,
+ * delivered, acknowledged, escalated, resolved), an owner, delivery attempts, an
+ * escalation count and a written resolution. Storing that in the inbox would
+ * mean re-deriving state from many rows that the recipient may delete or mark
+ * read, and it could not express "delivery failed" or "nobody acknowledged this".
+ * The inbox stays the delivery channel: one alert writes one notification per
+ * authorised recipient, and both point at each other.
+ *
+ * One alert per finding (`finding_id` is unique), so re-running evaluation can
+ * never produce a second alert for the same observation.
+ */
+export const securityAlerts = pgTable(
+  'security_alerts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Human reference, e.g. ALERT-000123. */
+    reference: text('reference').notNull(),
+    findingId: uuid('finding_id')
+      .notNull()
+      .references(() => riskFindings.id, { onDelete: 'cascade' }),
+    /** Set when the alert is linked to an enquiry, by a person or by opening a case. */
+    caseId: uuid('case_id').references(() => securityCases.id, { onDelete: 'set null' }),
+    signalType: text('signal_type').notNull(),
+    category: securityEventCategory('category').notNull(),
+    /** Snapshot of the finding, so the alert reads correctly after a review. */
+    level: riskLevel('level').notNull(),
+    severity: smallint('severity').notNull(),
+    confidence: smallint('confidence').notNull(),
+    priority: securityAlertPriority('priority').notNull(),
+    state: securityAlertState('state').notNull().default('pending'),
+    /** The routing rule that chose the priority, and the sentence explaining it. */
+    routingPolicyKey: text('routing_policy_key').notNull(),
+    routingPolicyVersion: integer('routing_policy_version').notNull(),
+    routingExplanation: text('routing_explanation').notNull(),
+    /** How many people the last delivery reached. */
+    recipientCount: smallint('recipient_count').notNull().default(0),
+    assignedToUserId: uuid('assigned_to_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    acknowledgedByUserId: uuid('acknowledged_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
+    escalatedAt: timestamp('escalated_at', { withTimezone: true }),
+    /** Bounded: automatic escalation happens at most once per alert. */
+    escalationCount: smallint('escalation_count').notNull().default(0),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    resolution: text('resolution'),
+    suppressionReason: text('suppression_reason'),
+    deliveryAttempts: smallint('delivery_attempts').notNull().default(0),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    lastDeliveryError: text('last_delivery_error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('security_alerts_reference_key').on(t.reference),
+    uniqueIndex('security_alerts_finding_key').on(t.findingId),
+    index('security_alerts_state_idx').on(t.state, t.createdAt),
+    index('security_alerts_priority_idx').on(t.priority, t.state),
+    index('security_alerts_assignee_idx').on(t.assignedToUserId, t.state),
+    index('security_alerts_case_idx').on(t.caseId),
+    check('security_alerts_reference_format', sql`${t.reference} ~ '^ALERT-[0-9]{6,}$'`),
+    check(
+      'security_alerts_signal_format',
+      sql`${t.signalType} ~ '^[a-z][a-z0-9_]*$' and length(${t.signalType}) <= 80`,
+    ),
+    check('security_alerts_severity_bounds', sql`${t.severity} between 1 and 5`),
+    check('security_alerts_confidence_bounds', sql`${t.confidence} between 0 and 100`),
+    check('security_alerts_escalation_bounds', sql`${t.escalationCount} between 0 and 5`),
+    check('security_alerts_delivery_bounds', sql`${t.deliveryAttempts} between 0 and 20`),
+    check(
+      'security_alerts_routing_explanation_length',
+      sql`length(${t.routingExplanation}) between 20 and 2000`,
+    ),
+    check(
+      'security_alerts_resolution_consistency',
+      sql`(${t.state} = 'resolved' and ${t.resolvedAt} is not null and ${t.resolution} is not null)
+        or (${t.state} <> 'resolved' and ${t.resolvedAt} is null and ${t.resolution} is null)`,
+    ),
+    check(
+      'security_alerts_suppression_consistency',
+      sql`(${t.state} = 'suppressed' and ${t.suppressionReason} is not null)
+        or (${t.state} <> 'suppressed' and ${t.suppressionReason} is null)`,
+    ),
+    check(
+      'security_alerts_resolution_length',
+      sql`${t.resolution} is null or length(${t.resolution}) between 10 and 2000`,
+    ),
+    check(
+      'security_alerts_suppression_length',
+      sql`${t.suppressionReason} is null or length(${t.suppressionReason}) between 10 and 1000`,
+    ),
+    check(
+      'security_alerts_acknowledgement_consistency',
+      sql`(${t.acknowledgedAt} is null and ${t.acknowledgedByUserId} is null)
+        or (${t.acknowledgedAt} is not null and ${t.acknowledgedByUserId} is not null)`,
+    ),
+    check(
+      'security_alerts_escalation_consistency',
+      sql`(${t.escalationCount} = 0 and ${t.escalatedAt} is null)
+        or (${t.escalationCount} > 0 and ${t.escalatedAt} is not null)`,
+    ),
+    check(
+      'security_alerts_delivery_consistency',
+      sql`${t.deliveredAt} is null or ${t.deliveredAt} >= ${t.createdAt}`,
+    ),
+  ],
+);
+
+/**
+ * The alert timeline: routing, delivery attempts and outcomes, acknowledgement,
+ * assignment, escalation, resolution, reopening and notes, in one ordered
+ * account. Delivery history lives here rather than in a separate attempts table
+ * because every attempt is a fact about this alert with an actor (the system)
+ * and a reason, which is exactly what a timeline row is.
+ */
+export const securityAlertActivity = pgTable(
+  'security_alert_activity',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    alertId: uuid('alert_id')
+      .notNull()
+      .references(() => securityAlerts.id, { onDelete: 'cascade' }),
+    kind: securityAlertActivityKind('kind').notNull(),
+    /** Null for system actions such as delivery and automatic escalation. */
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    note: text('note'),
+    /** Attempt number, recipients, previous priority. Bounded. */
+    metadata: jsonb('metadata')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('security_alert_activity_alert_idx').on(t.alertId, t.createdAt),
+    check(
+      'security_alert_activity_note_length',
+      sql`${t.note} is null or length(${t.note}) <= 2000`,
+    ),
+    check(
+      'security_alert_activity_metadata_bounded',
+      sql`octet_length(${t.metadata}::text) <= 4096`,
+    ),
+  ],
+);
 
 export type SecurityEvent = typeof securityEvents.$inferSelect;
 export type SecurityEventInsert = typeof securityEvents.$inferInsert;
@@ -411,6 +565,8 @@ export type RiskFindingEvidence = typeof riskFindingEvidence.$inferSelect;
 export type SecurityPolicy = typeof securityPolicies.$inferSelect;
 export type SecurityCase = typeof securityCases.$inferSelect;
 export type SecurityCaseActivity = typeof securityCaseActivity.$inferSelect;
+export type SecurityAlert = typeof securityAlerts.$inferSelect;
+export type SecurityAlertActivity = typeof securityAlertActivity.$inferSelect;
 export type {
   RiskLevel,
   RiskReviewStatus,

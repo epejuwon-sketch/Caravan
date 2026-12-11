@@ -11,6 +11,7 @@ import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
 import type { RiskLevel } from '@/server/db/schema/enums';
 import { canReadSecurity } from '@/modules/olaji/admin';
 import {
+  alertActivityLabel,
   categoryLabel,
   eventTypeLabel,
   levelLabel,
@@ -18,6 +19,7 @@ import {
   reviewStatusLabel,
   trustLabel,
 } from '@/modules/olaji/labels';
+import { alertCounts, listRecentAlertActivity } from '@/modules/olaji/alert-workflow';
 import { listRecentEvents, loadOlajiOverview } from '@/modules/olaji/operations';
 import { listFindings } from '@/modules/olaji/risk';
 import { getDb } from '@/server/db/client';
@@ -94,7 +96,7 @@ export default async function AdminSecurityPage({
   const levelFilter = parseLevel(levelParam);
 
   const db = getDb();
-  const [overview, findings, recent, csrfToken] = await Promise.all([
+  const [overview, findings, recent, csrfToken, alerts, operational] = await Promise.all([
     loadOlajiOverview(db),
     listFindings(db, {
       reviewStatus: findingFilter.status,
@@ -103,6 +105,8 @@ export default async function AdminSecurityPage({
     }),
     listRecentEvents(db, { limit: 10 }),
     getCsrfToken(),
+    alertCounts(db),
+    listRecentAlertActivity(db, { limit: 8 }),
   ]);
 
   const openTotal = Object.values(overview.findings.open).reduce((sum, value) => sum + value, 0);
@@ -173,6 +177,101 @@ export default async function AdminSecurityPage({
           tone={overview.retention.dueForPurge > 0 ? 'attention' : 'default'}
         />
       </MetricGrid>
+
+      <FormSection
+        title="Security operations"
+        description="Alerts are raised from findings by a versioned routing policy and delivered in-app to staff who hold the security read permission. Nothing here counts a message as sent when it was not."
+      >
+        <MetricGrid>
+          <MetricCard
+            label="Active alerts"
+            value={formatCount(alerts.open)}
+            detail="Not resolved or suppressed"
+          />
+          <MetricCard
+            label="Unacknowledged"
+            value={formatCount(alerts.unacknowledged)}
+            detail="No reviewer has recorded seeing these"
+            tone={alerts.unacknowledged > 0 ? 'attention' : 'default'}
+          />
+          <MetricCard
+            label="Escalated"
+            value={formatCount(alerts.escalated)}
+            detail="Past their window or escalated by a reviewer"
+            tone={alerts.escalated > 0 ? 'attention' : 'default'}
+          />
+          <MetricCard
+            label="Due to escalate"
+            value={formatCount(alerts.dueForEscalation)}
+            detail="Maintenance escalates these on its next run"
+            tone={alerts.dueForEscalation > 0 ? 'attention' : 'default'}
+          />
+          <MetricCard
+            label="Delivery failures"
+            value={formatCount(alerts.deliveryFailed)}
+            detail="In-app delivery reached nobody"
+            tone={alerts.deliveryFailed > 0 ? 'attention' : 'default'}
+          />
+          <MetricCard
+            label="Cases awaiting review"
+            value={formatCount(overview.cases.open + overview.cases.triaged)}
+            detail="Open or triaged, not yet being investigated"
+          />
+        </MetricGrid>
+
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Link
+            href="/admin/security/alerts"
+            className="rounded-sm border border-gold-500/60 bg-gold-500/10 px-3 py-1.5 text-xs text-gold-200"
+          >
+            Open the alert queue
+          </Link>
+          <Link
+            href="/admin/security/alerts?state=escalated"
+            className="rounded-sm border border-line px-3 py-1.5 text-xs text-muted-strong hover:border-gold-500/60"
+          >
+            Escalated alerts
+          </Link>
+          <Link
+            href="/admin/security/alerts?state=delivery_failed"
+            className="rounded-sm border border-line px-3 py-1.5 text-xs text-muted-strong hover:border-gold-500/60"
+          >
+            Delivery failures
+          </Link>
+          <Link
+            href="/admin/security/cases"
+            className="rounded-sm border border-line px-3 py-1.5 text-xs text-muted-strong hover:border-gold-500/60"
+          >
+            Investigation cases
+          </Link>
+        </div>
+
+        <h3 className="mt-6 text-sm font-medium text-cream">Recent operational activity</h3>
+        {operational.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">
+            No alert activity recorded. This is the expected state until a finding crosses a routing
+            threshold.
+          </p>
+        ) : (
+          <ol className="mt-3 space-y-2">
+            {operational.map((entry) => (
+              <li key={entry.id} className="border-l border-line pl-3">
+                <p className="text-xs text-muted">
+                  {when(entry.createdAt)} · {entry.actorEmail ?? 'System'} ·{' '}
+                  {alertActivityLabel(entry.kind)} ·{' '}
+                  <Link
+                    href={`/admin/security/alerts/${entry.alertId}`}
+                    className="font-mono text-gold-300 underline-offset-4 hover:underline"
+                  >
+                    {entry.reference}
+                  </Link>
+                </p>
+                {entry.note ? <p className="mt-1 text-sm text-muted-strong">{entry.note}</p> : null}
+              </li>
+            ))}
+          </ol>
+        )}
+      </FormSection>
 
       <FormSection
         title="Intake and evaluation"
