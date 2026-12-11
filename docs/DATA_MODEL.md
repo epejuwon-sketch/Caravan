@@ -45,7 +45,7 @@ erDiagram
 | `countries`                | ISO 3166-1 alpha-2 countries                                                       | `region_code`, `currency_code`, `is_launch_market`; code must be uppercase                                           |
 | `opportunity_categories`   | Thematic taxonomy, optionally hierarchical                                         | Slug format enforced; `parent_id` self-reference; parent must not be self or a descendant                            |
 | `funding_type_definitions` | Operator-managed label, description and availability for each `funding_type` value | One row per enum value, seeded from `labels.ts`; `is_active` hides a type from new records without rewriting history |
-| `subscription_plans`       | Commercial plan definitions                                                        | Seeded inactive and unpriced; billing is milestone 11                                                                |
+| `subscription_plans`       | Commercial plan definitions                                                        | Seeded active with integer minor-unit prices; `custom` is quoted (null price)                                        |
 
 ## 3. Identity and organisations
 
@@ -235,6 +235,22 @@ written exactly when the status becomes `archived`.
 
 `provider_accounts` is never a second identity: the organisation's membership and role matrix decides
 who may act. A decision's `released_at` — not its existence — decides whether an applicant can see it.
+
+## 5b. Billing records (milestone 11)
+
+| Table                    | Purpose                         | Key rules                                                                                      |
+| ------------------------ | ------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `subscriptions`          | One paid plan for a user or org | `scope` is `user` or `organisation`; a check constraint requires exactly the matching owner id |
+| `invoices`               | What CARAVAN asked to be paid   | Unique number; integer minor-unit totals; `open` grants nothing                                |
+| `invoice_line_items`     | Invoice breakdown               | Amounts are integers; `quantity × unit_amount` must equal `amount`                             |
+| `payment_attempts`       | What was asked of the provider  | One row per attempt; provider reference unique per provider                                    |
+| `payment_transactions`   | What the provider confirmed     | Written only after server-side verification; one per provider transaction id                   |
+| `payment_webhook_events` | Raw provider deliveries         | Unique `(provider, provider_event_id)` makes a retry a duplicate, not a second payment         |
+
+A subscription belongs to exactly one scope. Organisation subscriptions never grant personal
+entitlements and personal subscriptions never grant organisation entitlements. Invoices are visible
+to the paying user or to members of the paying organisation with `org.billing.read`; everyone else
+gets a 404.
 
 ## 6. Ownership and access rules
 

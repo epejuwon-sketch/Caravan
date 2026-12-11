@@ -71,7 +71,10 @@ export function sanitizeAuditMetadata(
   return sanitized;
 }
 
-export async function recordAuditEvent(db: AppDatabase, event: AuditEventInput): Promise<void> {
+/** Accepts the pool handle or a transaction, so financial writes and their audit row commit together. */
+export type AuditWriter = Pick<AppDatabase, 'insert'>;
+
+export async function recordAuditEvent(db: AuditWriter, event: AuditEventInput): Promise<void> {
   await db.insert(auditEvents).values({
     actorType: event.actorType,
     actorUserId: event.actorUserId ?? null,

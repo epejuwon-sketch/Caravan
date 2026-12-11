@@ -18,6 +18,7 @@ import {
   regions,
   subscriptionPlans,
 } from './schema';
+import { PLAN_CATALOGUE } from '@/modules/billing/plans';
 import { FUNDING_TYPE_DESCRIPTIONS, FUNDING_TYPE_LABELS } from '@/modules/opportunities/labels';
 
 const REGIONS = [
@@ -249,62 +250,6 @@ const FUNDING_TYPES = (
   isActive: true,
 }));
 
-/**
- * Plan definitions exist so entitlements can be agreed before billing is built.
- * Every plan is inactive and unpriced: no plan can be purchased in this milestone.
- */
-const PLANS = [
-  {
-    code: 'free',
-    tier: 'free',
-    name: 'Free',
-    description: 'Public opportunity discovery and a personal workspace.',
-    sortOrder: 1,
-  },
-  {
-    code: 'starter',
-    tier: 'starter',
-    name: 'Starter',
-    description: 'For individuals actively preparing applications.',
-    sortOrder: 2,
-  },
-  {
-    code: 'pro',
-    tier: 'pro',
-    name: 'Pro',
-    description: 'For frequent applicants who need richer tracking and reminders.',
-    sortOrder: 3,
-  },
-  {
-    code: 'business',
-    tier: 'business',
-    name: 'Business',
-    description: 'For SMEs and startups coordinating applications as a team.',
-    sortOrder: 4,
-  },
-  {
-    code: 'enterprise',
-    tier: 'enterprise',
-    name: 'Enterprise',
-    description: 'For large organisations with review workflows and reporting needs.',
-    sortOrder: 5,
-  },
-  {
-    code: 'institutional',
-    tier: 'institutional',
-    name: 'Institutional',
-    description: 'For universities, hospitals and public institutions.',
-    sortOrder: 6,
-  },
-  {
-    code: 'custom',
-    tier: 'custom',
-    name: 'Custom',
-    description: 'For funding providers and partners with bespoke requirements.',
-    sortOrder: 7,
-  },
-] as const;
-
 export async function seedReferenceData(db: AppDatabase): Promise<void> {
   await db
     .insert(regions)
@@ -393,12 +338,37 @@ export async function seedReferenceData(db: AppDatabase): Promise<void> {
 
   await db
     .insert(subscriptionPlans)
-    .values(PLANS.map((plan) => ({ ...plan, isActive: false })))
+    .values(
+      PLAN_CATALOGUE.map((plan) => ({
+        code: plan.code,
+        tier: plan.tier,
+        name: plan.name,
+        description: plan.description,
+        features: [...plan.features],
+        entitlements: [...plan.entitlements],
+        limits: plan.limits,
+        monthlyPriceMinor: plan.monthlyPriceMinor,
+        yearlyPriceMinor: plan.yearlyPriceMinor,
+        currencyCode: plan.currencyCode,
+        requiresOrganisation: plan.requiresOrganisation,
+        isPublic: plan.isPublic,
+        isActive: plan.isActive,
+        sortOrder: plan.sortOrder,
+      })),
+    )
     .onConflictDoUpdate({
       target: subscriptionPlans.code,
       set: {
         name: sql`excluded.name`,
         description: sql`excluded.description`,
+        features: sql`excluded.features`,
+        entitlements: sql`excluded.entitlements`,
+        limits: sql`excluded.limits`,
+        monthlyPriceMinor: sql`excluded.monthly_price_minor`,
+        yearlyPriceMinor: sql`excluded.yearly_price_minor`,
+        currencyCode: sql`excluded.currency_code`,
+        requiresOrganisation: sql`excluded.requires_organisation`,
+        isPublic: sql`excluded.is_public`,
         sortOrder: sql`excluded.sort_order`,
         isActive: sql`excluded.is_active`,
       },

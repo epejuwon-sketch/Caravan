@@ -101,11 +101,17 @@ programmes. The taxonomy is an explicit database enum, not free text.
 
 ## 7. Commercial architecture (milestone 11)
 
-Plan tiers: Free, Starter, Pro, Business, Enterprise, Institutional, Custom. The plan catalogue
-exists in code with intended entitlements, and plan rows are seeded inactive and unpriced. No plan
-is purchasable, no payment provider is integrated, and nothing is charged in this milestone.
+Plan tiers: Free, Starter, Pro, Business, Enterprise, Institutional, Custom. Implemented: the
+catalogue is seeded with integer minor-unit prices in NGN, `custom` is quoted, entitlements and
+limits are resolved from the subscription row, invoices and payment attempts are recorded, and
+checkout runs through a payment-provider contract with a Paystack adapter and a sandbox adapter.
 
-Public opportunity discovery stays separate from paid administrative and workflow capabilities.
+What remains closed: live charging is refused by code, no provider is configured in development,
+test or CI, there is no refund, proration, tax or dunning engine, and usage limits are enforced but
+not invoiced. The interface states the real payment state on every billing surface.
+
+Public opportunity discovery stays separate from paid administrative and workflow capabilities:
+browsing, searching and reading opportunities never requires a subscription.
 
 ## 8. What CARAVAN must never do
 
@@ -127,5 +133,6 @@ pipelines, analytics and the A.E. integration. The foundation must make each of 
   magic link, SSO for institutions)?
 - Which object storage provider is approved for documents (affects upload limits and retention)?
 - Which AI provider(s) may AURIELA use, and what data-processing terms apply?
-- Which payment provider and currencies are approved for milestone 11?
+- Which payment provider and currencies are approved for live billing? (Milestone 11 shipped with a
+  Paystack adapter in sandbox only; live activation is still an open commercial decision.)
 - What is the approved retention period for rejected applications and uploaded documents?

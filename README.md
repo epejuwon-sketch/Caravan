@@ -14,14 +14,14 @@ an integration or metric that does not exist.
 
 ## Current status
 
-Milestones 1–10 of 15 complete. What exists today:
+Milestones 1–11 of 15 complete. What exists today:
 
 | Area                                                | State                                                                                                                                |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Public discovery catalogue (verified records only)  | Implemented, reads from PostgreSQL                                                                                                   |
 | Full-text search, 13 filters, 6 sort orders, paging | Implemented over a generated `tsvector` + GIN index; shareable URLs                                                                  |
 | Opportunity detail with source attribution          | Implemented, with an explicit "not stated in this record" panel                                                                      |
-| Domain model (34 tables) and migrations             | Implemented and tested; a fresh database applies every migration in one transaction                                                  |
+| Domain model (53 tables) and migrations             | Implemented and tested; a fresh database applies every migration in one transaction                                                  |
 | Permission model and organisation isolation guards  | Implemented and tested                                                                                                               |
 | Accounts, sessions, email verification, reset       | Implemented; email delivery is **not configured** yet                                                                                |
 | Organisations, memberships, invitations, roles      | Implemented                                                                                                                          |
@@ -45,7 +45,7 @@ Milestones 1–10 of 15 complete. What exists today:
 | Administration console                              | Implemented at `/admin`: roles, organisations, reviews, providers, sources, taxonomy, ingestion, opportunities; every action audited |
 | Funding-provider portal                             | Implemented at `/provider`: claim and verification, programmes, applicant queue, decisions, internal notes, partner grants           |
 | Partner read-only access                            | Implemented at `/partners`: one shared programme or application, revocable, no provider permissions                                  |
-| Billing and subscriptions                           | Plan architecture only; **no billing, nothing purchasable**                                                                          |
+| Billing and subscriptions                           | Implemented: 7 plans, entitlements, invoices, payment attempts, webhooks; **no payment provider configured, live charging refused**  |
 | A.E. integration                                    | Contract documented only; **no connection**                                                                                          |
 
 The home page status panel reports these states from the running system, not from static copy.
@@ -148,6 +148,9 @@ src/
     admin/roles             platform-role administration
     admin/opportunities     staff queue, create, record detail, eligibility, history
     admin/taxonomy          category tree and funding-type vocabulary
+    admin/billing           platform billing console (owner only)
+    billing/                plans, subscription, invoices, checkout return
+    api/webhooks/payments   signed provider webhook endpoint
     opportunities/(catalogue) list page + its loading boundary
     opportunities/[slug]    opportunity detail
     actions/                server actions (CSRF check → module service)
@@ -163,7 +166,11 @@ src/
     auriela/                provider-agnostic assistant contract
     audit/                  audit-event writing and redaction
     notifications/          email composition and provider selection (dev outbox)
-    billing/                plan catalogue (no billing engine)
+    billing/                plans, lifecycle, entitlements, invoices, payments, webhooks
+    provider/               provider verification, programmes, applicant decisions
+    reviews/                internal review workflow
+    profiles/               applicant profiles
+    eligibility/            matching and recommendations
   server/db/                Drizzle schema, client, migrations, seed, verification
 drizzle/                    Generated SQL migrations
 tests/unit | integration | e2e
@@ -181,6 +188,7 @@ docs/                       Product, architecture, data, security, integration, 
 - [Application workspace](docs/WORKSPACE.md)
 - [Ingestion and source provenance](docs/INGESTION.md)
 - [Provider, institutional and partner portals](docs/PROVIDERS.md)
+- [Subscriptions and billing](docs/BILLING.md)
 - [15-prompt roadmap](docs/ROADMAP_15_PROMPTS.md)
 - [Engineering rules](AGENTS.md)
 
@@ -222,6 +230,6 @@ similarity, and are advisory — a reviewer decides.
 
 ## Non-goals at this point
 
-No provider self-service portal, no unattended publishing from sources, no eligibility matching, no
-billing, no payments, no A.E. connection, no seeded opportunities, and no email delivery provider.
-Those arrive in the milestones listed in the roadmap.
+No unattended publishing from sources, no refunds or automated dunning, no live payments in this
+build, no A.E. connection, no seeded opportunities, and no email delivery provider. Those arrive in
+the milestones listed in the roadmap.

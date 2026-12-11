@@ -10,6 +10,8 @@ export const PERMISSIONS = [
   'self.profile.manage',
   'self.applications.manage',
   'self.documents.manage',
+  // Own subscription, own invoices, own payment attempts.
+  'self.billing.manage',
   'opportunity.read.public',
 
   // Platform administration
@@ -46,6 +48,7 @@ export const PERMISSIONS = [
   'org.reviews.manage',
   'org.audit.read',
   'org.billing.manage',
+  'org.billing.read',
 
   // Funding provider portal. These describe what a member may do *inside a
   // provider account*; the account itself must still be verified where the
@@ -70,6 +73,8 @@ const SELF_SERVICE: readonly Permission[] = [
   'self.profile.manage',
   'self.applications.manage',
   'self.documents.manage',
+  // Own subscription, own invoices, own payment attempts.
+  'self.billing.manage',
   'opportunity.read.public',
 ];
 
@@ -126,6 +131,7 @@ export const ORGANISATION_ROLE_PERMISSIONS: Record<OrganisationMemberRole, reado
       'org.reviews.manage',
       'org.audit.read',
       'org.billing.manage',
+      'org.billing.read',
       'provider.read',
       'provider.programmes.manage',
       'provider.programmes.submit',
@@ -147,6 +153,7 @@ export const ORGANISATION_ROLE_PERMISSIONS: Record<OrganisationMemberRole, reado
       'org.reviews.read',
       'org.reviews.manage',
       'org.audit.read',
+      'org.billing.read',
       'provider.read',
       'provider.programmes.manage',
       'provider.programmes.submit',

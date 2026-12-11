@@ -385,9 +385,35 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   - The provider AURIELA view (`buildProviderAssistantContext`) excludes internal notes unless the
     viewer may review, and its drafts are returned as `draft` for the human to copy, never applied.
   - There is no email, payout, award-confirmation or payment integration. Do not claim one.
-- Next: milestone 11 — subscription architecture, billing and monetisation, built on the existing
-  `subscription_plans` reference table and entitlement checks.
-- Deliberately absent until their milestones: live billing, A.E. integration, full administration
+- Milestone 11 complete: subscriptions, entitlements, invoices, payment attempts, webhooks and the
+  billing surfaces. See `docs/BILLING.md`.
+- Milestone 11 conventions future work must keep:
+  - `getEffectiveEntitlements` is the only way to decide what a plan grants. Never branch on a plan
+    code in a page or action, and never read entitlements from a request value.
+  - Money is an integer in the currency's minor unit. Format through `formatMinorUnits`; never use
+    floats, and never assume two decimal places.
+  - Every subscription has exactly one scope (`user` or `organisation`) and the database enforces
+    the matching owner id. Organisation entitlements and personal entitlements never mix.
+  - A subscription changes state only through `subscriptions.ts` and `lifecycle.ts`. The service
+    authorises first, writes the audit event with the same transaction handle, and returns a typed
+    failure (`forbidden`, `invalid_state`, `payment_required`, `payments_unavailable`) that the UI
+    shows verbatim.
+  - A payment applies only after `provider.verify()`. A webhook is stored, deduplicated on
+    `(provider, event id)` and then reconciled; never trust a payload or a redirect to activate a
+    plan. `applyVerifiedTransaction` refuses a second application of the same attempt.
+  - `payments/contract.ts` is the whole provider surface. A new provider is an adapter, never a
+    branch inside the service layer, and never a silent fallback when configuration is wrong.
+  - Live charging is refused by code (`LIVE_MODE_SUPPORTED` in `payments/config.ts`). Keep it
+    that way until a milestone explicitly activates live payments with evidence.
+  - Billing pages resolve an organisation from its slug and re-authorise from the database; a slug
+    or id from a form is a lookup key, never proof of access. Missing and forbidden both render 404
+    for invoices and subscriptions.
+  - Billing reads go through `access.ts`/`overview.ts`; pages never query billing tables directly,
+    which is what keeps the scope filter impossible to forget.
+  - The interface must state the real payment state (not configured / sandbox / live). Never show a
+    connected provider, a successful charge or an active plan that the database does not support.
+- Next: milestone 12 — analytics, reporting and opportunity intelligence over existing records.
+- Deliberately absent until their milestones: live payments, A.E. integration, full administration
   console.
 
 <!-- BEGIN:nextjs-agent-rules -->

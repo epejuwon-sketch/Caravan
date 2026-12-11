@@ -114,6 +114,23 @@ with the database-loaded actor, and integration tests assert cross-organisation 
   `provider.decision.*`, `provider.verification.*`, `partner.grant.*`) with the organisation id and a
   salted IP hash.
 
+## 3c. Billing boundaries (milestone 11)
+
+- Entitlements are derived from a subscription row in an entitled state, never from a query
+  parameter, cookie, price list or provider redirect.
+- Organisation billing authority comes from organisation membership. A platform role never grants
+  `org.billing.manage`; `platform.billing.manage` only reads the console.
+- Billing forms carry an organisation slug, which is a lookup key: the action re-resolves the
+  organisation from the database and re-authorises before touching a record.
+- Invoice and subscription ids are always filtered by owner in the same query, so a changed id
+  returns "not found" rather than someone else's record.
+- A payment is applied only after a server-side `verify()` call. A signed webhook is an event, not
+  proof: it is stored, deduplicated on `(provider, event id)` and reconciled.
+- Invalid webhook signatures answer 400 and write a rejected delivery row; nothing is granted.
+- Payment secrets are read from the environment in server code only. No key reaches the browser and
+  no key appears in a log line.
+- Live charging is refused by code in this build, so a misconfiguration cannot move real money.
+
 ## 4. Input validation
 
 - Zod schemas define every accepted shape (`opportunityInputSchema`, catalogue search parsing).

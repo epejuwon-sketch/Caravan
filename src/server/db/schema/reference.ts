@@ -105,15 +105,37 @@ export const subscriptionPlans = pgTable(
     tier: subscriptionTier('tier').notNull(),
     name: text('name').notNull(),
     description: text('description'),
-    /** Null until commercial pricing is approved; billing is not active. */
+    /**
+     * Prices are integer minor units (kobo, cents) in `currencyCode`. Null means
+     * the plan is not self-serve priced — Custom is quoted, not sold off a list.
+     */
     monthlyPriceMinor: integer('monthly_price_minor'),
+    yearlyPriceMinor: integer('yearly_price_minor'),
     currencyCode: char('currency_code', { length: 3 }).references(() => currencies.code, {
       onDelete: 'restrict',
     }),
+    /** Marketing bullets. Never used to decide access. */
     features: jsonb('features')
       .$type<string[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
+    /**
+     * Entitlement keys the plan grants while a subscription is in force. Access
+     * is resolved from a subscription, never from this catalogue row alone.
+     */
+    entitlements: jsonb('entitlements')
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    /** Usage and seat ceilings, e.g. `{ "savedOpportunities": 10 }`. */
+    limits: jsonb('limits')
+      .$type<Record<string, number | null>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    /** True when the plan is only meaningful for an organisation subscription. */
+    requiresOrganisation: boolean('requires_organisation').notNull().default(false),
+    /** Listed on the public pricing page. Listing is not proof of purchase. */
+    isPublic: boolean('is_public').notNull().default(false),
     isActive: boolean('is_active').notNull().default(true),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -123,6 +145,14 @@ export const subscriptionPlans = pgTable(
     check(
       'subscription_plans_price_non_negative',
       sql`${t.monthlyPriceMinor} is null or ${t.monthlyPriceMinor} >= 0`,
+    ),
+    check(
+      'subscription_plans_yearly_price_non_negative',
+      sql`${t.yearlyPriceMinor} is null or ${t.yearlyPriceMinor} >= 0`,
+    ),
+    check(
+      'subscription_plans_priced_in_currency',
+      sql`(${t.monthlyPriceMinor} is null and ${t.yearlyPriceMinor} is null) or ${t.currencyCode} is not null`,
     ),
   ],
 );

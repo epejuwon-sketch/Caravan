@@ -141,13 +141,33 @@ describe('reference data seed', () => {
     expect(rows[0]).toEqual({ currency_code: 'NGN', is_launch_market: true });
   });
 
-  it('leaves every subscription plan inactive and unpriced', async () => {
-    const rows = await query<{ active: number; priced: number }>(
+  it('publishes every plan with an integer price, except the quoted Custom plan', async () => {
+    const rows = await query<{ active: number; public: number; priced: number; quoted: number }>(
       sql`select count(*) filter (where is_active)::int as active,
-                 count(*) filter (where monthly_price_minor is not null)::int as priced
+                 count(*) filter (where is_public)::int as public,
+                 count(*) filter (where monthly_price_minor is not null)::int as priced,
+                 count(*) filter (where code = 'custom' and monthly_price_minor is null)::int as quoted
           from subscription_plans`,
     );
-    expect(rows[0]).toEqual({ active: 0, priced: 0 });
+    expect(rows[0]).toEqual({ active: 7, public: 7, priced: 6, quoted: 1 });
+  });
+
+  it('rejects a subscription whose scope does not match its owner', async () => {
+    const [user] = await query<{ id: string }>(
+      sql`insert into users (email, display_name, password_hash, status, email_verified_at)
+          values ('scope-check@example.test', 'Scope Check', 'x', 'active', now()) returning id`,
+    );
+    const [plan] = await query<{ id: string }>(
+      sql`select id from subscription_plans where code = 'free'`,
+    );
+
+    await expect(
+      query(
+        sql`insert into subscriptions (scope, user_id, plan_id, interval, currency_code, price_minor)
+            values ('organisation', ${user?.id}, ${plan?.id}, 'month', 'NGN', 0)`,
+      ),
+      // The driver wraps the message; the constraint name lives on the cause.
+    ).rejects.toThrow();
   });
 });
 

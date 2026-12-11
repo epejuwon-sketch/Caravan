@@ -228,6 +228,26 @@ Decisions worth knowing:
   authoritative block; the prompt forbids recalculating or contradicting them, and the answer is
   still validated against the one record it explains.
 
+## 4e. Billing architecture (milestone 11)
+
+`src/modules/billing/` is layered so no layer reaches past its neighbour:
+
+1. **Catalogue and rules** — `plans.ts`, `lifecycle.ts`, `entitlements.ts` are pure or
+   database-read-only. They decide what a plan is and what it grants.
+2. **Records** — `invoices.ts` and `subscriptions.ts` write invoices, attempts and subscription
+   state. They take an actor and a scope, authorise first, and write an audit event in the same
+   transaction.
+3. **Payments** — `payments/contract.ts` is the only interface the system uses. `paystack.ts` and
+   `stub.ts` implement it; `config.ts` resolves one provider or a reason. `apply.ts` applies a
+   verified transaction; `webhooks.ts` stores deliveries and reconciles.
+4. **Access** — `access.ts` scopes reads to a user or organisation, so pages cannot skip a check.
+5. **Surfaces** — `/billing`, `/billing/plans`, `/billing/invoices`, `/organisations/[slug]/billing`,
+   `/admin/billing` and `POST /api/webhooks/payments/[provider]`. Pages load through `overview.ts`
+   and mutate only through `billing-actions.ts`.
+
+The dependency direction is one-way: surfaces → access/services → payments → catalogue. Nothing in
+the catalogue knows about invoices, and the provider contract knows nothing about entitlements.
+
 ## 5. Rendering and failure strategy
 
 - The catalogue and home status panel are `dynamic = 'force-dynamic'`: they must reflect live

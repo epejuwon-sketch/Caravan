@@ -14,10 +14,32 @@ describe('PLAN_CATALOGUE', () => {
     ]);
   });
 
-  it('marks every plan as not purchasable while billing is unbuilt', () => {
+  it('prices every self-serve plan in whole minor units', () => {
     for (const plan of PLAN_CATALOGUE) {
-      expect(plan.purchasable).toBe(false);
+      for (const amount of [plan.monthlyPriceMinor, plan.yearlyPriceMinor]) {
+        if (amount === null) continue;
+        expect(Number.isSafeInteger(amount)).toBe(true);
+        expect(amount).toBeGreaterThanOrEqual(0);
+      }
+      // Custom is quoted by staff: an unpriced plan cannot be checked out.
+      if (plan.code === 'custom') {
+        expect(plan.monthlyPriceMinor).toBeNull();
+        expect(plan.yearlyPriceMinor).toBeNull();
+      } else {
+        expect(plan.monthlyPriceMinor).not.toBeNull();
+        expect(plan.yearlyPriceMinor).not.toBeNull();
+      }
     }
+  });
+
+  it('keeps organisation seats out of individual plans', () => {
+    for (const plan of PLAN_CATALOGUE) {
+      if (!plan.requiresOrganisation) {
+        expect(plan.entitlements).not.toContain('organisation.seats');
+      }
+    }
+    const business = PLAN_CATALOGUE.find((plan) => plan.code === 'business');
+    expect(business?.entitlements).toContain('organisation.seats');
   });
 
   it('has unique codes and at least one entitlement each', () => {

@@ -158,8 +158,16 @@ record, and no self-service provider suspension appeal.
 
 ### 11 — Subscriptions and billing
 
-Activate plans, entitlements, payment provider integration, invoices, dunning, usage limits,
-separation of free discovery from paid workflow features.
+**Complete.** Seven-plan catalogue with integer minor-unit prices, a subscription lifecycle state
+machine, an entitlement resolver that reads the subscription rather than the price list, invoice and
+payment-attempt records, a narrow payment-provider contract with a Paystack adapter and a sandbox
+adapter, signed webhooks with replay protection, server-side reconciliation, audit events committed
+with each financial write, and billing surfaces for individuals, organisations and platform staff.
+See `docs/BILLING.md`.
+
+Deliberate limits carried forward: live payments are refused by code (`LIVE_MODE_SUPPORTED`), no
+refund or proration engine, no automated dunning, no tax calculation, usage limits are enforced but
+not invoiced, and no payment provider is configured in development, test or CI.
 
 ### 12 — Analytics and intelligence
 

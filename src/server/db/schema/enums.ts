@@ -317,6 +317,50 @@ export const reviewCommentVisibility = pgEnum('review_comment_visibility', ['int
 
 export const actorType = pgEnum('actor_type', ['user', 'system', 'integration']);
 
+/** Who owns a subscription. A subscription is never shared across scopes. */
+export const billingScope = pgEnum('billing_scope', ['user', 'organisation']);
+
+export const billingInterval = pgEnum('billing_interval', ['month', 'year']);
+
+/**
+ * `cancelled` means "will not renew"; the subscription still entitles until
+ * `current_period_end`. `expired` is terminal.
+ */
+export const subscriptionStatus = pgEnum('subscription_status', [
+  'pending',
+  'trialing',
+  'active',
+  'past_due',
+  'suspended',
+  'cancelled',
+  'expired',
+]);
+
+export const invoiceStatus = pgEnum('invoice_status', ['open', 'paid', 'void', 'uncollectible']);
+
+/** An attempt is what we asked the provider to do. It is not a payment. */
+export const paymentAttemptStatus = pgEnum('payment_attempt_status', [
+  'pending',
+  'succeeded',
+  'failed',
+  'abandoned',
+]);
+
+/** A transaction only exists after the provider confirmed the money moved. */
+export const paymentTransactionStatus = pgEnum('payment_transaction_status', [
+  'succeeded',
+  'reversed',
+]);
+
+export const refundStatus = pgEnum('refund_status', ['pending', 'succeeded', 'failed']);
+
+export const webhookEventStatus = pgEnum('webhook_event_status', [
+  'received',
+  'processed',
+  'ignored',
+  'rejected',
+]);
+
 export const subscriptionTier = pgEnum('subscription_tier', [
   'free',
   'starter',
@@ -414,6 +458,14 @@ export type ReviewCommentKind = (typeof reviewCommentKind.enumValues)[number];
 export type ReviewCommentVisibility = (typeof reviewCommentVisibility.enumValues)[number];
 export type ActorType = (typeof actorType.enumValues)[number];
 export type SubscriptionTier = (typeof subscriptionTier.enumValues)[number];
+export type BillingScope = (typeof billingScope.enumValues)[number];
+export type BillingInterval = (typeof billingInterval.enumValues)[number];
+export type SubscriptionStatus = (typeof subscriptionStatus.enumValues)[number];
+export type InvoiceStatus = (typeof invoiceStatus.enumValues)[number];
+export type PaymentAttemptStatus = (typeof paymentAttemptStatus.enumValues)[number];
+export type PaymentTransactionStatus = (typeof paymentTransactionStatus.enumValues)[number];
+export type RefundStatus = (typeof refundStatus.enumValues)[number];
+export type WebhookEventStatus = (typeof webhookEventStatus.enumValues)[number];
 
 /** Who produced a stored AURIELA turn. System prompts are never persisted. */
 export const aurielaMessageRole = pgEnum('auriela_message_role', ['user', 'assistant']);

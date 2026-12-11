@@ -72,3 +72,66 @@ export function formatDate(value: Date | string | null): string | null {
     timeZone: 'UTC',
   }).format(date);
 }
+
+/**
+ * Billing amounts are integers in the currency's minor unit (kobo, cents). The
+ * helpers below never convert through a float: the integer part is formatted as
+ * an integer and the fraction is appended from the digit string.
+ */
+export function formatMinorUnits(
+  amountMinor: number,
+  currencyCode: string | null,
+  minorUnits = 2,
+): string {
+  if (!Number.isSafeInteger(amountMinor)) {
+    return currencyCode ? `${currencyCode} ${amountMinor}` : String(amountMinor);
+  }
+
+  const negative = amountMinor < 0;
+  const absolute = Math.abs(amountMinor);
+  const divisor = 10 ** minorUnits;
+  const whole = Math.trunc(absolute / divisor);
+  const fraction = String(absolute % divisor).padStart(minorUnits, '0');
+
+  const wholeLabel = new Intl.NumberFormat('en-NG').format(whole);
+  const amountLabel = minorUnits > 0 ? `${wholeLabel}.${fraction}` : wholeLabel;
+  const sign = negative ? '-' : '';
+
+  if (!currencyCode) {
+    return `${sign}${amountLabel}`;
+  }
+
+  try {
+    const symbol = new Intl.NumberFormat('en-NG', {
+      style: 'currency',
+      currency: currencyCode,
+      minimumFractionDigits: minorUnits,
+      maximumFractionDigits: minorUnits,
+    })
+      .formatToParts(0)
+      .find((part) => part.type === 'currency')?.value;
+    return symbol ? `${sign}${symbol}${amountLabel}` : `${sign}${currencyCode} ${amountLabel}`;
+  } catch {
+    return `${sign}${currencyCode} ${amountLabel}`;
+  }
+}
+
+/**
+ * Parses a human price such as "12.50" into minor units without floating point
+ * arithmetic. Returns null for anything that is not a non-negative amount with
+ * at most `minorUnits` decimal places.
+ */
+export function parseMinorUnits(input: string, minorUnits = 2): number | null {
+  const trimmed = input.trim();
+  const match = new RegExp(`^(\\d+)(?:\\.(\\d{1,${minorUnits}}))?$`).exec(trimmed);
+  if (!match) return null;
+
+  const whole = Number.parseInt(match[1] ?? '0', 10);
+  const fraction = Number.parseInt((match[2] ?? '').padEnd(minorUnits, '0') || '0', 10);
+  const value = whole * 10 ** minorUnits + fraction;
+  return Number.isSafeInteger(value) ? value : null;
+}
+
+export function sumMinorUnits(amounts: readonly number[]): number {
+  return amounts.reduce((total, amount) => total + amount, 0);
+}

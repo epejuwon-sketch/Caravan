@@ -21,6 +21,7 @@ const SIGNED_IN_LINKS = [
   { href: '/provider', label: 'Provider portal' },
   { href: '/institutions', label: 'Institutions' },
   { href: '/partners', label: 'Partners' },
+  { href: '/billing', label: 'Billing' },
   { href: '/account', label: 'Account' },
 ];
 
@@ -36,6 +37,7 @@ export async function SiteHeader() {
           { href: '/admin/ingestion', label: 'Ingestion' },
           { href: '/admin/sources', label: 'Sources' },
           { href: '/admin/providers', label: 'Providers' },
+          { href: '/admin/billing', label: 'Billing' },
         ]
       : [];
 
