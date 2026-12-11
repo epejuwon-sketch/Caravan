@@ -20,6 +20,9 @@ import {
   securityAlertActivityKind,
   securityAlertPriority,
   securityAlertState,
+  securityDeliveryState,
+  securityNotificationChannel,
+  securityReceiptOutcome,
   securityCaseActivityKind,
   securityCaseStatus,
   securityEventCategory,
@@ -610,6 +613,220 @@ export const securityRuleSettings = pgTable(
   ],
 );
 
+/**
+ * Operator configuration for one outbound channel.
+ *
+ * The row holds *choices*, never credentials: a provider name, a sender
+ * identity and whether the channel is on. Credentials stay in the environment
+ * and are read only by the server-side adapter. Absence of a row means the
+ * channel has never been configured, which is different from being switched
+ * off, and the two are reported differently.
+ *
+ * `last_verified_at` is set only when the provider accepted a test message to
+ * an explicitly authorised destination. It is not evidence that anyone received
+ * anything, and the interface says so.
+ */
+export const securityChannels = pgTable(
+  'security_channels',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    channel: securityNotificationChannel('channel').notNull(),
+    enabled: boolean('enabled').notNull().default(false),
+    /** Adapter name from the code registry, e.g. `resend`, `africastalking`. */
+    provider: text('provider'),
+    /** From-address, sender id or service label. Never a secret. */
+    senderIdentity: text('sender_identity'),
+    /** Why the channel was last changed. Required, and shown to readers. */
+    reason: text('reason').notNull(),
+    lastVerifiedAt: timestamp('last_verified_at', { withTimezone: true }),
+    lastVerificationError: text('last_verification_error'),
+    lastDeliveryAt: timestamp('last_delivery_at', { withTimezone: true }),
+    lastDeliveryError: text('last_delivery_error'),
+    updatedByUserId: uuid('updated_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('security_channels_channel_key').on(t.channel),
+    check(
+      'security_channels_provider_format',
+      sql`${t.provider} is null or ${t.provider} ~ '^[a-z][a-z0-9_]{1,40}$'`,
+    ),
+    check(
+      'security_channels_sender_length',
+      sql`${t.senderIdentity} is null or length(${t.senderIdentity}) <= 200`,
+    ),
+    check('security_channels_reason_length', sql`length(${t.reason}) between 10 and 500`),
+  ],
+);
+
+/**
+ * Where one reviewer can be reached, per channel.
+ *
+ * A destination is inert until the person proves they control it with a
+ * one-time code sent to that address, number or routing key. The code is stored
+ * as a hash, expires, and is bounded in attempts. Reads return a masked form;
+ * the full value never leaves the server.
+ */
+export const securityDestinations = pgTable(
+  'security_destinations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    channel: securityNotificationChannel('channel').notNull(),
+    destination: text('destination').notNull(),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    codeHash: text('code_hash'),
+    codeExpiresAt: timestamp('code_expires_at', { withTimezone: true }),
+    codeAttempts: smallint('code_attempts').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('security_destinations_user_channel_key').on(t.userId, t.channel),
+    check(
+      'security_destinations_channel_supported',
+      sql`${t.channel} in ('email', 'sms', 'pager')`,
+    ),
+    check('security_destinations_value_length', sql`length(${t.destination}) between 3 and 320`),
+    check('security_destinations_code_attempts_bounds', sql`${t.codeAttempts} between 0 and 10`),
+  ],
+);
+
+/**
+ * One outbound message for one recipient on one channel.
+ *
+ * `idempotency_key` is `alert:channel:generation:recipient`, so a second pass
+ * over the same alert cannot create a second message. `generation` separates the
+ * first notification from the escalation, so both may exist for one alert
+ * without either being a duplicate of the other.
+ */
+export const securityDeliveries = pgTable(
+  'security_deliveries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Null only for an operator's test delivery, which belongs to no alert. */
+    alertId: uuid('alert_id').references(() => securityAlerts.id, { onDelete: 'cascade' }),
+    channel: securityNotificationChannel('channel').notNull(),
+    /** 1 is the initial notification, 2 the escalation, and so on. */
+    generation: smallint('generation').notNull().default(1),
+    recipientUserId: uuid('recipient_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    /** Snapshot of the destination at send time, so history stays readable. */
+    destination: text('destination').notNull(),
+    state: securityDeliveryState('state').notNull().default('queued'),
+    attempts: smallint('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
+    idempotencyKey: text('idempotency_key').notNull(),
+    provider: text('provider'),
+    providerMessageId: text('provider_message_id'),
+    lastError: text('last_error'),
+    /** Why a row was skipped or cancelled. Never a provider error. */
+    outcomeNote: text('outcome_note'),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    deadAt: timestamp('dead_at', { withTimezone: true }),
+    /** Set when a person asked for a test delivery rather than a real alert. */
+    testDestination: boolean('test_destination').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('security_deliveries_idempotency_key').on(t.idempotencyKey),
+    index('security_deliveries_state_idx').on(t.state, t.nextAttemptAt),
+    index('security_deliveries_alert_idx').on(t.alertId, t.channel),
+    check(
+      'security_deliveries_alert_required',
+      sql`${t.alertId} is not null or ${t.testDestination} = true`,
+    ),
+    check('security_deliveries_generation_bounds', sql`${t.generation} between 1 and 10`),
+    check('security_deliveries_attempt_bounds', sql`${t.attempts} between 0 and 20`),
+    check(
+      'security_deliveries_destination_length',
+      sql`length(${t.destination}) between 3 and 320`,
+    ),
+    check(
+      'security_deliveries_idempotency_length',
+      sql`length(${t.idempotencyKey}) between 8 and 200`,
+    ),
+  ],
+);
+
+/**
+ * A provider callback that passed signature verification.
+ *
+ * The unique key is the provider's own event id, so a replay changes nothing.
+ * A receipt may move a delivery to `delivered`; nothing else may.
+ */
+export const securityDeliveryReceipts = pgTable(
+  'security_delivery_receipts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    channel: securityNotificationChannel('channel').notNull(),
+    provider: text('provider').notNull(),
+    providerEventId: text('provider_event_id').notNull(),
+    deliveryId: uuid('delivery_id').references(() => securityDeliveries.id, {
+      onDelete: 'set null',
+    }),
+    outcome: securityReceiptOutcome('outcome').notNull(),
+    /** The provider's own status string, kept verbatim for reconciliation. */
+    rawStatus: text('raw_status').notNull(),
+    /** Hash of the signed body, so a stored receipt can be tied to what arrived. */
+    payloadDigest: text('payload_digest').notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('security_delivery_receipts_event_key').on(t.channel, t.providerEventId),
+    index('security_delivery_receipts_delivery_idx').on(t.deliveryId),
+    check(
+      'security_delivery_receipts_status_length',
+      sql`length(${t.rawStatus}) between 1 and 200`,
+    ),
+    check('security_delivery_receipts_digest_length', sql`length(${t.payloadDigest}) = 64`),
+  ],
+);
+
+/**
+ * The on-call roster, ordered.
+ *
+ * `position` is the escalation order: 1 is contacted first, 2 next, and so on.
+ * A row is a person on a channel, so one reviewer may appear at two positions on
+ * two channels. Ordering is deterministic (position, then user id), so two
+ * workers reading the same roster choose the same person.
+ */
+export const securityOnCallEntries = pgTable(
+  'security_on_call_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    channel: securityNotificationChannel('channel').notNull(),
+    position: smallint('position').notNull(),
+    active: boolean('active').notNull().default(true),
+    updatedByUserId: uuid('updated_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('security_on_call_entries_user_channel_key').on(t.userId, t.channel),
+    index('security_on_call_entries_order_idx').on(t.position, t.channel),
+    check('security_on_call_entries_position_bounds', sql`${t.position} between 1 and 20`),
+    check(
+      'security_on_call_entries_channel_supported',
+      sql`${t.channel} in ('in_app', 'email', 'sms', 'pager')`,
+    ),
+  ],
+);
+
 export type SecurityEvent = typeof securityEvents.$inferSelect;
 export type SecurityEventInsert = typeof securityEvents.$inferInsert;
 export type SecurityEventProcessing = typeof securityEventProcessing.$inferSelect;
@@ -621,6 +838,11 @@ export type SecurityCase = typeof securityCases.$inferSelect;
 export type SecurityCaseActivity = typeof securityCaseActivity.$inferSelect;
 export type SecurityAlert = typeof securityAlerts.$inferSelect;
 export type SecurityAlertActivity = typeof securityAlertActivity.$inferSelect;
+export type SecurityChannel = typeof securityChannels.$inferSelect;
+export type SecurityDestination = typeof securityDestinations.$inferSelect;
+export type SecurityDelivery = typeof securityDeliveries.$inferSelect;
+export type SecurityDeliveryReceipt = typeof securityDeliveryReceipts.$inferSelect;
+export type SecurityOnCallEntry = typeof securityOnCallEntries.$inferSelect;
 export type {
   RiskLevel,
   RiskReviewStatus,

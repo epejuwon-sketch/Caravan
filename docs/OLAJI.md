@@ -402,7 +402,7 @@ no separate narrative that could drift from the rule. The policy key and version
 each alert, so a later threshold change ships as version 2 and old alerts keep the sentence that
 justified them.
 
-### Delivery: in-app, claimed, bounded
+### Delivery: in-app first, claimed, bounded
 
 `deliverAlert` runs in one transaction: it reads the alert, promotes a stray `pending` row to
 `ready`, then **claims** the alert with a conditional update (`state in (ready, delivery_failed)`
@@ -415,8 +415,10 @@ Recipients are active platform `owner`/`admin` users, ordered by address, capped
 qualifies, the alert becomes `delivery_failed` with a written reason; the next pass retries, up to
 the attempt bound. `deliverReadyAlerts` is bounded, and one failing alert does not stop the batch.
 
-There is no email sender in CARAVAN. Nothing in the schema, the UI or the audit trail says an email
-was sent, and the copy on every surface says delivery is in-app only.
+In-app delivery is unconditional and is written in this transaction. Outbound channels are planned
+as `security_deliveries` rows in the same transaction and sent by the delivery pipeline described in
+§15; nothing here claims an external message was sent, and a channel that has not passed a test
+contributes a skip reason rather than a message.
 
 ### Escalation
 
@@ -464,9 +466,8 @@ retention for everything else.
 ### Limits
 
 - One alert per finding. A new finding is a new alert; there is no re-alerting or digesting.
-- No on-call rotation, no paging, no acknowledgement SLA beyond the escalation window.
+- One escalation per alert, and no acknowledgement SLA beyond the escalation window.
 - No bulk operations on alerts.
-- No outbound channels.
 - No AI involvement in routing or escalation.
 
 ## 14. Behavioural baselines, sequences and rule governance
@@ -580,3 +581,177 @@ It never merges findings, changes access or raises an alert on its own.
 - A sequence rule needs one stored target identifier; where an event carries none, the rule cannot
   group it and does not guess.
 - No peer comparison, no risk score that follows a person between rules.
+
+## 15. Outbound notification channels, delivery and on-call
+
+Milestone 5 gives an alert a way to reach somebody who is not looking at CARAVAN, without any
+surface ever claiming more than a provider confirmed. Five channels exist; three are implemented.
+
+| Channel  | Provider                | Status in this build                                      |
+| -------- | ----------------------- | --------------------------------------------------------- |
+| `in_app` | CARAVAN itself          | Always on. Written in the delivery transaction.           |
+| `email`  | Resend                  | Implemented, env-configured, verified by a test delivery. |
+| `sms`    | Africa's Talking        | Implemented, env-configured, verified by a test delivery. |
+| `pager`  | PagerDuty Events API v2 | Implemented, env-configured, verified by a test delivery. |
+| `push`   | none                    | **Not implemented.** Reported as such; nothing is sent.   |
+
+### Data model
+
+| Table                        | Holds                                                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `security_channels`          | One row per channel: on/off, provider name, sender identity, written reason, last verification, last delivery outcome. **No credentials.** |
+| `security_destinations`      | One row per person per channel: the address/number/routing key, when it was confirmed, and a hashed, expiring confirmation code.           |
+| `security_deliveries`        | One row per alert × channel × generation × recipient. State, attempts, next attempt, provider message id, error, receipt timestamps.       |
+| `security_delivery_receipts` | Provider callbacks that passed signature verification. Unique on (channel, provider event id).                                             |
+| `security_on_call_entries`   | The roster: person, channel, position (1 contacted first), active flag.                                                                    |
+
+Credentials live in the environment only. `security_channels` stores which provider to use and who
+changed it, never a key — a database dump cannot be turned into a working sender.
+
+### Six statuses, because "on" hides three different situations
+
+`resolveChannel` combines the code registry, the environment and the stored row into exactly one
+status, and it is the only thing a screen may report:
+
+| Status                    | Means                                                                    | Usable |
+| ------------------------- | ------------------------------------------------------------------------ | ------ |
+| `not_implemented`         | This build has no adapter for the channel (`push`).                      | no     |
+| `not_configured`          | No provider, or missing credentials, or a stored provider the env lacks. | no     |
+| `disabled`                | An operator has it off, or it was never switched on.                     | no     |
+| `configured_unverified`   | Switched on, provider present, **no accepted test delivery yet**.        | no     |
+| `verified`                | A test delivery was accepted by the provider.                            | yes    |
+| `temporarily_unavailable` | Verified before, but the most recent attempt failed.                     | no     |
+
+Only `verified` sends. A saved setting never counts as connected, and a changed provider or sender
+identity clears verification, because a test that passed against one configuration proves nothing
+about another.
+
+### Channel policy
+
+`SECURITY_CHANNEL_POLICY` in `alert-routing.ts`, version 1, stored conceptually with the alert like
+the routing policy:
+
+- `low`, `normal` → `in_app`
+- `high` → `in_app`, `email`
+- `urgent` → `in_app`, `email`, `sms`, `pager`
+- Quiet hours 22:00–06:00 Africa/Lagos defer non-urgent external messages to the boundary minute.
+  Deferred, never dropped. Urgent and `in_app` are never deferred.
+- At most four channels per alert.
+
+### The pipeline
+
+`planAlertDeliveries` runs inside the transaction that marks an alert delivered, so an alert cannot
+be `delivered` with no record of what it tried to send. Rows are unique on
+`alert:<id>:<channel>:<generation>:<recipient>`, so a second pass creates nothing.
+
+`sendDueDeliveries` (maintenance step `security.deliveries_sent`, or a manual run):
+
+1. Selects due rows: `queued`/`failed`, `attempts < 5`, `next_attempt_at` reached.
+2. Re-checks the channel. Not `verified` → the row becomes `skipped` with the status reason. No
+   message is fabricated.
+3. **Claims** with a conditional `UPDATE … WHERE state IN (queued, failed) AND attempts < 5`. Two
+   workers cannot both send a row.
+4. Sends with a 10-second adapter timeout. A thrown adapter is treated as a retryable failure.
+5. Accepted → `accepted` + provider message id. Retryable failure → `failed` with the next attempt
+   at 1, 5, 20 then 60 minutes. Non-retryable or fifth attempt → `dead`.
+6. Writes the channel's last attempt and error, and an audit event on acceptance and on death.
+
+`recoverStaleClaims` returns a `claimed` row whose worker vanished after five minutes to `queued`,
+or to `dead` when its budget is spent. That is what makes an interrupted process recoverable
+without a second scheduler.
+
+Acknowledging, resolving or suppressing an alert **cancels** its pending messages in the same
+transaction: somebody is looking, so a second person should not be woken.
+
+### Receipts: the only path to `delivered`
+
+`POST /api/webhooks/security-delivery/<channel>` verifies the signature over the raw body before
+anything is stored.
+
+- **Resend** signs through Svix: `svix-id.svix-timestamp.body`, HMAC-SHA256 with the base64 secret,
+  five-minute window. A captured request cannot be replayed later.
+- **PagerDuty** signs `v1=<hex>` over the raw body. There is no timestamp, so replay protection is
+  the provider event id.
+- **Africa's Talking** offers no signature, so its callbacks are not accepted at all. A branch that
+  trusts an unsigned body would let anyone forge "delivered".
+
+A receipt is stored even when it matches no delivery (`unmatched`), and a duplicate event id is
+`duplicate` and changes nothing. `delivered` means what the provider says it means: for email, the
+receiving server accepted the message; for a pager, the incident exists. Neither is a person having
+read anything, and no screen says otherwise.
+
+### Destinations must be proven
+
+A destination is inert until its owner confirms it. `requestDestinationCode` saves the normalised
+value (email lower-cased; SMS must be international form; a paging routing key), issues a six-digit
+code, stores only an HMAC of it with the deployment pepper, and sends the code to that destination.
+The code expires in 15 minutes, allows five attempts, and is never returned to the browser. Replacing
+the value clears verification.
+
+The confirmation message is the **only** message that may go to an unverified destination, and it
+exists precisely so a person can prove control of it. A test delivery is sent only to the caller's
+own confirmed destination — the destination is chosen server-side, so the form cannot be pointed at
+somebody else.
+
+### On-call and escalation
+
+An escalation (automatic or manual) plans **generation 2** rows for the roster instead of the whole
+staff list: position 1 first, up to the generation number. Only an active `owner`/`admin` with a
+confirmed destination on that channel can be placed on the roster, so the roster never widens who
+can read security records. An empty roster means an escalation still moves the alert and notifies
+the assignee in-app, and no external message is invented.
+
+### What a message may contain
+
+`channels/messages.ts` takes no finding, no evidence, no note and no subject — only the alert
+reference, priority, level, category, raised time and a link. A private note, an IP address or the
+identity of the person under investigation therefore cannot leak into an email or an SMS, even by
+accident. The link grants nothing: it requires a session and the security read permission, so a
+forwarded message hands over no access.
+
+### Permissions
+
+Reads and writes stay on `platform.security.read` / `platform.security.write`. Every configuration
+change needs a written reason (10–500 characters) and is audited with the actor, the previous state
+and whether verification was cleared. Thresholds, quiet hours, retry policy and the channel plan
+ship with a release: an operator can switch a channel on or off and choose an implemented provider,
+and that is all.
+
+### Environment
+
+| Variable                                                                                                        | Purpose                             |
+| --------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `SECURITY_NOTIFY_EMAIL_PROVIDER`, `RESEND_API_KEY`, `SECURITY_NOTIFY_EMAIL_FROM`                                | Email provider and credentials      |
+| `SECURITY_NOTIFY_SMS_PROVIDER`, `AFRICASTALKING_API_KEY`, `AFRICASTALKING_USERNAME`, `AFRICASTALKING_SENDER_ID` | SMS provider and credentials        |
+| `SECURITY_NOTIFY_PAGER_PROVIDER`, `PAGERDUTY_ROUTING_KEY`                                                       | Paging provider and credentials     |
+| `RESEND_WEBHOOK_SECRET`, `PAGERDUTY_WEBHOOK_SECRET`                                                             | Receipt signature secrets           |
+| `SECURITY_NOTIFY_CODE_SECRET` (falls back to `IP_HASH_SALT`)                                                    | Pepper for confirmation-code hashes |
+
+`SECURITY_NOTIFY_*_PROVIDER=stub` runs the whole pipeline against an in-process stub that sends
+nothing. It is refused when `NODE_ENV=production`, so a production deployment cannot silently
+"deliver" to nowhere.
+
+### Maintenance
+
+Three new steps, each isolated and dry-run aware:
+
+- `security.deliveries_sent` — sends due messages.
+- `security.deliveries_recovered` — requeues or kills stale claims.
+- `security.deliveries_purged` — removes delivered/dead/cancelled/skipped rows older than 180 days.
+  The alert, its activity and its audit trail survive; the message body was never stored anyway.
+
+### Surfaces
+
+- `/admin/security/channels` — status per channel, settings with a reason, test delivery, own
+  destinations, recent outbound messages.
+- `/admin/security/on-call` — roster, add/move/remove, unresolved escalations.
+- `/admin/security/alerts/[id]` — an "Outbound messages" table beside the in-app delivery history.
+
+### Limits
+
+- Three providers. A fourth is a new adapter behind the same contract, not a configuration value.
+- Web Push is not implemented and is reported as such.
+- No SMS/email inbound replies, no two-way acknowledgement by reply, no paging escalation policies
+  inside PagerDuty.
+- No per-recipient preferences beyond the channel itself; the roster is the only routing choice.
+- No delivery of documents or attachments.

@@ -216,16 +216,24 @@ export function HiddenInput({ name, value }: { name: string; value: string }) {
 export function FormSection({
   title,
   description,
+  actions,
   children,
 }: {
   title: string;
   description?: string;
+  /** Optional badge or link shown beside the title. */
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section aria-label={title} className="rounded-sm border border-line bg-ink-900/60 p-6">
-      <h2 className="font-display text-xl text-cream">{title}</h2>
-      {description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-display text-xl text-cream">{title}</h2>
+          {description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
+        </div>
+        {actions ? <div className="shrink-0">{actions}</div> : null}
+      </div>
       <div className="mt-5">{children}</div>
     </section>
   );

@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import { users } from '@/server/db/schema';
 import type { RiskLevel, SecurityAlertPriority } from '@/server/db/schema/enums';
+import type { NotificationChannel } from './channels/contract';
 import type { AppDatabase } from '@/server/db/types';
 
 /**
@@ -213,4 +214,85 @@ export async function resolveAlertRecipients(
     .where(and(...conditions))
     .orderBy(asc(users.email))
     .limit(limit);
+}
+
+/* ------------------------------------------------- notification channels */
+
+/**
+ * Which outbound channels an alert uses, by priority. Versioned like routing and
+ * escalation: an alert records the version that decided its channels, so a later
+ * change cannot rewrite why an old alert did or did not page somebody.
+ *
+ * `in_app` is first for every priority and is never withheld. External channels
+ * only ever add to it, so an unreachable phone cannot make an alert invisible.
+ */
+export const SECURITY_CHANNEL_POLICY = {
+  key: 'olaji.notification.channels',
+  version: 1,
+  channelsForPriority: {
+    low: ['in_app'],
+    normal: ['in_app'],
+    high: ['in_app', 'email'],
+    urgent: ['in_app', 'email', 'sms', 'pager'],
+  } as Record<SecurityAlertPriority, readonly NotificationChannel[]>,
+  /**
+   * Outside working hours, non-urgent external channels wait until the window
+   * closes. Deferred, never dropped: the row keeps its place and its retry
+   * budget. An urgent alert ignores quiet hours, because the whole point of an
+   * urgent alert is that it cannot wait for morning.
+   */
+  quietHours: { timeZone: 'Africa/Lagos', startHour: 22, endHour: 6 },
+  /** A bound, so one alert cannot fan out into an unbounded number of messages. */
+  maxChannelsPerAlert: 4,
+} as const;
+
+export function channelPlan(priority: SecurityAlertPriority): readonly NotificationChannel[] {
+  const plan = SECURITY_CHANNEL_POLICY.channelsForPriority[priority];
+  return plan.slice(0, SECURITY_CHANNEL_POLICY.maxChannelsPerAlert);
+}
+
+function localHour(now: Date, timeZone: string): number {
+  return Math.floor(localMinutes(now, timeZone) / 60);
+}
+
+function localMinutes(now: Date, timeZone: string): number {
+  const formatted = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(now);
+  const [hours, minutes] = formatted.split(':').map(Number);
+  return ((hours ?? 0) % 24) * 60 + (minutes ?? 0);
+}
+
+export function isQuietHour(now: Date, policy = SECURITY_CHANNEL_POLICY): boolean {
+  const hour = localHour(now, policy.quietHours.timeZone);
+  const { startHour, endHour } = policy.quietHours;
+  // A window that wraps midnight is the normal case; a non-wrapping window is
+  // still handled rather than assumed away.
+  return startHour <= endHour
+    ? hour >= startHour && hour < endHour
+    : hour >= startHour || hour < endHour;
+}
+
+/**
+ * When a deferred message may be sent, or null when quiet hours do not apply.
+ * Urgent alerts and in-app notifications are never deferred.
+ */
+export function deferredUntil(
+  priority: SecurityAlertPriority,
+  channel: NotificationChannel,
+  now: Date,
+  policy = SECURITY_CHANNEL_POLICY,
+): Date | null {
+  if (channel === 'in_app' || priority === 'urgent') return null;
+  if (!isQuietHour(now, policy)) return null;
+
+  // Lands on the boundary minute, not on a whole-hour offset from now.
+  const minutesNow = localMinutes(now, policy.quietHours.timeZone);
+  const openAt = policy.quietHours.endHour * 60;
+  const minutesUntilOpen =
+    minutesNow < openAt ? openAt - minutesNow : 24 * 60 - minutesNow + openAt;
+  return new Date(now.getTime() + minutesUntilOpen * 60 * 1000);
 }

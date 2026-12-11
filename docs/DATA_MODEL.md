@@ -386,6 +386,38 @@ are never exposed through a user-facing API, and they are deleted only by retent
 or never (findings, cases and their timelines, which are the decision record). `organisation_id` on an event scopes
 it to a tenant for later organisation-level reporting but does not grant that tenant access today.
 
+## 8b. Notification channel tables (OLAJI milestone 5)
+
+`security_channels` is one row per channel (`in_app`, `email`, `sms`, `pager`, `push`): whether an
+operator has it on, the adapter name, an optional sender identity, a required reason for the last
+change, and the last verification and delivery outcome. It stores **no credentials** — a key in this
+table would turn a database dump into a working sender. Checks bound the reason length, the sender
+length and the provider name format.
+
+`security_destinations` is one row per person per channel, unique on `(user_id, channel)`. It holds
+the normalised address, number or routing key, a `verified_at`, and a confirmation code as an HMAC
+with a bounded attempt counter and an expiry. The value is masked on every read; the code never
+leaves the server. Deleting the user cascades the row away.
+
+`security_deliveries` is one row per alert × channel × generation × recipient, unique on
+`idempotency_key` (`alert:<id>:<channel>:<generation>:<recipient>` or `test:<channel>:<user>:<nonce>`).
+It records state, attempts, the next attempt, the provider message id, the last error, an outcome
+note for skips and cancellations, and the accepted/delivered/dead timestamps. `alert_id` is null only
+for a test delivery, enforced by a check. `destination` is a snapshot, so history stays readable
+after a destination changes. Deleting an alert cascades its deliveries away.
+
+`security_delivery_receipts` stores only callbacks that passed signature verification, unique on
+`(channel, provider_event_id)` so a replay is a no-op, with the provider's raw status and a digest of
+the signed body. A receipt may point at a delivery or at nothing (an unmatched event is kept for
+reconciliation).
+
+`security_on_call_entries` is the roster, unique on `(user_id, channel)`, with a `position` (1–20,
+checked) that is an order rather than a slot, an `active` flag and the person who last changed it.
+
+Retention: deliveries and receipts are operational history and are purged by
+`security.deliveries_purged` after 180 days. Channel settings, destinations and the roster persist
+until changed, because they describe the current configuration rather than an event.
+
 ## 9. Conventions
 
 - UUID primary keys (`gen_random_uuid()`), except reference tables that use natural ISO codes.

@@ -30,6 +30,7 @@ import {
   levelLabel,
   reviewStatusLabel,
 } from '@/modules/olaji/labels';
+import { listAlertDeliveries } from '@/modules/olaji/channels/delivery';
 import { getDb } from '@/server/db/client';
 
 export const metadata: Metadata = { title: 'Security alert' };
@@ -89,6 +90,7 @@ export default async function AlertDetailPage({ params }: { params: Promise<{ id
   const canReopen = detail.state === 'resolved';
   const canEdit = detail.state !== 'suppressed';
 
+  const outbound = await listAlertDeliveries(db, { alertId: detail.id });
   const delivery = detail.activity.filter(
     (entry) => entry.kind === 'delivered' || entry.kind === 'delivery_failed',
   );
@@ -186,7 +188,7 @@ export default async function AlertDetailPage({ params }: { params: Promise<{ id
       <div className="grid gap-6 lg:grid-cols-2">
         <FormSection
           title="Delivery"
-          description="In-app only. There is no email sender configured in CARAVAN, so no email is claimed."
+          description="In-app delivery is written directly. External channels appear under outbound messages, with what each provider confirmed."
         >
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
             <div>
@@ -219,6 +221,50 @@ export default async function AlertDetailPage({ params }: { params: Promise<{ id
                 </li>
               ))}
             </ol>
+          )}
+        </FormSection>
+
+        <FormSection
+          title="Outbound messages"
+          description="What this alert tried to send outside CARAVAN, and what each provider actually confirmed. A receipt is the only thing that says delivered."
+        >
+          {outbound.length === 0 ? (
+            <p className="text-sm text-muted">
+              No outbound message was planned for this alert. Channels that are not verified, and
+              priorities whose plan is in-app only, produce no message.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[34rem] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-line text-xs tracking-wide text-muted uppercase">
+                    <th className="py-2 pr-4 font-medium">Channel</th>
+                    <th className="py-2 pr-4 font-medium">Recipient</th>
+                    <th className="py-2 pr-4 font-medium">State</th>
+                    <th className="py-2 pr-4 font-medium">Tries</th>
+                    <th className="py-2 font-medium">Detail</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {outbound.map((row) => (
+                    <tr key={row.id} className="border-b border-line/60 align-top">
+                      <td className="py-2 pr-4 text-cream">
+                        {row.channel}
+                        {row.generation > 1 ? (
+                          <span className="ml-1 text-xs text-muted">g{row.generation}</span>
+                        ) : null}
+                      </td>
+                      <td className="py-2 pr-4 text-muted-strong">{row.recipientEmail ?? '—'}</td>
+                      <td className="py-2 pr-4 text-muted-strong">{row.state}</td>
+                      <td className="py-2 pr-4 text-muted">{row.attempts}</td>
+                      <td className="py-2 text-xs text-muted">
+                        {row.lastError ?? row.outcomeNote ?? '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </FormSection>
 

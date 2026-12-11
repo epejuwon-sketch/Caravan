@@ -629,6 +629,50 @@ export const securityAlertState = pgEnum('security_alert_state', [
   'suppressed',
 ]);
 
+/**
+ * Outbound notification channels. `in_app` needs no provider; the others are
+ * adapters that are only usable when an operator configures them and a test
+ * delivery is accepted. `push` has no adapter in this build and is reported as
+ * not implemented rather than shown as available.
+ */
+export const securityNotificationChannel = pgEnum('security_notification_channel', [
+  'in_app',
+  'email',
+  'sms',
+  'push',
+  'pager',
+]);
+
+/**
+ * The honest lifecycle of one outbound message.
+ *
+ * `queued` is not sent; `accepted` is the provider taking responsibility, not a
+ * person receiving anything; `delivered` is only ever set from a verified
+ * provider receipt. `dead` is terminal and needs a person.
+ */
+export const securityDeliveryState = pgEnum('security_delivery_state', [
+  'queued',
+  'claimed',
+  'submitted',
+  'accepted',
+  'delivered',
+  'failed',
+  'dead',
+  'skipped',
+  'cancelled',
+]);
+
+export const securityReceiptOutcome = pgEnum('security_receipt_outcome', [
+  'delivered',
+  'bounced',
+  'failed',
+  'unknown',
+]);
+
+export type SecurityNotificationChannel = (typeof securityNotificationChannel.enumValues)[number];
+export type SecurityDeliveryState = (typeof securityDeliveryState.enumValues)[number];
+export type SecurityReceiptOutcome = (typeof securityReceiptOutcome.enumValues)[number];
+
 export const securityAlertActivityKind = pgEnum('security_alert_activity_kind', [
   'created',
   'delivered',

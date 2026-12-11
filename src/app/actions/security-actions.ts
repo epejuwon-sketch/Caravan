@@ -25,6 +25,15 @@ import {
   recordOutcome,
   changeRuleState,
 } from '@/modules/olaji/admin';
+import {
+  configureChannel,
+  confirmDestinationCode,
+  requestDestinationCode,
+} from '@/modules/olaji/channels/admin';
+import { sendTestDelivery } from '@/modules/olaji/channels/delivery';
+import type { DestinationChannel } from '@/modules/olaji/channels/destinations';
+import { removeOnCallEntry, setOnCallEntry } from '@/modules/olaji/channels/on-call';
+import type { NotificationChannel } from '@/modules/olaji/channels/contract';
 import type { RiskLevel, RiskReviewOutcome, SecurityCaseStatus } from '@/server/db/schema/enums';
 import { DATABASE_UNAVAILABLE_RESULT, field, guardCsrf, tryGetDb } from './helpers';
 
@@ -672,6 +681,249 @@ export async function ruleStateAction(
       status: 'success',
       message: enabled ? 'Rule resumed.' : 'Rule paused. Existing findings are unchanged.',
     };
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
+}
+
+/* ------------------------------------------------- outbound notification */
+
+const CHANNELS: readonly NotificationChannel[] = ['in_app', 'email', 'sms', 'pager', 'push'];
+const DESTINATION_CHANNELS: readonly DestinationChannel[] = ['email', 'sms', 'pager'];
+
+function parseChannel(value: string | null): NotificationChannel | null {
+  return value && (CHANNELS as readonly string[]).includes(value)
+    ? (value as NotificationChannel)
+    : null;
+}
+
+export async function channelConfigureAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const channel = parseChannel(field(formData, 'channel'));
+  if (!channel) return { status: 'error', message: 'Choose a channel.' };
+
+  try {
+    const result = await configureChannel(db, {
+      actor: viewer.actor,
+      channel,
+      enabled: field(formData, 'enabled') === 'true',
+      provider: field(formData, 'provider') || null,
+      senderIdentity: field(formData, 'senderIdentity') || null,
+      reason: field(formData, 'reason'),
+    });
+
+    if (!result.ok) return { status: 'error', message: result.reason };
+
+    revalidatePath('/admin/security/channels');
+    return {
+      status: 'success',
+      message: `Saved. The channel is now: ${result.status.replace(/_/g, ' ')}.`,
+      notice: result.reason,
+    };
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
+}
+
+export async function channelTestAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const channel = parseChannel(field(formData, 'channel'));
+  if (!channel) return { status: 'error', message: 'Choose a channel.' };
+
+  try {
+    const result = await sendTestDelivery(db, {
+      channel,
+      userId: viewer.actor.userId,
+    });
+
+    revalidatePath('/admin/security/channels');
+
+    if (!result.ok) {
+      return {
+        status: 'error',
+        message: 'The test message was not accepted.',
+        notice: 'A failed test never marks a channel verified.',
+        details: [result.reason],
+      };
+    }
+
+    return {
+      status: 'success',
+      message: `The ${result.channel} provider accepted a test message.`,
+      notice: `Provider: ${result.provider}. Accepted means the provider took the message; it is not proof that anyone received or read it.`,
+    };
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
+}
+
+export async function destinationCodeAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const channel = field(formData, 'channel');
+  if (!channel || !(DESTINATION_CHANNELS as readonly string[]).includes(channel)) {
+    return { status: 'error', message: 'Choose email, SMS or paging.' };
+  }
+
+  try {
+    const result = await requestDestinationCode(db, {
+      actor: viewer.actor,
+      channel: channel as DestinationChannel,
+      destination: field(formData, 'destination'),
+    });
+
+    revalidatePath('/admin/security/on-call');
+
+    if (!result.ok) return { status: 'error', message: result.reason };
+
+    return {
+      status: 'success',
+      message: 'Confirmation code sent.',
+      notice: result.note,
+    };
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
+}
+
+export async function destinationConfirmAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const channel = field(formData, 'channel');
+  if (!channel || !(DESTINATION_CHANNELS as readonly string[]).includes(channel)) {
+    return { status: 'error', message: 'Choose email, SMS or paging.' };
+  }
+
+  try {
+    const result = await confirmDestinationCode(db, {
+      actor: viewer.actor,
+      channel: channel as DestinationChannel,
+      code: field(formData, 'code'),
+    });
+
+    revalidatePath('/admin/security/on-call');
+
+    return result.ok
+      ? { status: 'success', message: 'Destination confirmed.' }
+      : { status: 'error', message: result.reason };
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
+}
+
+export async function onCallSetAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const channel = parseChannel(field(formData, 'channel'));
+  const userId = field(formData, 'userId');
+  const position = Number(field(formData, 'position'));
+
+  if (!channel) return { status: 'error', message: 'Choose a channel.' };
+  if (!userId) return { status: 'error', message: 'Choose a reviewer.' };
+  if (!Number.isInteger(position) || position < 1 || position > 20) {
+    return { status: 'error', message: 'Position must be a whole number from 1 to 20.' };
+  }
+
+  try {
+    const result = await setOnCallEntry(db, {
+      actorUserId: viewer.actor.userId,
+      userId,
+      channel,
+      position,
+      active: field(formData, 'active') !== 'false',
+    });
+
+    revalidatePath('/admin/security/on-call');
+
+    return result.ok
+      ? { status: 'success', message: 'Roster updated.' }
+      : { status: 'error', message: result.reason };
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
+}
+
+export async function onCallRemoveAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const channel = parseChannel(field(formData, 'channel'));
+  const userId = field(formData, 'userId');
+  if (!channel || !userId) return { status: 'error', message: 'Choose a roster entry.' };
+
+  try {
+    const removed = await removeOnCallEntry(db, { userId, channel });
+    revalidatePath('/admin/security/on-call');
+    return removed
+      ? { status: 'success', message: 'Removed from the roster.' }
+      : { status: 'error', message: 'That entry no longer exists.' };
   } catch (error) {
     if (error instanceof AuthorisationError) return forbidden();
     throw error;

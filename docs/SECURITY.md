@@ -460,6 +460,46 @@ idempotency records and rate-limit buckets.
   counts. A dry run writes nothing.
 - Covered by `tests/integration/maintenance.test.ts`, including the dry-run and batch-size paths.
 
+## 14c-ii. Outbound notification boundaries (OLAJI milestone 5)
+
+Sending a security alert outside the application introduces four new risks: a credential in the
+database, a forged "delivered", a message that leaks investigation detail, and a destination that
+belongs to someone else. Each has a structural answer.
+
+- **Credentials never enter the database.** `security_channels` stores the provider name and a
+  sender identity only. Adapters read keys from `process.env` at send time. A database dump cannot be
+  turned into a working sender, and rotating a key needs no migration.
+- **A forged receipt cannot mark anything delivered.** The webhook reads the raw body, verifies the
+  signature before parsing (`svix-id.svix-timestamp.body` for Resend, `v1=<hex>` over the body for
+  PagerDuty), rejects a stale timestamp outside five minutes, and answers non-2xx on any failure. A
+  provider with no signature scheme (Africa's Talking) is not accepted at all — there is no unsigned
+  branch to abuse. Bodies are capped at 200 kB and the endpoint reveals nothing about which secrets
+  are configured.
+- **A message cannot carry private investigation content.** `buildAlertMessage` is given the alert
+  reference, priority, level, category, time and a console link — never the finding, the evidence,
+  the notes or the subject. A unit test asserts the built text contains no explanation, no IP
+  address and no `@`. The link requires a session and the security read permission, so a forwarded
+  message grants nothing.
+- **A destination belongs to exactly one person.** Destinations are keyed on `(user_id, channel)` and
+  read only for the caller; the test delivery picks the destination server-side, so a form cannot be
+  pointed at somebody else's address. A destination is inert until a code sent to it is confirmed:
+  HMAC of the code with the deployment pepper, 15-minute expiry, five attempts, value masked on
+  every read, verification cleared when the value changes.
+- **The roster cannot widen access.** Only active `owner`/`admin` accounts with a confirmed
+  destination can be on call, checked server-side in `setOnCallEntry`. An ordinary member cannot be
+  added even if a form is tampered with.
+- **Outbound hosts are operator-controlled.** Provider base URLs come from environment variables,
+  never from a request, so there is no SSRF surface reachable by a user; a test that needs a fake
+  provider passes an explicit base URL through the adapter constructor.
+- **A send cannot be claimed without a provider.** Only a channel in `verified` status sends. An
+  unverified, disabled, unconfigured or failing channel produces a `skipped` row with the reason, and
+  the console shows that reason. `accepted` and `delivered` are distinct states, and only a verified
+  receipt sets `delivered`.
+- **Rate of outbound traffic is bounded by construction.** At most four channels per alert, at most
+  ten recipients per channel, one row per alert/channel/generation/recipient, five attempts with a
+  fixed backoff, and a five-minute claim timeout. Acknowledging or resolving cancels what has not
+  gone out.
+
 ## 14d. Release audit findings (milestone 15)
 
 - `/api/health` is the one deliberately unauthenticated JSON endpoint outside the public catalogue.

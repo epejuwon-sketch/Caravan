@@ -226,7 +226,7 @@ describe('delivery', () => {
     const { id } = await raise({ subjectUserId: subject });
 
     const outcome = await deliverAlert(db, { alertId: id });
-    expect(outcome).toEqual({ status: 'delivered', recipients: 2 });
+    expect(outcome).toEqual({ status: 'delivered', recipients: 2, outbound: 0 });
 
     const [alert] = await db.select().from(securityAlerts).where(eq(securityAlerts.id, id));
     expect(alert?.state).toBe('delivered');

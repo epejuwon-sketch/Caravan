@@ -187,9 +187,10 @@ export default async function SecurityAlertsPage({
         <p className="eyebrow">Platform · OLAJI</p>
         <h1 className="font-display text-3xl text-cream">Security alerts</h1>
         <p className="max-w-3xl text-sm leading-relaxed text-muted">
-          An alert records that a finding was routed to named staff. It is delivered in-app only —
-          there is no email sender in CARAVAN, so nothing here claims an email was sent. Alerting
-          never restricts the subject of an investigation.
+          An alert records that a finding was routed to named staff. In-app delivery always happens;
+          external channels are used only when they are verified, and the alert page reports what
+          each provider actually confirmed. Alerting never restricts the subject of an
+          investigation.
         </p>
         <p className="text-xs text-muted">
           {formatCount(counts.open)} open · {formatCount(counts.unacknowledged)} unacknowledged ·{' '}

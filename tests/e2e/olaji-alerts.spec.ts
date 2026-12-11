@@ -197,7 +197,9 @@ test('a reviewer takes an alert from raised to resolved', async ({ page }) => {
   const header = page.locator('header');
   await expect(header.getByText('Delivered', { exact: true })).toBeVisible();
   await expect(header.getByText(/priority$/)).toBeVisible();
-  await expect(page.getByText(/no email sender/i)).toBeVisible();
+  await expect(
+    page.getByText(/external channels are used only when they are verified/i),
+  ).toBeVisible();
 
   // Acknowledge with a note.
   await page.getByLabel('Acknowledgement note').fill('Reading the sign-in trail before deciding.');

@@ -30,7 +30,8 @@ export const NOTIFICATION_TYPES = {
   providerDecisionReleased: 'provider.decision_released',
   providerMessageReceived: 'provider.message_received',
   partnerAccessGranted: 'partner.access_granted',
-  // OLAJI operational alerts. In-app only: no email sender exists in CARAVAN.
+  // OLAJI operational alerts. In-app is unconditional; external channels are
+  // planned separately by src/modules/olaji/channels and never reported here.
   securityAlertRaised: 'security.alert_raised',
   securityAlertEscalated: 'security.alert_escalated',
 } as const;

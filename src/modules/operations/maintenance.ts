@@ -2,6 +2,11 @@ import { and, count, eq, inArray, lt, lte, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { recordAuditEvent } from '@/modules/audit/audit';
 import { deliverReadyAlerts, escalateDueAlerts } from '@/modules/olaji/alert-workflow';
+import {
+  DELIVERY_POLICY,
+  recoverStaleClaims,
+  sendDueDeliveries,
+} from '@/modules/olaji/channels/delivery';
 import { runAnomalyEvaluation } from '@/modules/olaji/anomalies';
 import { expireProposedActions } from '@/modules/integration/proposed-actions';
 import {
@@ -14,6 +19,7 @@ import {
   passwordResetTokens,
   rateLimitBuckets,
   securityAlerts,
+  securityDeliveries,
   securityEvents,
   sessions,
 } from '@/server/db/schema';
@@ -90,6 +96,7 @@ async function countRows(db: AppDatabase, table: PgTable, where: SQL): Promise<n
 
 /** How long a suppressed alert is kept before the purge step removes it. */
 const SUPPRESSED_ALERT_RETENTION_DAYS = 365;
+const DELIVERY_RETENTION_DAYS = DELIVERY_POLICY.retentionDays;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -268,6 +275,69 @@ export async function runMaintenance(
       const report = await escalateDueAlerts(db, { now, limit, dryRun });
       return report.escalated;
     }),
+  );
+
+  // Outbound messages. Each row is claimed conditionally, so this step and a
+  // manual press cannot both send one message, and a provider failure marks only
+  // its own row. A channel that is not verified is skipped, not faked.
+  steps.push(
+    await step('security.deliveries_sent', async () => {
+      if (dryRun) {
+        return countRows(
+          db,
+          securityDeliveries,
+          and(
+            inArray(securityDeliveries.state, ['queued', 'failed']),
+            lt(securityDeliveries.attempts, DELIVERY_POLICY.maxAttempts),
+          )!,
+        );
+      }
+      const report = await sendDueDeliveries(db, { now, limit });
+      return report.accepted + report.dead;
+    }),
+  );
+
+  // A worker that died mid-send leaves a `claimed` row behind. Returning it to
+  // the queue is what makes an interrupted run recoverable.
+  steps.push(
+    await step('security.deliveries_recovered', async () => {
+      if (dryRun) {
+        return countRows(
+          db,
+          securityDeliveries,
+          and(
+            eq(securityDeliveries.state, 'claimed'),
+            lt(
+              securityDeliveries.updatedAt,
+              new Date(now.getTime() - DELIVERY_POLICY.claimTimeoutMinutes * 60 * 1000),
+            ),
+          )!,
+        );
+      }
+      const report = await recoverStaleClaims(db, { now });
+      return report.requeued + report.dead;
+    }),
+  );
+
+  // Delivery history is kept for a bounded period; the alert and its audit
+  // trail survive, so the record of the alert is never lost with the message.
+  steps.push(
+    await step('security.deliveries_purged', () =>
+      purgeRows(
+        db,
+        securityDeliveries,
+        securityDeliveries.id,
+        and(
+          inArray(securityDeliveries.state, ['delivered', 'dead', 'cancelled', 'skipped']),
+          lte(
+            securityDeliveries.updatedAt,
+            new Date(now.getTime() - DELIVERY_RETENTION_DAYS * 24 * 60 * 60 * 1000),
+          ),
+        )!,
+        limit,
+        dryRun,
+      ),
+    ),
   );
 
   // Baseline comparison is deterministic over stored rows, so repeating it

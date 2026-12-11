@@ -59,6 +59,11 @@ const EXPECTED_TABLES = [
   'security_case_activity',
   'security_alert_activity',
   'security_alerts',
+  'security_channels',
+  'security_deliveries',
+  'security_delivery_receipts',
+  'security_destinations',
+  'security_on_call_entries',
   'security_cases',
   'security_event_processing',
   'security_events',
@@ -109,6 +114,13 @@ const EXPECTED_INDEXES = [
   'risk_findings_outcome_idx',
   'security_rule_settings_key_key',
   'security_alert_activity_alert_idx',
+  // OLAJI outbound: the send sweep, the per-alert history and the receipt key.
+  'security_deliveries_state_idx',
+  'security_deliveries_alert_idx',
+  'security_deliveries_idempotency_key',
+  'security_delivery_receipts_event_key',
+  'security_on_call_entries_order_idx',
+  'security_destinations_user_channel_key',
 ];
 
 async function main(): Promise<void> {

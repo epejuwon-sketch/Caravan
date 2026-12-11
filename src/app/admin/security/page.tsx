@@ -147,6 +147,18 @@ export default async function AdminSecurityPage({
           >
             Alerts
           </Link>
+          <Link
+            href="/admin/security/channels"
+            className="rounded-sm border border-line px-3 py-1.5 text-gold-300 underline-offset-4 hover:underline"
+          >
+            Notification channels
+          </Link>
+          <Link
+            href="/admin/security/on-call"
+            className="rounded-sm border border-line px-3 py-1.5 text-gold-300 underline-offset-4 hover:underline"
+          >
+            On-call
+          </Link>
         </nav>
       </header>
 

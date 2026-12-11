@@ -646,13 +646,66 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
     authenticated visitor, so a spec that registers two accounts must sign out between them
     (`signOutIfNeeded` in `tests/e2e/olaji-baselines.spec.ts`).
 
+- OLAJI milestone 5 complete (of 8): outbound notification channels, controlled multi-channel
+  delivery and on-call escalation. `src/modules/olaji/channels/` holds the contract (`contract.ts`),
+  adapters (`resend.ts`, `africastalking.ts`, `pagerduty.ts`, `stub.ts`, `http.ts`), the status
+  resolver (`config.ts`), destinations (`destinations.ts`), the pipeline (`delivery.ts`), receipts
+  (`receipts.ts`), the roster (`on-call.ts`), message building (`messages.ts`) and administration
+  (`admin.ts`); migration `0019_outbound_notifications` adds `security_channels`,
+  `security_destinations`, `security_deliveries`, `security_delivery_receipts` and
+  `security_on_call_entries` plus three enums. Conventions future work must keep:
+  - **Six statuses, one of which sends.** `resolveChannel` is the only place that decides what a
+    screen may claim: `not_implemented`, `not_configured`, `disabled`, `configured_unverified`,
+    `verified`, `temporarily_unavailable`. Only `verified` sends. A saved row, a present env var or a
+    switched-on channel is never enough on its own — an accepted test delivery is.
+  - **Credentials live in the environment, per send.** `security_channels` stores the provider name
+    and a sender identity, never a key. `resolveProvider` reads env and returns an adapter or a
+    reason; it never writes a secret anywhere. A new provider is a new adapter file plus a name in
+    `IMPLEMENTED_PROVIDERS`, not a database value.
+  - **The stub is refused in production.** `SECURITY_NOTIFY_*_PROVIDER=stub` exists so the pipeline
+    runs in tests and locally with nothing leaving the machine; `NODE_ENV=production` refuses it
+    rather than pretending to deliver.
+  - **`accepted` is not `delivered`.** Only a signature-verified receipt may set `delivered`, and the
+    copy says what the provider means: email delivered = the receiving server took it; pager
+    delivered = the incident exists. Never claim a person read, saw or acknowledged anything.
+  - **A provider without a signature scheme is not accepted.** Africa's Talking callbacks are
+    refused; do not add an "unsigned allowed" branch for convenience. Svix timestamps are checked
+    (5 minutes) and PagerDuty replays are handled by the unique event id.
+  - **A destination must be proven.** Six-digit code, HMAC with the deployment pepper
+    (`SECURITY_NOTIFY_CODE_SECRET`, falling back to `IP_HASH_SALT`), 15-minute expiry, five attempts,
+    never returned to the browser, cleared when the value changes. The confirmation message is the
+    only message allowed to an unverified destination.
+  - **Messages are built from a narrow fact set.** `buildAlertMessage` receives no finding, evidence,
+    note or subject, so private investigation content has no path into an email or SMS. The link
+    requires a session and the read permission; a forwarded message grants nothing.
+  - **Planning is transactional, sending is claimed.** Rows are planned inside the transaction that
+    marks an alert delivered, unique on `alert:<id>:<channel>:<generation>:<recipient>`. Sending
+    claims with a conditional update, so two workers cannot send one row, and a stale claim is
+    requeued by `recoverStaleClaims`.
+  - **One channel failing touches only its row.** In-app is written before any external attempt, so
+    an unreachable phone cannot make an alert invisible. Acknowledge/resolve/suppress cancels
+    pending messages in the same transaction.
+  - **The roster never widens access.** Only active `owner`/`admin` accounts with a confirmed
+    destination on that channel may be on call; escalation plans generation 2 for the roster rather
+    than for everyone. Positions are an order, not a slot.
+  - **Policy is versioned in code.** `SECURITY_CHANNEL_POLICY` (v1) holds the per-priority channel
+    plan, quiet hours (22:00–06:00 Africa/Lagos, deferring rather than dropping, never urgent or
+    in-app) and the four-channel bound; `DELIVERY_POLICY` (v1) holds the five-attempt bound, the
+    1/5/20/60-minute backoff, the five-minute claim timeout and the 180-day history retention.
+    Operators can switch a channel on or off and pick an implemented provider — nothing else.
+  - **Every change has a written reason.** `configureChannel` requires 10–500 characters, audits the
+    actor and the previous state, and clears verification when the provider or sender changes.
+    Changing a provider is a new proof, not an inherited one.
+  - **Maintenance owns the clock.** `security.deliveries_sent`, `security.deliveries_recovered` and
+    `security.deliveries_purged` are the only scheduled paths; each is isolated and dry-run aware.
+
 - Deliberately absent until they are genuinely available: live payments (`LIVE_MODE_SUPPORTED` is
   false), an email provider, an AURIELA provider, a malware scanner, object storage, hosted CI, and
   any A.E. deployment. Report them as absent, never as pending or "coming soon".
 - Deliberately absent until their OLAJI milestones: automated response (suspension, restriction,
-  step-up verification), outbound alerting beyond in-app notifications (email, SMS, push, webhook,
-  on-call paging), cross-case linking and SLA timers, a per-organisation security console, and
-  peer or cohort baselines (only a subject's own history is compared).
+  step-up verification), Web Push notifications, outbound webhooks and generic integrations, inbound
+  replies to email or SMS, cross-case linking and SLA timers, a per-organisation security console,
+  and peer or cohort baselines (only a subject's own history is compared).
 - Deliberately absent until their milestones: live payments, an A.E. deployment actually connected,
   outbound webhooks, OAuth client-credentials, refresh tokens.
 

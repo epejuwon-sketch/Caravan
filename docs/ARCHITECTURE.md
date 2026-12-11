@@ -66,7 +66,7 @@ Browser ──HTTP──▶ Next.js (App Router, server components)
 | `organisations` | Organisation lifecycle, memberships, invitations, role rules, isolation checks                                                                             | Render UI; grant platform roles                     |
 | `provider`      | Provider accounts, verification, programmes, provider-side applications, partner grants, institution overview                                              | Publish a record; move money; send email            |
 | `security`      | Per-request content security policy and nonce generation                                                                                                   | Decide authorisation; read business data            |
-| `olaji`         | Security events, audit translation, deterministic risk policies, findings, cases, security operations reads                                                | Restrict or suspend anyone; call an AI provider     |
+| `olaji`         | Security events, audit translation, deterministic risk policies, findings, cases, alerting, outbound delivery, security operations reads                   | Restrict or suspend anyone; call an AI provider     |
 | `operations`    | Scheduled upkeep: lapsed deadlines, overdue verification, expired proposals, purge of expired sessions, codes, nonces, buckets and expired security events | Serve requests; own business rules it can reuse     |
 
 Dependency direction: `app` → `modules` → `server/db` and `lib`. Modules never import from `app`
@@ -298,6 +298,37 @@ Decisions that later milestones must keep:
 - **The report is a read model.** `intelligence.ts` composes counts for `/admin/security/intelligence`
   and its CSV export. It writes nothing except the export audit event, and it withholds a per-rule
   breakdown below the aggregate cohort threshold.
+
+## 4g. Outbound delivery architecture (OLAJI milestone 5)
+
+Alerting needed a way out of the application without any surface overstating what happened. The
+shape is the same provider pattern the billing module already uses, applied to notifications.
+
+```
+alert-workflow ──plan (same transaction)──> security_deliveries ──claim──> channels/*.ts adapter
+        │                                        │                            │
+        └── acknowledge/resolve ──cancel─────────┘                            │
+                                                                              ▼
+provider webhook ──signature check──> security_delivery_receipts ──> delivered
+```
+
+- **The adapter contract is the boundary.** `channels/contract.ts` is a `send(message, context)`
+  returning accepted/retryable/reason. A provider is an adapter, never a configuration value; adding
+  one does not touch planning, retrying or the UI.
+- **Credentials are read from the environment, per send.** Nothing writes a key to the database, so
+  a dump cannot send mail. `resolveProvider` reads env only and never mutates it.
+- **A row is the unit of truth.** No row, no attempt. `accepted` means the provider took the
+  message; only a signed receipt may say `delivered`. The vocabulary is chosen so that no screen can
+  accidentally claim more.
+- **Claims are conditional updates.** Two workers cannot send the same row, and a crashed worker's
+  row is recoverable rather than stranded.
+- **Failures are isolated.** One channel failing marks only its own row; the in-app notification is
+  written before any external attempt, so an unreachable phone cannot make an alert invisible.
+- **Messages are built from a narrow fact set.** `channels/messages.ts` never receives a finding,
+  evidence or subject, so private investigation content has no path into an email or SMS.
+- **Receipts are verified over the raw body.** A provider without a signature scheme is not
+  accepted; an unmatched or duplicate receipt is stored, not discarded, so reconciliation is
+  possible.
 - **Every dashboard figure is a live query.** No aggregate table, no cached score, no placeholder.
 
 ## 5. Rendering and failure strategy

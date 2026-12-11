@@ -137,7 +137,8 @@ See `docs/REVIEWS.md`.
 Deliberate limits carried forward: a review produces an internal recommendation only — it never
 changes the application status, never contacts the provider and is never presented as a funding
 probability. Platform oversight sees summaries, membership and workflow state but never applicant
-documents or personal records. Notifications are in-app only (no email sender yet); there is no
+documents or personal records. Opportunity notifications are in-app; OLAJI security alerts may use the
+configured email, SMS or paging channels (see `docs/OLAJI.md`, section 15). There is no
 user suspension, no bulk administration and no organisation-merge tooling.
 
 ### 10 — Provider and partner portals

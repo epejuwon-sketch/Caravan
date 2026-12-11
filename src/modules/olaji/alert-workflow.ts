@@ -21,6 +21,7 @@ import type {
 import type { AppDatabase } from '@/server/db/types';
 import { canPlatform, type Actor } from '@/modules/identity/permissions';
 import { assertSecurityManage } from './access';
+import { cancelPendingDeliveries, planAlertDeliveries } from './channels/delivery';
 import { levelLabel } from './labels';
 import {
   MAX_DELIVERY_ATTEMPTS,
@@ -39,8 +40,9 @@ import {
  * module owns the only paths that move one. Everything here is additive to the
  * finding: raising an alert never reviews, resolves or acts on the finding, and
  * nothing in this file suspends, restricts or notifies the subject of an
- * investigation. Delivery is in-app only; there is no email sender in CARAVAN,
- * so an alert never claims an email was sent.
+ * investigation. In-app delivery is written here; external channels are planned
+ * as delivery rows in the same transaction and sent by the delivery pipeline,
+ * which reports only what a provider actually confirmed.
  */
 
 /** Allowed moves. Anything absent is refused, including a no-op move. */
@@ -246,12 +248,12 @@ export async function linkAlertsToCase(
 /* ----------------------------------------------------------------- delivery */
 
 export type DeliveryOutcome =
-  | { status: 'delivered'; recipients: number }
+  | { status: 'delivered'; recipients: number; outbound: number }
   | { status: 'failed'; reason: string }
   | { status: 'skipped'; reason: string };
 
 /**
- * Delivers one alert to its recipients, in-app only.
+ * Delivers one alert to its in-app recipients and plans its outbound messages.
  *
  * The claim is a conditional update: only a row still in `ready` or
  * `delivery_failed`, below the attempt bound, is incremented. Two workers that
@@ -361,6 +363,17 @@ export async function deliverAlert(
       },
     );
 
+    // Outbound rows are planned in the same transaction: an alert cannot be
+    // `delivered` with no record of what it tried to send elsewhere. Channels
+    // that are not verified contribute a skip reason, not a message.
+    const plan = await planAlertDeliveries(tx, {
+      alertId: row.id,
+      priority: row.priority,
+      subjectUserId: row.subjectUserId,
+      generation: 1,
+      now,
+    });
+
     await tx
       .update(securityAlerts)
       .set({
@@ -379,6 +392,8 @@ export async function deliverAlert(
         attempt,
         channel: 'in_app',
         recipients: recipients.length,
+        outboundChannels: plan.channels,
+        outboundMessages: plan.created,
       },
       now,
     });
@@ -393,10 +408,15 @@ export async function deliverAlert(
         attempt,
         recipients: recipients.length,
         channel: 'in_app',
+        outboundMessages: plan.created,
       },
     });
 
-    return { status: 'delivered', recipients: recipients.length } as const;
+    return {
+      status: 'delivered',
+      recipients: recipients.length,
+      outbound: plan.created,
+    } as const;
   });
 }
 
@@ -464,6 +484,7 @@ type AlertRow = {
   assignedToUserId: string | null;
   escalationCount: number;
   caseId: string | null;
+  subjectUserId: string | null;
 };
 
 async function loadAlert(db: AppDatabase, alertId: string): Promise<AlertRow | null> {
@@ -476,8 +497,10 @@ async function loadAlert(db: AppDatabase, alertId: string): Promise<AlertRow | n
       assignedToUserId: securityAlerts.assignedToUserId,
       escalationCount: securityAlerts.escalationCount,
       caseId: securityAlerts.caseId,
+      subjectUserId: riskFindings.subjectUserId,
     })
     .from(securityAlerts)
+    .innerJoin(riskFindings, eq(riskFindings.id, securityAlerts.findingId))
     .where(eq(securityAlerts.id, alertId))
     .limit(1);
   return row ?? null;
@@ -554,6 +577,14 @@ export async function acknowledgeAlert(
       actorUserId: input.actor.userId,
       note: note?.success ? note.data : null,
       metadata: { from: existing.state, assignee: assignee ?? null },
+      now,
+    });
+
+    // Acknowledged means somebody is looking: a pending page or SMS would only
+    // wake a second person for an alert that already has an owner.
+    await cancelPendingDeliveries(tx, {
+      alertId: existing.id,
+      reason: 'The alert was acknowledged before this message was sent.',
       now,
     });
 
@@ -736,6 +767,15 @@ export async function escalateAlert(
       entityId: existing.id,
       metadata: { reference: existing.reference, from: existing.priority, to: priority },
     });
+
+    // Generation 2 goes to the on-call roster rather than the whole staff list.
+    await planAlertDeliveries(tx, {
+      alertId: existing.id,
+      priority,
+      subjectUserId: existing.subjectUserId,
+      generation: 2,
+      now,
+    });
   });
 
   await notifyAlertOwner(db, {
@@ -791,6 +831,12 @@ export async function resolveAlert(
       now,
     });
 
+    await cancelPendingDeliveries(tx, {
+      alertId: existing.id,
+      reason: 'The alert was resolved before this message was sent.',
+      now,
+    });
+
     await recordAuditEvent(tx, {
       actorType: 'user',
       actorUserId: input.actor.userId,
@@ -842,6 +888,12 @@ export async function suppressAlert(
       actorUserId: input.actor.userId,
       note: parsed.data,
       metadata: { from: existing.state },
+      now,
+    });
+
+    await cancelPendingDeliveries(tx, {
+      alertId: existing.id,
+      reason: 'The alert was suppressed before this message was sent.',
       now,
     });
 
@@ -1022,8 +1074,10 @@ export async function escalateDueAlerts(
       createdAt: securityAlerts.createdAt,
       deliveredAt: securityAlerts.deliveredAt,
       assignedToUserId: securityAlerts.assignedToUserId,
+      subjectUserId: riskFindings.subjectUserId,
     })
     .from(securityAlerts)
+    .innerJoin(riskFindings, eq(riskFindings.id, securityAlerts.findingId))
     .where(
       and(
         inArray(securityAlerts.state, ['delivered', 'acknowledged']),
@@ -1101,6 +1155,14 @@ export async function escalateDueAlerts(
         entityType: 'security_alert',
         entityId: row.id,
         metadata: { reference: row.reference, from: row.priority, to: priority, reason: 'window' },
+      });
+
+      await planAlertDeliveries(tx, {
+        alertId: row.id,
+        priority,
+        subjectUserId: row.subjectUserId,
+        generation: 2,
+        now,
       });
 
       return true;
