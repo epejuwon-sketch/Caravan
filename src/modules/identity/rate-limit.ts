@@ -44,6 +44,11 @@ export const RATE_LIMITS = {
   providerVerification: { name: 'provider.verification', limit: 10, windowMs: 60 * MINUTE },
   providerDecision: { name: 'provider.decision', limit: 60, windowMs: 60 * MINUTE },
   providerMessage: { name: 'provider.message', limit: 120, windowMs: 60 * MINUTE },
+  // OLAJI: running evaluation is a bounded batch job, and review writes are
+  // audited. Both are staff-only, so the limits guard against a stuck page
+  // rather than an attacker.
+  securityProcess: { name: 'security.process', limit: 12, windowMs: 60 * MINUTE },
+  securityAdminWrite: { name: 'security.admin.write', limit: 120, windowMs: 60 * MINUTE },
   aurielaConversationCreate: {
     name: 'auriela.conversation.create',
     limit: 15,

@@ -1,0 +1,347 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { ConfigurationNotice } from '@/components/auth/auth-shell';
+import { ProcessQueueForm } from '@/components/admin/security-forms';
+import { MetricCard, MetricGrid, formatCount } from '@/components/analytics/metric-card';
+import { EmptyState } from '@/components/empty-state';
+import { Badge, type BadgeVariant } from '@/components/ui/badge';
+import { FormSection } from '@/components/ui/field';
+import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
+import type { RiskLevel } from '@/server/db/schema/enums';
+import { canReadSecurity } from '@/modules/olaji/admin';
+import {
+  categoryLabel,
+  eventTypeLabel,
+  levelLabel,
+  processingStatusLabel,
+  reviewStatusLabel,
+  trustLabel,
+} from '@/modules/olaji/labels';
+import { listRecentEvents, loadOlajiOverview } from '@/modules/olaji/operations';
+import { listFindings } from '@/modules/olaji/risk';
+import { getDb } from '@/server/db/client';
+
+export const metadata: Metadata = { title: 'Security intelligence' };
+export const dynamic = 'force-dynamic';
+
+const LEVEL_BADGE: Record<RiskLevel, BadgeVariant> = {
+  informational: 'muted',
+  low: 'muted',
+  medium: 'warning',
+  high: 'danger',
+  critical: 'danger',
+};
+
+const STATUS_BADGE: Record<'pending' | 'processed' | 'failed', BadgeVariant> = {
+  pending: 'warning',
+  processed: 'positive',
+  failed: 'danger',
+};
+
+function when(date: Date | null): string {
+  if (!date) return 'never';
+  return `${date.toISOString().replace('T', ' ').slice(0, 16)} UTC`;
+}
+
+export default async function AdminSecurityPage() {
+  const viewer = await loadViewer();
+  if (viewer.status === 'unconfigured') {
+    return <ConfigurationNotice feature="Security intelligence" />;
+  }
+  if (viewer.status === 'anonymous') redirect('/sign-in?next=/admin/security');
+
+  if (!canReadSecurity(viewer.context.actor)) {
+    return (
+      <div className="container-page max-w-xl space-y-4 py-16">
+        <p className="eyebrow">Platform administration</p>
+        <h1 className="font-display text-2xl text-cream">You do not have access</h1>
+        <p className="text-sm text-muted">
+          Security intelligence is limited to platform security staff. If you believe you should
+          have access, ask a platform owner.
+        </p>
+        <Link href="/account" className="text-sm text-gold-300 underline-offset-4 hover:underline">
+          Back to your account
+        </Link>
+      </div>
+    );
+  }
+
+  const db = getDb();
+  const [overview, findings, recent, csrfToken] = await Promise.all([
+    loadOlajiOverview(db),
+    listFindings(db, { reviewStatus: 'open_or_in_review', limit: 5 }),
+    listRecentEvents(db, { limit: 10 }),
+    getCsrfToken(),
+  ]);
+
+  const openTotal = Object.values(overview.findings.open).reduce((sum, value) => sum + value, 0);
+  const activeCases = overview.cases.open + overview.cases.triaged + overview.cases.investigating;
+
+  return (
+    <div className="container-page space-y-8 py-10">
+      <header className="space-y-3">
+        <p className="eyebrow">Platform · OLAJI</p>
+        <h1 className="font-display text-3xl text-cream">Security intelligence</h1>
+        <p className="max-w-3xl text-sm leading-relaxed text-muted">
+          OLAJI records security-relevant activity from CARAVAN&apos;s own audit trail, groups it
+          into evidence, and raises findings that a person reviews. It never changes anyone&apos;s
+          access, never submits anything on a user&apos;s behalf, and never decides on its own that
+          an account is fraudulent. Everything here is counted from stored rows; where nothing has
+          been recorded, it says so.
+        </p>
+        <p className="text-xs text-muted">
+          Last security event ingested: {when(overview.events.lastIngestedAt)} · Page generated{' '}
+          {when(overview.generatedAt)}
+        </p>
+      </header>
+
+      <MetricGrid>
+        <MetricCard
+          label="Security events stored"
+          value={formatCount(overview.events.total)}
+          detail={`${formatCount(overview.events.last24h)} in the last 24 hours`}
+        />
+        <MetricCard
+          label="Awaiting evaluation"
+          value={formatCount(overview.health.pending)}
+          detail={
+            overview.health.oldestPendingAt
+              ? `Oldest since ${when(overview.health.oldestPendingAt)}`
+              : 'Nothing queued'
+          }
+          tone={overview.health.pending > 0 ? 'attention' : 'default'}
+        />
+        <MetricCard
+          label="Evaluation failures"
+          value={formatCount(overview.health.failed)}
+          detail={
+            overview.health.failed > 0
+              ? 'A failure keeps its event; see below'
+              : 'No failures recorded'
+          }
+          tone={overview.health.failed > 0 ? 'attention' : 'default'}
+        />
+        <MetricCard
+          label="Findings awaiting review"
+          value={formatCount(openTotal)}
+          detail={
+            openTotal > 0
+              ? `${overview.findings.open.high + overview.findings.open.critical} at high or critical`
+              : 'No finding has been raised'
+          }
+        />
+        <MetricCard
+          label="Open investigation cases"
+          value={formatCount(activeCases)}
+          detail={`${formatCount(overview.cases.resolved + overview.cases.closed)} resolved or closed`}
+        />
+        <MetricCard
+          label="Events due for purge"
+          value={formatCount(overview.retention.dueForPurge)}
+          detail={`Retention runs up to ${overview.retention.horizonDays} days, by category`}
+          tone={overview.retention.dueForPurge > 0 ? 'attention' : 'default'}
+        />
+      </MetricGrid>
+
+      <FormSection
+        title="Intake and evaluation"
+        description="OLAJI reads the audit trail rather than asking every module to report twice, so one action cannot be recorded two different ways."
+      >
+        <ProcessQueueForm csrfToken={csrfToken} />
+      </FormSection>
+
+      <FormSection
+        title="Findings awaiting review"
+        description="A finding describes observations. It is not a verdict about a person, and reviewing it does not restrict anyone."
+      >
+        {findings.length === 0 ? (
+          <EmptyState
+            title="No findings are waiting"
+            description="OLAJI raises a finding only when a deterministic policy threshold is crossed by recorded events. With no threshold crossed there is nothing to review, which is the expected state on a quiet platform."
+          />
+        ) : (
+          <ul className="space-y-3">
+            {findings.map((finding) => (
+              <li key={finding.id} className="rounded-sm border border-line bg-ink-900/40 p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={LEVEL_BADGE[finding.level]}>{levelLabel(finding.level)}</Badge>
+                  <Badge>{reviewStatusLabel(finding.reviewStatus)}</Badge>
+                  <span className="text-sm font-medium text-cream">
+                    {eventTypeLabel(finding.signalType.replace(/_/g, '.'))}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm leading-relaxed text-muted-strong">
+                  {finding.explanation}
+                </p>
+                <p className="mt-2 text-xs text-muted">
+                  Severity {finding.severity}/5 · Confidence {finding.confidence}% ·{' '}
+                  {formatCount(finding.evidenceCount)} evidence record(s) · Policy{' '}
+                  {finding.policyKey} v{finding.policyVersion}
+                </p>
+                <Link
+                  href={`/admin/security/findings/${finding.id}`}
+                  className="mt-3 inline-block text-sm text-gold-300 underline-offset-4 hover:underline"
+                >
+                  Open finding
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </FormSection>
+
+      <FormSection
+        title="Event activity, last 7 days"
+        description="Counted by category. An empty table means no security-relevant activity was recorded, not that the page failed to load."
+      >
+        {overview.events.byCategory.length === 0 ? (
+          <EmptyState
+            title="No events in the last 7 days"
+            description="Nothing security-relevant has been recorded this week. Run the queue above after real activity, or check that audit records exist."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[22rem] text-sm">
+              <caption className="sr-only">Security events per category in the last 7 days</caption>
+              <thead>
+                <tr className="border-b border-line text-left text-xs text-muted">
+                  <th scope="col" className="py-2 font-medium">
+                    Category
+                  </th>
+                  <th scope="col" className="py-2 text-right font-medium">
+                    Events
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {overview.events.byCategory.map((row) => (
+                  <tr key={row.category} className="border-b border-line/60">
+                    <td className="py-2 text-muted-strong">{categoryLabel(row.category)}</td>
+                    <td className="py-2 text-right text-cream">{formatCount(row.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {overview.events.byTrust.length > 0 ? (
+          <p className="mt-4 text-xs text-muted">
+            Trust classification:{' '}
+            {overview.events.byTrust
+              .map((row) => `${trustLabel(row.trust).toLowerCase()} ${formatCount(row.total)}`)
+              .join(' · ')}
+          </p>
+        ) : null}
+      </FormSection>
+
+      <FormSection
+        title="Processing failures"
+        description="An event that failed evaluation keeps its record and its error, so it can be retried rather than lost."
+      >
+        {overview.failures.length === 0 ? (
+          <p className="text-sm text-muted">No evaluation failures recorded.</p>
+        ) : (
+          <ul className="space-y-2">
+            {overview.failures.map((failure) => (
+              <li
+                key={failure.eventId}
+                className="rounded-sm border border-red-900/40 bg-red-500/5 px-4 py-3"
+              >
+                <p className="text-sm text-cream">{eventTypeLabel(failure.type)}</p>
+                <p className="mt-1 text-xs text-muted">
+                  {failure.attempts} attempt(s) · last updated {when(failure.updatedAt)}
+                </p>
+                {failure.lastError ? (
+                  <p className="mt-1 text-xs break-words text-red-300">{failure.lastError}</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </FormSection>
+
+      <FormSection
+        title="Recent events"
+        description="The newest recorded events and whether OLAJI has finished evaluating each one."
+      >
+        {recent.length === 0 ? (
+          <EmptyState
+            title="No security events yet"
+            description="OLAJI records events when a module reports one or when the queue above translates an audit record. Nothing has been recorded so far."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[34rem] text-sm">
+              <caption className="sr-only">Ten most recent security events</caption>
+              <thead>
+                <tr className="border-b border-line text-left text-xs text-muted">
+                  <th scope="col" className="py-2 font-medium">
+                    Occurred
+                  </th>
+                  <th scope="col" className="py-2 font-medium">
+                    Event
+                  </th>
+                  <th scope="col" className="py-2 font-medium">
+                    Source
+                  </th>
+                  <th scope="col" className="py-2 text-right font-medium">
+                    State
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.map((event) => (
+                  <tr key={event.id} className="border-b border-line/60 align-top">
+                    <td className="py-2 text-xs whitespace-nowrap text-muted">
+                      {when(event.occurredAt)}
+                    </td>
+                    <td className="py-2 text-muted-strong">
+                      {eventTypeLabel(event.type)}
+                      <span className="block text-xs text-muted">
+                        {categoryLabel(event.category)}
+                      </span>
+                    </td>
+                    <td className="py-2 text-xs text-muted">{event.sourceModule}</td>
+                    <td className="py-2 text-right">
+                      <Badge variant={STATUS_BADGE[event.status]}>
+                        {processingStatusLabel(event.status)}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </FormSection>
+
+      <FormSection
+        title="Retention"
+        description="Each event is given a deletion date when it is recorded, from its category's retention rule. Purges run through scheduled maintenance in bounded batches."
+      >
+        <dl className="grid gap-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-xs text-muted">Due for purge now</dt>
+            <dd className="mt-1 text-cream">{formatCount(overview.retention.dueForPurge)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted">Earliest deletion date</dt>
+            <dd className="mt-1 text-cream">{when(overview.retention.oldestRetainUntil)}</dd>
+          </div>
+        </dl>
+        <p className="mt-4 text-xs leading-relaxed text-muted">
+          Financial and administrative evidence is kept for two years; identity and account evidence
+          for one year; abuse signals for 180 days. Deleting an event also deletes its evidence
+          links; a finding keeps its explanation and loses only the pointer.
+        </p>
+        <Link
+          href="/admin/security/cases"
+          className="mt-4 inline-block text-sm text-gold-300 underline-offset-4 hover:underline"
+        >
+          Investigation cases
+        </Link>
+      </FormSection>
+    </div>
+  );
+}

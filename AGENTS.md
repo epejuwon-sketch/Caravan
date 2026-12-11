@@ -161,6 +161,11 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   the catalogue's search `OR`: it turns every search into a sequential scan (measured: the GIN index
   is abandoned as soon as one unindexable branch joins the OR). Match reference data by resolving
   ids first and passing them to `inArray`, which the planner combines as a bitmap OR.
+- **Aggregate dates and the two drivers.** A hand-written `sql<Date>` aggregate is a type
+  assertion, not a decoder: PGlite (integration tests) returns a `Date`, node-postgres (runtime)
+  returns text, so a page that calls `.toISOString()` on it throws in production while every test
+  passes. Use drizzle's `min`/`max` helpers and normalise through `toDate` in
+  `src/modules/olaji/operations.ts` before formatting. The OLAJI e2e spec caught exactly this.
 - **Drizzle arrays in `sql` templates.** `${jsArray}` expands to a parameter list `($1, $2)`, which
   cannot be cast to an array type. Use `sql.join` to build an explicit `ARRAY[...]` literal
   (`enumArrayLiteral`) or `inArray`.
@@ -500,9 +505,53 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
     `replace(/_/g, ' ')` will not humanise them.
   - `TRUSTED_PROXY_HOPS` must match the real proxy chain. Setting it too low lets a caller choose
     its own rate-limit identity through `X-Forwarded-For`.
+- OLAJI milestone 1 complete (of 8): security intelligence foundation. Eleven-category event
+  vocabulary with per-category retention, `security_events` + `security_event_processing`,
+  `security_policies`, `risk_findings` + `risk_finding_evidence`, `security_cases`; an audit-trail
+  adapter (`AUDIT_EVENT_MAP`, ~50 actions) instead of duplicate emitters; a deterministic policy
+  engine with five bounded outcomes; two threshold rules; review and case creation; the
+  `/admin/security` console; a `security.events_purged` maintenance step. See `docs/OLAJI.md`.
+- OLAJI conventions future work must keep:
+  - **One record per action.** Security events are translated from `audit_events` by
+    `AUDIT_EVENT_MAP`; do not add a second emitter at a call site for an action the audit trail
+    already records. Add the line to the map and the type to `catalogue.ts` together — a unit test
+    refuses a mapping the catalogue does not admit.
+  - **The vocabulary is closed.** `src/modules/olaji/catalogue.ts` owns categories, admitted types
+    and retention days. Intake rejects anything else. A new category needs a label, a retention
+    rule, a type list and tests, not a free-text `type` string.
+  - **Evaluation never becomes non-deterministic.** Findings are keyed on rule + subject + window;
+    a repeated pass must insert nothing. Do not introduce a model, a random score, a decay curve or
+    a time-of-day weight into `risk.ts`. If a probabilistic signal is ever wanted, it belongs in a
+    policy whose `confidence` states it, with the evidence recorded.
+  - **OLAJI never restricts anyone.** No code path may suspend, ban, delete or notify a subject.
+    `restrict_operation` requires a policy grant, named evidence and prior human review, and no
+    shipped policy grants it (`tests/unit/olaji-policy.test.ts` asserts that). Account state
+    changes stay in the identity module.
+  - **A finding is not a verdict.** `explanation` is required, human-readable, and must name the
+    observation and say it is not proof. Severity and confidence stay separate columns; never
+    collapse them into one "risk score".
+  - **Reported evidence cannot escalate.** Trust is `authoritative` (CARAVAN's own trail),
+    `derived` (OLAJI's conclusion) or `reported` (anything else). Reported-only evidence caps the
+    outcome at `monitor`.
+  - **Evidence is a pointer.** `risk_finding_evidence` joins to `security_events`; never copy event
+    payloads into the finding. A retention purge removes the link and leaves the explanation.
+  - **Authorisation is inside the module.** `assertSecurityRead` / `assertSecurityManage` in
+    `src/modules/olaji/access.ts` are called by the services, not only by pages and actions.
+    `platform.security.*` is owner/admin only; do not widen it to reviewer or member.
+  - **Every number on `/admin/security` is a live query.** No cached counters, no sample data, no
+    "security score". Empty states must say what an empty result means.
+  - **No AI in the security path.** OLAJI does not call AURIELA or any provider. An assistant may
+    summarise findings later, but it must never produce the decision, and its text must be labelled
+    as generated.
+  - Untrusted metadata is data: it is redacted, size-bounded and stored. Never feed an event's
+    metadata into a prompt, a shell or a query.
+
 - Deliberately absent until they are genuinely available: live payments (`LIVE_MODE_SUPPORTED` is
   false), an email provider, an AURIELA provider, a malware scanner, object storage, hosted CI, and
   any A.E. deployment. Report them as absent, never as pending or "coming soon".
+- Deliberately absent until their OLAJI milestones: automated response (suspension, restriction,
+  step-up verification), the case workflow beyond creation, anomaly detection and baselining,
+  outbound security alerting, and a per-organisation security console.
 - Deliberately absent until their milestones: live payments, an A.E. deployment actually connected,
   outbound webhooks, OAuth client-credentials, refresh tokens.
 

@@ -42,6 +42,11 @@ export const PERMISSIONS = [
   // Operational reporting and data-quality review. Financial sections inside the
   // analytics console additionally require `platform.billing.manage`.
   'platform.analytics.read',
+  // OLAJI security intelligence. Reading exposes other people's security
+  // records, so it is platform staff only; writing covers review decisions and
+  // case creation. Neither permission can change anyone's access.
+  'platform.security.read',
+  'platform.security.manage',
 
   // Organisation administration
   'org.read',
@@ -109,6 +114,8 @@ export const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly Permission
     'platform.organisations.read',
     'platform.providers.verify',
     'platform.analytics.read',
+    'platform.security.read',
+    'platform.security.manage',
   ],
   reviewer: [
     ...SELF_SERVICE,

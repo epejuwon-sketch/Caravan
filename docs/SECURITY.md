@@ -341,6 +341,27 @@ Planned for milestone 5/9: duplicate detection on ingested opportunities, provid
 checks, source reputation, and a reporting path for users. Milestone 1 establishes the provenance
 fields (`source_id`, `source_verifications`) that make these possible.
 
+## 14b. Security intelligence boundaries (OLAJI milestone 1)
+
+- **Read access is a permission, not a role check in a page.** `platform.security.read` and
+  `platform.security.manage` are granted to platform owner and admin only; `assertSecurityRead` /
+  `assertSecurityManage` are called inside the module services so every entry point shares them.
+- **No autonomous enforcement.** OLAJI cannot suspend, restrict, delete or notify. A restriction
+  outcome requires a policy grant, named evidence and prior human review, and no shipped policy
+  grants one. Account state changes stay in the identity module with their own guard and audit.
+- **Evidence is minimised.** Events carry identifiers, types, small redacted metadata and a salted
+  IP hash — never document contents, message text, passwords or tokens. Metadata is redacted by the
+  same function the audit log uses and is bounded to 8 KiB by a database check.
+- **Reported evidence cannot escalate.** Events carry `authoritative` / `derived` / `reported`; if
+  every supporting record is merely reported, the outcome is capped at monitoring.
+- **Retention is per category and fixed at intake.** Money and administrative evidence: two years.
+  Identity and account: one year. Abuse signals: 180 days. Purging is a bounded maintenance step
+  that cascades evidence links and leaves the finding's explanation intact.
+- **Untrusted text stays data.** Event metadata is stored, never executed, and instruction-shaped
+  strings are covered by a test that asserts they survive verbatim rather than being interpreted.
+- **No AI in the loop.** No provider is called from the module; findings are deterministic, and the
+  explanation is generated from counts, not from a model.
+
 ## 14a. Machine integration boundary (milestone 13)
 
 An integration is a machine identity, and is treated as less trusted than a signed-in person.

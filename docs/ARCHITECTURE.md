@@ -53,20 +53,21 @@ Browser ──HTTP──▶ Next.js (App Router, server components)
 
 ## 4. Module boundaries
 
-| Module          | Responsibility                                                                                                                     | Must not                                            |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `identity`      | Password hashing, sessions, CSRF, rate limits, platform/organisation roles and the permission matrix                               | Render UI; contain business rules for organisations |
-| `discovery`     | Parse and validate untrusted search params                                                                                         | Query the database                                  |
-| `opportunities` | Repository queries, catalogue service, validation, lifecycle state machine, publication blockers, revisions, staff service, labels | Render UI                                           |
-| `taxonomy`      | Category tree and funding-type vocabulary management, cycle checks                                                                 | Render UI; publish opportunities                    |
-| `auriela`       | Provider-agnostic assistant contract, honest availability                                                                          | Call a provider or expose credentials               |
-| `audit`         | Audit-event writing and metadata redaction                                                                                         | Store secrets or document contents                  |
-| `billing`       | Plan catalogue and intended entitlements                                                                                           | Charge, invoice or grant entitlements               |
-| `notifications` | Email composition and provider selection (no provider yet; dev outbox)                                                             | Claim delivery that did not happen                  |
-| `organisations` | Organisation lifecycle, memberships, invitations, role rules, isolation checks                                                     | Render UI; grant platform roles                     |
-| `provider`      | Provider accounts, verification, programmes, provider-side applications, partner grants, institution overview                      | Publish a record; move money; send email            |
-| `security`      | Per-request content security policy and nonce generation                                                                           | Decide authorisation; read business data            |
-| `operations`    | Scheduled upkeep: lapsed deadlines, overdue verification, expired proposals, purge of expired sessions, codes, nonces and buckets  | Serve requests; own business rules it can reuse     |
+| Module          | Responsibility                                                                                                                                             | Must not                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `identity`      | Password hashing, sessions, CSRF, rate limits, platform/organisation roles and the permission matrix                                                       | Render UI; contain business rules for organisations |
+| `discovery`     | Parse and validate untrusted search params                                                                                                                 | Query the database                                  |
+| `opportunities` | Repository queries, catalogue service, validation, lifecycle state machine, publication blockers, revisions, staff service, labels                         | Render UI                                           |
+| `taxonomy`      | Category tree and funding-type vocabulary management, cycle checks                                                                                         | Render UI; publish opportunities                    |
+| `auriela`       | Provider-agnostic assistant contract, honest availability                                                                                                  | Call a provider or expose credentials               |
+| `audit`         | Audit-event writing and metadata redaction                                                                                                                 | Store secrets or document contents                  |
+| `billing`       | Plan catalogue and intended entitlements                                                                                                                   | Charge, invoice or grant entitlements               |
+| `notifications` | Email composition and provider selection (no provider yet; dev outbox)                                                                                     | Claim delivery that did not happen                  |
+| `organisations` | Organisation lifecycle, memberships, invitations, role rules, isolation checks                                                                             | Render UI; grant platform roles                     |
+| `provider`      | Provider accounts, verification, programmes, provider-side applications, partner grants, institution overview                                              | Publish a record; move money; send email            |
+| `security`      | Per-request content security policy and nonce generation                                                                                                   | Decide authorisation; read business data            |
+| `olaji`         | Security events, audit translation, deterministic risk policies, findings, cases, security operations reads                                                | Restrict or suspend anyone; call an AI provider     |
+| `operations`    | Scheduled upkeep: lapsed deadlines, overdue verification, expired proposals, purge of expired sessions, codes, nonces, buckets and expired security events | Serve requests; own business rules it can reuse     |
 
 Dependency direction: `app` → `modules` → `server/db` and `lib`. Modules never import from `app`
 or `components`, and no module imports another module's internals — only its public functions.
@@ -256,6 +257,38 @@ Decisions worth knowing:
 
 The dependency direction is one-way: surfaces → access/services → payments → catalogue. Nothing in
 the catalogue knows about invoices, and the provider contract knows nothing about entitlements.
+
+## 4f. Security intelligence architecture (OLAJI milestone 1)
+
+OLAJI is a separate module (`src/modules/olaji/*`) with one database namespace and no write path
+into any other module's tables.
+
+```
+audit_events ──(AUDIT_EVENT_MAP, idempotent)──> security_events ──> security_event_processing
+                                                      │
+                                     (deterministic policy) ──> risk_findings ──> risk_finding_evidence
+                                                      │                  │
+                                    abuse.observation_pressure      security_cases
+```
+
+Decisions that later milestones must keep:
+
+- **The audit trail stays the system of record.** OLAJI translates it instead of asking every module
+  to report the same action twice. Two records of one action can disagree; one cannot.
+- **Intake is a closed vocabulary.** `catalogue.ts` admits a category/type pair or rejects it. A
+  new observation is a deliberate edit there, with its retention rule, not a free-text string.
+- **Evaluation is deterministic and repeatable.** Findings are keyed on rule + subject + window, so
+  a repeated pass inserts nothing. There is no model, no score and no randomness in the decision.
+- **Severity and confidence are separate columns.** Impact if true, and certainty that it is true,
+  answer different questions and must not be collapsed into one number.
+- **Evidence is a pointer, not a copy.** `risk_finding_evidence` joins to the event, so a reviewer
+  reads the same record the rule saw, and a retention purge removes the link rather than leaving a
+  stale duplicate.
+- **A restriction is never automatic.** The outcome vocabulary can express one, no shipped policy
+  grants it, and the evaluator requires a grant, named evidence and prior human review.
+- **Authorisation lives in the module.** `access.ts` is called by the services themselves, so a
+  future API route or job cannot bypass the check that the page performs.
+- **Every dashboard figure is a live query.** No aggregate table, no cached score, no placeholder.
 
 ## 5. Rendering and failure strategy
 

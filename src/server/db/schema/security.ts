@@ -1,0 +1,348 @@
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  smallint,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import {
+  actorType,
+  riskLevel,
+  riskReviewStatus,
+  securityCaseStatus,
+  securityEventCategory,
+  securityEventTrust,
+  securityPolicyStatus,
+  securityProcessingStatus,
+  type RiskLevel,
+  type RiskReviewStatus,
+  type SecurityCaseStatus,
+  type SecurityEventCategory,
+  type SecurityEventTrust,
+  type SecurityPolicyStatus,
+  type SecurityProcessingStatus,
+} from './enums';
+import { integrationClients } from './integration';
+import { organisations, users } from './identity';
+
+/**
+ * OLAJI security intelligence storage.
+ *
+ * These tables record *what was observed*, never what was concluded about a
+ * person. A finding is a reviewable claim with named evidence, a severity, a
+ * confidence and the policy version that produced it. Nothing here grants or
+ * removes access: CARAVAN's own permission checks remain the only authority on
+ * what an actor may do.
+ *
+ * No column in this file may hold a password, session token, API credential,
+ * payment secret or document content. `metadata` is bounded and sanitised on
+ * the way in (see modules/olaji/events.ts).
+ */
+
+export const securityEvents = pgTable(
+  'security_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /**
+     * Caller-supplied idempotency key. Redelivery of the same observation must
+     * not create a second row, so ingestion inserts on conflict do nothing and
+     * reports whether it actually wrote.
+     */
+    eventKey: text('event_key').notNull(),
+    schemaVersion: smallint('schema_version').notNull().default(1),
+    category: securityEventCategory('category').notNull(),
+    /** Dotted, lowercase, from the OLAJI catalogue. Unknown types are refused. */
+    type: text('type').notNull(),
+    /** When the observation happened, as reported by the source module. */
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+    /** Server clock at write time. Never trusted from the caller. */
+    ingestedAt: timestamp('ingested_at', { withTimezone: true }).notNull().defaultNow(),
+    actorType: actorType('actor_type').notNull().default('system'),
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    actorIntegrationId: uuid('actor_integration_id').references(() => integrationClients.id, {
+      onDelete: 'set null',
+    }),
+    targetType: text('target_type'),
+    /** Deliberately not a foreign key: the target may be any entity type. */
+    targetId: uuid('target_id'),
+    organisationId: uuid('organisation_id').references(() => organisations.id, {
+      onDelete: 'set null',
+    }),
+    sourceModule: text('source_module').notNull(),
+    /** Correlates every event produced by one request or job. */
+    requestId: text('request_id'),
+    /** Salted hash, as elsewhere in CARAVAN. Raw addresses are never stored. */
+    ipHash: text('ip_hash'),
+    trust: securityEventTrust('trust').notNull().default('authoritative'),
+    metadata: jsonb('metadata')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    /** Set at write time from the category's retention rule; the purge uses it. */
+    retainUntil: timestamp('retain_until', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('security_events_event_key_key').on(t.eventKey),
+    index('security_events_category_time_idx').on(t.category, t.occurredAt),
+    index('security_events_occurred_idx').on(t.occurredAt),
+    index('security_events_actor_idx').on(t.actorUserId, t.occurredAt),
+    index('security_events_organisation_idx').on(t.organisationId, t.occurredAt),
+    index('security_events_target_idx').on(t.targetType, t.targetId),
+    index('security_events_retention_idx').on(t.retainUntil),
+    check('security_events_event_key_length', sql`length(${t.eventKey}) between 8 and 200`),
+    check(
+      'security_events_type_format',
+      sql`${t.type} ~ '^[a-z][a-z0-9]*(\.[a-z0-9_]+)+$' and length(${t.type}) <= 100`,
+    ),
+    check(
+      'security_events_source_format',
+      sql`${t.sourceModule} ~ '^[a-z][a-z0-9]*(\.[a-z0-9_]+)*$' and length(${t.sourceModule}) <= 60`,
+    ),
+    check(
+      'security_events_target_type_format',
+      sql`${t.targetType} is null or (${t.targetType} ~ '^[a-z][a-z0-9_]*$' and length(${t.targetType}) <= 60)`,
+    ),
+    check(
+      'security_events_request_id_format',
+      sql`${t.requestId} is null or (${t.requestId} ~ '^[A-Za-z0-9._:-]{8,128}$')`,
+    ),
+    check('security_events_metadata_bounded', sql`octet_length(${t.metadata}::text) <= 8192`),
+    check('security_events_schema_version_positive', sql`${t.schemaVersion} >= 1`),
+    check('security_events_retention_after_occurrence', sql`${t.retainUntil} > ${t.occurredAt}`),
+  ],
+);
+
+/**
+ * One row per stored event, tracking whether OLAJI finished looking at it.
+ *
+ * Kept separate from the event so a processing failure can be retried and
+ * counted without rewriting the evidence. The row is created in the same
+ * transaction as the event, so an event is never orphaned from its state.
+ */
+export const securityEventProcessing = pgTable(
+  'security_event_processing',
+  {
+    eventId: uuid('event_id')
+      .primaryKey()
+      .references(() => securityEvents.id, { onDelete: 'cascade' }),
+    status: securityProcessingStatus('status').notNull().default('pending'),
+    attempts: smallint('attempts').notNull().default(0),
+    /** A short diagnostic. Must not contain payloads; validated on write. */
+    lastError: text('last_error'),
+    processedAt: timestamp('processed_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('security_event_processing_status_idx').on(t.status, t.updatedAt),
+    check('security_event_processing_attempts_bounds', sql`${t.attempts} between 0 and 100`),
+    check(
+      'security_event_processing_error_length',
+      sql`${t.lastError} is null or length(${t.lastError}) <= 500`,
+    ),
+  ],
+);
+
+/**
+ * Investigation case foundation. A case gathers findings for one enquiry and
+ * records who is responsible. Workflow beyond creation belongs to the incident
+ * response milestone; nothing here can restrict an account.
+ */
+export const securityCases = pgTable(
+  'security_cases',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Human reference shown to staff, e.g. OLAJI-000123. */
+    reference: text('reference').notNull(),
+    title: text('title').notNull(),
+    summary: text('summary'),
+    status: securityCaseStatus('status').notNull().default('open'),
+    severity: riskLevel('severity').notNull().default('informational'),
+    openedByUserId: uuid('opened_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    assignedToUserId: uuid('assigned_to_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('security_cases_reference_key').on(t.reference),
+    index('security_cases_status_idx').on(t.status, t.openedAt),
+    check('security_cases_reference_format', sql`${t.reference} ~ '^OLAJI-[0-9]{6,}$'`),
+    check('security_cases_title_length', sql`length(${t.title}) between 3 and 200`),
+    check(
+      'security_cases_summary_length',
+      sql`${t.summary} is null or length(${t.summary}) <= 4000`,
+    ),
+    check(
+      'security_cases_closure_consistency',
+      sql`(${t.status} in ('resolved', 'closed') and ${t.closedAt} is not null)
+        or (${t.status} not in ('resolved', 'closed') and ${t.closedAt} is null)`,
+    ),
+  ],
+);
+
+export const riskFindings = pgTable(
+  'risk_findings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Idempotency key: the same rule over the same window writes one finding. */
+    findingKey: text('finding_key').notNull(),
+    /** The event that triggered evaluation. Null once retention removes it. */
+    eventId: uuid('event_id').references(() => securityEvents.id, { onDelete: 'set null' }),
+    /** From the signal registry in modules/olaji/risk.ts. */
+    signalType: text('signal_type').notNull(),
+    level: riskLevel('level').notNull(),
+    /** 1-5: potential impact. */
+    severity: smallint('severity').notNull(),
+    /** 0-100: how sure the rule is. Kept separate from severity on purpose. */
+    confidence: smallint('confidence').notNull(),
+    /** Required. A finding nobody can explain is not reviewable. */
+    explanation: text('explanation').notNull(),
+    subjectUserId: uuid('subject_user_id').references(() => users.id, { onDelete: 'set null' }),
+    subjectOrganisationId: uuid('subject_organisation_id').references(() => organisations.id, {
+      onDelete: 'set null',
+    }),
+    subjectIntegrationId: uuid('subject_integration_id').references(() => integrationClients.id, {
+      onDelete: 'set null',
+    }),
+    /** Which policy produced this, and which version of it. */
+    policyKey: text('policy_key').notNull(),
+    policyVersion: integer('policy_version').notNull(),
+    evaluatedAt: timestamp('evaluated_at', { withTimezone: true }).notNull(),
+    reviewStatus: riskReviewStatus('review_status').notNull().default('open'),
+    reviewedByUserId: uuid('reviewed_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    reviewNote: text('review_note'),
+    caseId: uuid('case_id').references(() => securityCases.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('risk_findings_finding_key_key').on(t.findingKey),
+    index('risk_findings_level_idx').on(t.level, t.createdAt),
+    index('risk_findings_review_idx').on(t.reviewStatus, t.createdAt),
+    index('risk_findings_subject_user_idx').on(t.subjectUserId, t.createdAt),
+    index('risk_findings_subject_organisation_idx').on(t.subjectOrganisationId, t.createdAt),
+    index('risk_findings_case_idx').on(t.caseId),
+    check('risk_findings_severity_bounds', sql`${t.severity} between 1 and 5`),
+    check('risk_findings_confidence_bounds', sql`${t.confidence} between 0 and 100`),
+    check('risk_findings_explanation_length', sql`length(${t.explanation}) between 20 and 2000`),
+    check(
+      'risk_findings_signal_format',
+      sql`${t.signalType} ~ '^[a-z][a-z0-9_]*$' and length(${t.signalType}) <= 80`,
+    ),
+    check(
+      'risk_findings_policy_key_format',
+      sql`${t.policyKey} ~ '^[a-z][a-z0-9]*(\.[a-z0-9_]+)+$' and length(${t.policyKey}) <= 100`,
+    ),
+    check('risk_findings_policy_version_positive', sql`${t.policyVersion} >= 1`),
+    check(
+      'risk_findings_review_consistency',
+      sql`(${t.reviewStatus} = 'open' and ${t.reviewedAt} is null)
+        or (${t.reviewStatus} <> 'open' and ${t.reviewedAt} is not null)`,
+    ),
+    check(
+      'risk_findings_review_note_length',
+      sql`${t.reviewNote} is null or length(${t.reviewNote}) <= 1000`,
+    ),
+  ],
+);
+
+/**
+ * The events a finding rests on. Referenced by id so a reviewer can open the
+ * evidence and see exactly what happened, rather than trusting a summary.
+ */
+export const riskFindingEvidence = pgTable(
+  'risk_finding_evidence',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    findingId: uuid('finding_id')
+      .notNull()
+      .references(() => riskFindings.id, { onDelete: 'cascade' }),
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => securityEvents.id, { onDelete: 'cascade' }),
+    /** Why this event is evidence, in the reviewer's language. */
+    note: text('note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('risk_finding_evidence_pair_key').on(t.findingId, t.eventId),
+    index('risk_finding_evidence_event_idx').on(t.eventId),
+    check('risk_finding_evidence_note_length', sql`${t.note} is null or length(${t.note}) <= 300`),
+  ],
+);
+
+/**
+ * Versioned policy documents. A finding names the policy and version that
+ * produced it, so a later change of threshold does not rewrite history.
+ *
+ * The `definition` column holds rule parameters only. It cannot name a user, and
+ * it cannot grant an outcome the policy interface does not define.
+ */
+export const securityPolicies = pgTable(
+  'security_policies',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    key: text('key').notNull(),
+    version: integer('version').notNull(),
+    name: text('name').notNull(),
+    description: text('description'),
+    status: securityPolicyStatus('status').notNull().default('draft'),
+    definition: jsonb('definition')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    /** Whether this policy may ever restrict an operation. Off by default. */
+    mayRestrict: boolean('may_restrict').notNull().default(false),
+    createdByUserId: uuid('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    activatedAt: timestamp('activated_at', { withTimezone: true }),
+    retiredAt: timestamp('retired_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('security_policies_key_version_key').on(t.key, t.version),
+    index('security_policies_status_idx').on(t.status),
+    check(
+      'security_policies_key_format',
+      sql`${t.key} ~ '^[a-z][a-z0-9]*(\.[a-z0-9_]+)+$' and length(${t.key}) <= 100`,
+    ),
+    check('security_policies_version_positive', sql`${t.version} >= 1`),
+    check('security_policies_definition_bounded', sql`octet_length(${t.definition}::text) <= 8192`),
+    check(
+      'security_policies_activation_consistency',
+      sql`${t.status} = 'draft' or ${t.activatedAt} is not null`,
+    ),
+  ],
+);
+
+export type SecurityEvent = typeof securityEvents.$inferSelect;
+export type SecurityEventInsert = typeof securityEvents.$inferInsert;
+export type SecurityEventProcessing = typeof securityEventProcessing.$inferSelect;
+export type RiskFinding = typeof riskFindings.$inferSelect;
+export type RiskFindingEvidence = typeof riskFindingEvidence.$inferSelect;
+export type SecurityPolicy = typeof securityPolicies.$inferSelect;
+export type SecurityCase = typeof securityCases.$inferSelect;
+export type {
+  RiskLevel,
+  RiskReviewStatus,
+  SecurityCaseStatus,
+  SecurityEventCategory,
+  SecurityEventTrust,
+  SecurityPolicyStatus,
+  SecurityProcessingStatus,
+};

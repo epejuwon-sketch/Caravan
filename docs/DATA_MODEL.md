@@ -348,6 +348,33 @@ geography, deadlines, official URL, provider or source) returns it to `in_review
 verification `stale`. Non-critical edits such as the summary keep it live but are still recorded in
 `opportunity_revisions`.
 
+## 8a. Security intelligence tables (OLAJI milestone 1)
+
+`security_events` is an append-only observation record: one row per event, unique `event_key`,
+bounded JSONB `metadata`, a category-derived `retain_until`, and a trust classification. It never
+stores document contents, message text or credentials.
+
+`security_event_processing` holds the queue state for each event (`pending`/`processed`/`failed`,
+attempts, redacted error). A failed event keeps its record so it can be retried rather than lost.
+
+`security_policies` stores versioned policy definitions, unique on `(key, version)`, so a finding's
+policy reference always resolves. `may_restrict` is false for every shipped policy.
+
+`risk_findings` describes observations, not people: signal type, risk level, severity (1–5) and
+confidence (0–100) as separate columns, a required explanation, the subject, the policy version that
+produced it, and the human review decision. Unique `finding_key` makes re-evaluation idempotent.
+
+`risk_finding_evidence` joins a finding to the events behind it, unique on `(finding_id, event_id)`.
+Deleting an event cascades the link away; the finding survives with its explanation.
+
+`security_cases` groups findings under one enquiry with a unique `OLAJI-######` reference and a
+closure-consistency check. Only creation is implemented in this milestone.
+
+Ownership and deletion: security rows belong to the platform, not to a user or organisation. They
+are never exposed through a user-facing API, and they are deleted only by retention purge (events)
+or never (findings and cases, which are the decision record). `organisation_id` on an event scopes
+it to a tenant for later organisation-level reporting but does not grant that tenant access today.
+
 ## 9. Conventions
 
 - UUID primary keys (`gen_random_uuid()`), except reference tables that use natural ISO codes.

@@ -11,6 +11,7 @@ import {
   opportunities,
   passwordResetTokens,
   rateLimitBuckets,
+  securityEvents,
   sessions,
 } from '@/server/db/schema';
 import {
@@ -184,6 +185,22 @@ export async function runMaintenance(
       rateLimitBuckets,
       rateLimitBuckets.key,
       lte(rateLimitBuckets.expiresAt, now),
+      limit,
+      dryRun,
+    ),
+  });
+
+  // Security evidence is deleted on its own retention deadline, per category,
+  // set when the event was recorded. Deleting the event cascades to its
+  // processing row and its evidence links; a finding keeps its explanation and
+  // loses only the pointer to a deleted event.
+  steps.push({
+    name: 'security.events_purged',
+    affected: await purgeRows(
+      db,
+      securityEvents,
+      securityEvents.id,
+      lte(securityEvents.retainUntil, now),
       limit,
       dryRun,
     ),

@@ -493,5 +493,85 @@ export type WebhookEventStatus = (typeof webhookEventStatus.enumValues)[number];
 export type IntegrationClientStatus = (typeof integrationClientStatus.enumValues)[number];
 export type ProposedActionStatus = (typeof proposedActionStatus.enumValues)[number];
 
+/**
+ * OLAJI security intelligence vocabulary.
+ *
+ * Categories describe the part of CARAVAN an event came from. Risk levels are
+ * review priorities, not accusations: `informational` exists so a deterministic
+ * signal can be recorded without implying wrongdoing. Severity (how much damage
+ * the behaviour could cause) and confidence (how sure the rule is) are separate
+ * columns, because a certain observation of a trivial action is not a serious
+ * finding.
+ */
+export const securityEventCategory = pgEnum('security_event_category', [
+  'identity',
+  'session',
+  'account',
+  'application',
+  'opportunity',
+  'document',
+  'payment',
+  'integration',
+  'administration',
+  'ingestion',
+  'abuse',
+]);
+
+/**
+ * How much a stored event can be trusted. `authoritative` events come from
+ * CARAVAN's own modules, `derived` events were computed by OLAJI from other
+ * records, and `reported` events were supplied by a caller that is not the
+ * system of record. A `reported` event may inform a review; it may never be
+ * treated as proof on its own.
+ */
+export const securityEventTrust = pgEnum('security_event_trust', [
+  'authoritative',
+  'derived',
+  'reported',
+]);
+
+export const securityProcessingStatus = pgEnum('security_processing_status', [
+  'pending',
+  'processed',
+  'failed',
+]);
+
+export const riskLevel = pgEnum('risk_level', [
+  'informational',
+  'low',
+  'medium',
+  'high',
+  'critical',
+]);
+
+export const riskReviewStatus = pgEnum('risk_review_status', [
+  'open',
+  'in_review',
+  'confirmed',
+  'dismissed',
+]);
+
+export const securityPolicyStatus = pgEnum('security_policy_status', [
+  'draft',
+  'active',
+  'retired',
+]);
+
+export const securityCaseStatus = pgEnum('security_case_status', [
+  'open',
+  'triaged',
+  'investigating',
+  'resolved',
+  'closed',
+]);
+
+export type SecurityEventCategory = (typeof securityEventCategory.enumValues)[number];
+export type SecurityEventTrust = (typeof securityEventTrust.enumValues)[number];
+export type SecurityProcessingStatus = (typeof securityProcessingStatus.enumValues)[number];
+export type RiskLevel = (typeof riskLevel.enumValues)[number];
+export type RiskReviewStatus = (typeof riskReviewStatus.enumValues)[number];
+export type SecurityPolicyStatus = (typeof securityPolicyStatus.enumValues)[number];
+export type SecurityCaseStatus = (typeof securityCaseStatus.enumValues)[number];
+
 /** Who produced a stored AURIELA turn. System prompts are never persisted. */
 export const aurielaMessageRole = pgEnum('auriela_message_role', ['user', 'assistant']);

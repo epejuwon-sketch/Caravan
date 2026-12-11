@@ -14,9 +14,15 @@ an integration or metric that does not exist.
 
 ## Current status
 
-All 15 milestones are complete. The release audit, its evidence and the remaining external
-dependencies are recorded in [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md). What exists
-today:
+All 15 CARAVAN milestones are complete. The release audit, its evidence and the remaining external
+dependencies are recorded in [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
+
+The OLAJI security-intelligence programme is in progress: milestone 1 of 8 (risk-event foundation,
+deterministic policies, findings, cases and the `/admin/security` console) is complete and described
+in [docs/OLAJI.md](docs/OLAJI.md). OLAJI does not restrict accounts, does not use AI to judge
+anyone, and claims no capability it does not implement.
+
+What exists today:
 
 | Area                                                | State                                                                                                                                                                   |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -194,6 +200,7 @@ docs/                       Product, architecture, data, security, integration, 
 - [Ingestion and source provenance](docs/INGESTION.md)
 - [Provider, institutional and partner portals](docs/PROVIDERS.md)
 - [Subscriptions and billing](docs/BILLING.md)
+- [Security intelligence (OLAJI)](docs/OLAJI.md)
 - [Release readiness audit](docs/RELEASE_READINESS.md)
 - [15-prompt roadmap](docs/ROADMAP_15_PROMPTS.md)
 - [Engineering rules](AGENTS.md)

@@ -1,0 +1,285 @@
+import type { RiskLevel, SecurityEventTrust } from '@/server/db/schema/enums';
+
+/**
+ * The OLAJI policy interface.
+ *
+ * A policy is a versioned, deterministic rule set. Given the same observation it
+ * always reaches the same decision, and it can explain that decision in one
+ * sentence a reviewer can check. Nothing in this file calls an AI provider,
+ * reads a request, or changes a permission: it maps evidence to a bounded
+ * outcome, and a human decides what happens next.
+ *
+ * Outcomes are deliberately coarse. `restrict_operation` exists in the
+ * vocabulary so a future milestone can implement a narrow, pre-authorised
+ * restriction, but no policy in this milestone may reach it, and no code path
+ * applies one.
+ */
+
+export const POLICY_OUTCOMES = [
+  'allow',
+  'monitor',
+  'require_verification',
+  'escalate',
+  'restrict_operation',
+] as const;
+
+export type PolicyOutcome = (typeof POLICY_OUTCOMES)[number];
+
+/** Ordered by how much they intrude, so a ceiling is a simple comparison. */
+const OUTCOME_RANK: Record<PolicyOutcome, number> = {
+  allow: 0,
+  monitor: 1,
+  require_verification: 2,
+  escalate: 3,
+  restrict_operation: 4,
+};
+
+export type PolicyThreshold = {
+  /** Fires at or above this many observations inside the window. */
+  readonly minEvents: number;
+  readonly level: RiskLevel;
+  /** 1-5: potential impact if the behaviour is real. */
+  readonly severity: number;
+  /** 0-100: how sure the rule is that the observation means what it says. */
+  readonly confidence: number;
+};
+
+export type SecurityPolicyDefinition = {
+  readonly key: string;
+  readonly version: number;
+  readonly name: string;
+  readonly description: string;
+  /** Whether this policy may ever restrict an operation. False everywhere today. */
+  readonly mayRestrict: boolean;
+  readonly windowMinutes: number;
+  /** Ascending by `minEvents`. */
+  readonly thresholds: readonly PolicyThreshold[];
+  /** The most intrusive outcome this policy may produce, whatever the level. */
+  readonly maxOutcome: PolicyOutcome;
+};
+
+export type PolicyContext = {
+  readonly observedCount: number;
+  readonly evidenceCount: number;
+  /** Trust classification of the evidence behind the observation. */
+  readonly trustLevels: readonly SecurityEventTrust[];
+  /** True only when a person has already examined this subject. */
+  readonly humanReviewed: boolean;
+};
+
+export type PolicyDecision = {
+  readonly policyKey: string;
+  readonly policyVersion: number;
+  /** False when no threshold was reached; nothing is recorded in that case. */
+  readonly matched: boolean;
+  readonly outcome: PolicyOutcome;
+  readonly level: RiskLevel;
+  readonly severity: number;
+  readonly confidence: number;
+  readonly requiresHumanReview: boolean;
+  readonly reason: string;
+};
+
+export class PolicyDefinitionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PolicyDefinitionError';
+  }
+}
+
+/**
+ * A level maps to the most intrusive outcome it can justify. Only `critical`
+ * can name a restriction, and a restriction still has to clear the three gates
+ * in `evaluatePolicy`. No shipped policy reaches `critical`, so today the
+ * branch is reachable only by a synthetic policy in tests.
+ */
+const LEVEL_OUTCOME: Record<RiskLevel, PolicyOutcome> = {
+  informational: 'monitor',
+  low: 'monitor',
+  medium: 'require_verification',
+  high: 'escalate',
+  critical: 'restrict_operation',
+};
+
+/**
+ * Rejects a definition that could not be evaluated predictably. Called when a
+ * policy is registered and again when it is used, so a hand-edited definition
+ * fails loudly instead of silently changing a decision.
+ */
+export function assertPolicyDefinition(definition: SecurityPolicyDefinition): void {
+  if (!/^[a-z][a-z0-9]*(\.[a-z0-9_]+)+$/.test(definition.key) || definition.key.length > 100) {
+    throw new PolicyDefinitionError(
+      `Policy key "${definition.key}" is not a dotted lowercase key.`,
+    );
+  }
+  if (!Number.isInteger(definition.version) || definition.version < 1) {
+    throw new PolicyDefinitionError('Policy version must be a positive integer.');
+  }
+  if (!POLICY_OUTCOMES.includes(definition.maxOutcome)) {
+    throw new PolicyDefinitionError(
+      `Unknown policy outcome "${String(definition.maxOutcome)}". Admitted outcomes: ${POLICY_OUTCOMES.join(', ')}.`,
+    );
+  }
+  if (!Number.isInteger(definition.windowMinutes) || definition.windowMinutes < 1) {
+    throw new PolicyDefinitionError('Policy window must be at least one minute.');
+  }
+  if (definition.thresholds.length === 0) {
+    throw new PolicyDefinitionError('A policy needs at least one threshold.');
+  }
+
+  let previous = 0;
+  for (const threshold of definition.thresholds) {
+    if (!Number.isInteger(threshold.minEvents) || threshold.minEvents < 1) {
+      throw new PolicyDefinitionError('Thresholds must fire at one observation or more.');
+    }
+    if (threshold.minEvents <= previous) {
+      throw new PolicyDefinitionError(
+        'Thresholds must ascend; equal or descending steps are ambiguous.',
+      );
+    }
+    if (!Number.isInteger(threshold.severity) || threshold.severity < 1 || threshold.severity > 5) {
+      throw new PolicyDefinitionError('Threshold severity must be between 1 and 5.');
+    }
+    if (
+      !Number.isInteger(threshold.confidence) ||
+      threshold.confidence < 0 ||
+      threshold.confidence > 100
+    ) {
+      throw new PolicyDefinitionError('Threshold confidence must be between 0 and 100.');
+    }
+    previous = threshold.minEvents;
+  }
+
+  if (definition.mayRestrict && OUTCOME_RANK[definition.maxOutcome] < OUTCOME_RANK.escalate) {
+    throw new PolicyDefinitionError(
+      'A policy that may restrict must allow at least the escalate outcome.',
+    );
+  }
+}
+
+function capOutcome(outcome: PolicyOutcome, ceiling: PolicyOutcome): PolicyOutcome {
+  return OUTCOME_RANK[outcome] <= OUTCOME_RANK[ceiling] ? outcome : ceiling;
+}
+
+/**
+ * Evaluates one policy against one observation.
+ *
+ * Order matters and is part of the contract:
+ * 1. no threshold reached -> allow, nothing recorded;
+ * 2. the level maps to an outcome, then the policy ceiling applies;
+ * 3. evidence that is only `reported` cannot escalate past monitoring;
+ * 4. restriction needs an explicit policy grant, named evidence and a human.
+ */
+export function evaluatePolicy(
+  definition: SecurityPolicyDefinition,
+  context: PolicyContext,
+): PolicyDecision {
+  assertPolicyDefinition(definition);
+
+  if (context.observedCount < 1) {
+    throw new PolicyDefinitionError('A policy cannot be evaluated against zero observations.');
+  }
+  if (context.evidenceCount < 0) {
+    throw new PolicyDefinitionError('Evidence count cannot be negative.');
+  }
+
+  const matched = [...definition.thresholds]
+    .reverse()
+    .find((threshold) => context.observedCount >= threshold.minEvents);
+
+  if (!matched) {
+    return {
+      policyKey: definition.key,
+      policyVersion: definition.version,
+      matched: false,
+      outcome: 'allow',
+      level: 'informational',
+      severity: 1,
+      confidence: 0,
+      requiresHumanReview: false,
+      reason: `${context.observedCount} observation(s) is below the lowest threshold of ${definition.thresholds[0]!.minEvents}.`,
+    };
+  }
+
+  const reasons: string[] = [];
+  let outcome = capOutcome(LEVEL_OUTCOME[matched.level], definition.maxOutcome);
+  reasons.push(`${context.observedCount} observation(s) in ${definition.windowMinutes} minutes.`);
+
+  const onlyReported =
+    context.trustLevels.length > 0 && context.trustLevels.every((trust) => trust === 'reported');
+  if (onlyReported) {
+    const capped = capOutcome(outcome, 'monitor');
+    if (capped !== outcome) {
+      reasons.push(
+        'Evidence is reported rather than authoritative, so the outcome is capped at monitoring.',
+      );
+    }
+    outcome = capped;
+  }
+
+  if (outcome === 'restrict_operation') {
+    const permitted = definition.mayRestrict && context.humanReviewed && context.evidenceCount > 0;
+    if (!permitted) {
+      outcome = 'escalate';
+      reasons.push(
+        'A restriction needs an explicit policy grant, named evidence and prior human review; escalating instead.',
+      );
+    }
+  }
+
+  return {
+    policyKey: definition.key,
+    policyVersion: definition.version,
+    matched: true,
+    outcome,
+    level: matched.level,
+    severity: matched.severity,
+    confidence: matched.confidence,
+    requiresHumanReview: outcome === 'escalate' || outcome === 'restrict_operation',
+    reason: reasons.join(' '),
+  };
+}
+
+/**
+ * Policies known to this build. A finding records the key and version that
+ * produced it, so adding a version here never rewrites an earlier decision.
+ *
+ * Both policies describe pressure, not intent: a burst of failed sign-ins is a
+ * fact about a window, and it may equally be a person mistyping a password.
+ */
+export const POLICY_DEFINITIONS: readonly SecurityPolicyDefinition[] = [
+  {
+    key: 'olaji.auth.failed_sign_in_pressure',
+    version: 1,
+    name: 'Repeated failed sign-in',
+    description:
+      'Several failed sign-in attempts for one account inside an hour. Consistent with mistyping as much as with guessing.',
+    mayRestrict: false,
+    windowMinutes: 60,
+    thresholds: [
+      { minEvents: 5, level: 'low', severity: 2, confidence: 60 },
+      { minEvents: 10, level: 'medium', severity: 3, confidence: 75 },
+      { minEvents: 20, level: 'high', severity: 4, confidence: 90 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.integration.denied_request_pressure',
+    version: 1,
+    name: 'Repeated denied integration request',
+    description:
+      'Several requests refused at the integration boundary for one principal inside an hour. Consistent with a misconfigured client as well as probing.',
+    mayRestrict: false,
+    windowMinutes: 60,
+    thresholds: [
+      { minEvents: 3, level: 'low', severity: 2, confidence: 60 },
+      { minEvents: 10, level: 'medium', severity: 3, confidence: 75 },
+      { minEvents: 25, level: 'high', severity: 4, confidence: 85 },
+    ],
+    maxOutcome: 'escalate',
+  },
+];
+
+export function policyDefinition(key: string): SecurityPolicyDefinition | null {
+  return POLICY_DEFINITIONS.find((policy) => policy.key === key) ?? null;
+}

@@ -44,6 +44,14 @@ export async function SiteHeader() {
         ]
       : [];
 
+  // Security intelligence reads other people's records, so the link follows the
+  // permission rather than the review-queue role.
+  const securityLinks =
+    viewer.status === 'authenticated' &&
+    canPlatform(viewer.context.user.platformRole, 'platform.security.read')
+      ? [{ href: '/admin/security', label: 'Security' }]
+      : [];
+
   // Integration control is a platform-owner decision, not a review-queue task.
   const integrationLinks =
     viewer.status === 'authenticated' &&
@@ -82,7 +90,14 @@ export async function SiteHeader() {
 
   const links =
     viewer.status === 'authenticated'
-      ? [...SIGNED_IN_LINKS, ...accountLinks, ...staffLinks, ...oversightLinks, ...integrationLinks]
+      ? [
+          ...SIGNED_IN_LINKS,
+          ...accountLinks,
+          ...staffLinks,
+          ...securityLinks,
+          ...oversightLinks,
+          ...integrationLinks,
+        ]
       : PUBLIC_LINKS;
 
   return (

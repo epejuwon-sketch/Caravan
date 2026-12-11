@@ -53,7 +53,13 @@ const EXPECTED_TABLES = [
   'refunds',
   'regions',
   'review_criteria',
+  'risk_finding_evidence',
+  'risk_findings',
   'saved_opportunities',
+  'security_cases',
+  'security_event_processing',
+  'security_events',
+  'security_policies',
   'sessions',
   'source_retrievals',
   'source_verifications',
@@ -84,6 +90,13 @@ const EXPECTED_INDEXES = [
   'integration_clients_slug_key',
   'integration_tokens_prefix_key',
   'integration_proposed_actions_status_idx',
+  // OLAJI: the evaluation queue, the review queue and the retention sweep each
+  // degrade to a full scan without their index.
+  'security_event_processing_status_idx',
+  'risk_findings_review_idx',
+  'risk_findings_subject_user_idx',
+  'risk_finding_evidence_event_idx',
+  'security_events_retention_idx',
 ];
 
 async function main(): Promise<void> {
