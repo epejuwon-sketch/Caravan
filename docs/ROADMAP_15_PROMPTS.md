@@ -14,7 +14,7 @@ honest report of what is and is not working.
 | 5   | Ingestion, source verification and provenance                     | 3         | Source registry, ingestion pipeline, verification queue, duplicate and fraud checks   |
 | 6   | AURIELA funding intelligence assistant                            | 3, 4      | Provider-agnostic assistant with citations, fact/suggestion separation and guardrails |
 | 7   | Eligibility matching and personalised recommendations             | 3, 4, 6   | Profile-driven matching, explainable eligibility gaps                                 |
-| 8   | Application workspace, deadlines and documents                    | 2, 3      | Application tracking, reminders, document upload with scanning and retention          |
+| 8   | Application workspace, deadlines and documents                    | 2, 3      | Application tracking, checklists, deadlines, validated private uploads                |
 | 9   | Organisation dashboards, reviewer tools and administration        | 2, 5, 8   | Org dashboards, internal review workflow, platform admin console, audit viewer        |
 | 10  | Funding-provider, institutional and partner portals               | 3, 9      | Provider self-service listings, institutional workspaces, partner access              |
 | 11  | Subscription architecture, billing and monetisation               | 1, 2, 9   | Real plans, entitlements, payment provider, invoices, usage limits                    |
@@ -112,8 +112,19 @@ and saved searches plus deadline reminders remain milestone 8.
 
 ### 8 — Application workspace
 
-Application lifecycle, internal deadlines, reminders, document upload with scanning, retention
-rules, checklist templates.
+An application per published record, scoped to the applicant or to an organisation whose members
+hold `org.applications.manage`. A checklist built only from the record's own stated requirements,
+fingerprinted so later edits to the record are reported as drift instead of silently rewriting the
+applicant's work, plus applicant tasks labelled as theirs. Deadlines shown in the provider's own
+timezone. Private document uploads validated by content signature and stored outside the web root,
+with versioning and deletion that removes the bytes. A status model that separates internal
+preparation from recorded outcomes, and refuses to record a submission without the applicant's own
+date and provider reference. An application-scoped AURIELA assistant that drafts, never submits.
+See `docs/WORKSPACE.md`.
+
+Deliberate limits carried forward: no submission integration of any kind, no malware scanning (the
+interface says so), no scheduled reminders (`notifications` is a table with no sender yet), and no
+per-application reviewer assignment — that arrives with milestone 9.
 
 ### 9 — Organisation and administration
 

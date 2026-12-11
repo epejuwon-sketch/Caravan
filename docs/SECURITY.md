@@ -218,18 +218,26 @@ narrow and enforced in one place — `publishedConditions` in `repository.ts`:
 - The detail page shows provenance (source name, last verified date, official link) and states
   explicitly that CARAVAN does not submit applications or process payments.
 
-## 8. File uploads (milestone 8)
+## 8. File uploads
 
-Boundaries defined now:
+Implemented in milestone 8:
 
-- Metadata only in `documents`; bytes go to object storage with server-generated keys.
-- Maximum 25 MiB enforced in the database and at the upload boundary.
-- Allow-list of MIME types and extension checks; content sniffing before storage.
-- Virus/malware scan before a document becomes downloadable (`quarantined` status exists).
-- Downloads served through an authorised handler or short-lived signed URLs; never a public bucket.
-- Original filenames are never used as storage keys.
+- Metadata only in `documents`; bytes are written to `DOCUMENT_STORAGE_DIR`, which
+  `getStorageRoot` refuses to resolve inside the public web root.
+- Maximum 25 MiB enforced in the database and at the upload boundary (server action body limit 26 MB).
+- Allow-list of extensions, declared-type matching, and content sniffing of the first bytes before
+  anything is written. HTML, SVG and JavaScript are refused because a browser would execute them.
+- Storage keys are generated from the scope and a random UUID. `isValidStorageKey` rejects traversal,
+  absolute paths and free-form names, so an uploaded filename never influences a path.
+- Downloads are served through `/api/documents/[id]/download` after the same permission check as the
+  page, with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` and
+  `Cache-Control: private, no-store`. There is no public bucket and no unsigned URL.
+- Deleting a document or an application removes the stored bytes as well as the rows.
 
-Status: schema and limits exist; no upload endpoint is enabled.
+Not implemented, and stated in the interface: **no malware scanner is configured**. Uploads are
+stored unscanned and the upload form says so. `documents.status` still carries `quarantined` so a
+scanner can be introduced without a schema change, but nothing sets it today. Do not describe
+uploads as scanned until a scanner runs on every upload and gates downloadability.
 
 ## 9. Secrets and configuration
 

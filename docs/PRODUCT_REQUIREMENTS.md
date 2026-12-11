@@ -41,8 +41,12 @@ workflow layer between applicants and the organisations that fund them.
 - Saved opportunities with private notes.
 - Eligibility information held against the user or organisation.
 - Application tracking with status, internal deadlines and external references.
+- A checklist built from the record's own requirements, plus the applicant's own tasks.
 - Document organisation with metadata only in the database; file bytes in controlled storage.
-- Notifications and reminders.
+- Notifications and reminders (the table exists; no sender is wired up yet).
+
+CARAVAN does not submit applications on a user's behalf. A submission can only be recorded by the
+applicant, with the date they submitted and the reference the provider gave them.
 
 ### C. Organisation administration (milestones 2, 9)
 

@@ -6,6 +6,7 @@ import { ExplainMatchForm, SaveMatchForm } from '@/components/matches/match-acti
 import { SaveOpportunityButton } from '@/components/matches/save-opportunity-button';
 import { Badge } from '@/components/ui/badge';
 import { VerificationBadge } from '@/components/verification-badge';
+import { StartApplicationPanel } from '@/components/workspace/start-panel';
 import { formatDeadlineWithZone, formatTimestamp } from '@/lib/datetime';
 import { formatAmountRange } from '@/lib/money';
 import { getAurielaAvailability } from '@/modules/auriela/contract';
@@ -269,6 +270,11 @@ export default async function MatchDetailPage({ params }: { params: Promise<{ sl
             </p>
           )}
         </div>
+      </section>
+
+      <section className="space-y-3 rounded-sm border border-line bg-ink-900/60 p-5">
+        <h2 className="font-display text-lg text-cream">Prepare an application</h2>
+        <StartApplicationPanel slug={opportunity.slug} />
       </section>
 
       <p className="text-xs text-muted">

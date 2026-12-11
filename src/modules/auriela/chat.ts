@@ -5,6 +5,7 @@ import { recordAuditEvent } from '@/modules/audit/audit';
 import {
   AURIELA_LIMITS,
   getAurielaAvailability,
+  type ApplicationContext,
   type AurielaProviderFailureCode,
   type FundingIntelligenceProvider,
   type MatchContext,
@@ -66,6 +67,11 @@ export type AnswerQuestionInput = {
    * programme, and the evaluation is passed to the model as authoritative.
    */
   matchContext?: MatchContext | null;
+  /**
+   * Set when the user is working inside one of their own applications. Only the
+   * application the actor may read is loaded, and the record is fetched by id.
+   */
+  applicationContext?: ApplicationContext | null;
 };
 
 function failure(
@@ -163,8 +169,10 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
 
   await appendUserMessage(input.db, { conversationId, content: question, now });
 
-  const retrieval = input.matchContext
-    ? await retrieveForMatch(input.db, input.matchContext, now)
+  const pinnedOpportunityId =
+    input.matchContext?.opportunityId ?? input.applicationContext?.opportunityId;
+  const retrieval = pinnedOpportunityId
+    ? await retrieveForRecord(input.db, pinnedOpportunityId, now)
     : await retrieveOpportunities(input.db, question, { now });
 
   const result = await activeProvider.answer(
@@ -179,6 +187,7 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
       records: retrieval.records,
       noMatches: !retrieval.matched,
       matchContext: input.matchContext ?? null,
+      applicationContext: input.applicationContext ?? null,
     },
   );
 
@@ -241,13 +250,16 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
   return { ok: true, conversationId, message, retrieval };
 }
 
-/** A match explanation is grounded in exactly the record being evaluated. */
-async function retrieveForMatch(
+/**
+ * A match explanation or an application answer is grounded in exactly the record
+ * the user is working on, so it cannot drift to another programme.
+ */
+async function retrieveForRecord(
   db: AppDatabase,
-  matchContext: MatchContext,
+  opportunityId: string,
   now: Date,
 ): Promise<RetrievalOutcome> {
-  const record = await retrieveOpportunityRecord(db, matchContext.opportunityId, { now });
+  const record = await retrieveOpportunityRecord(db, opportunityId, { now });
   return {
     records: record ? [record] : [],
     matched: record !== null,

@@ -14,14 +14,14 @@ an integration or metric that does not exist.
 
 ## Current status
 
-Milestones 1–7 of 15 complete. What exists today:
+Milestones 1–8 of 15 complete. What exists today:
 
 | Area                                                | State                                                                                                                                |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Public discovery catalogue (verified records only)  | Implemented, reads from PostgreSQL                                                                                                   |
 | Full-text search, 13 filters, 6 sort orders, paging | Implemented over a generated `tsvector` + GIN index; shareable URLs                                                                  |
 | Opportunity detail with source attribution          | Implemented, with an explicit "not stated in this record" panel                                                                      |
-| Domain model (33 tables) and migrations             | Implemented and tested                                                                                                               |
+| Domain model (34 tables) and migrations             | Implemented and tested; a fresh database applies every migration in one transaction                                                  |
 | Permission model and organisation isolation guards  | Implemented and tested                                                                                                               |
 | Accounts, sessions, email verification, reset       | Implemented; email delivery is **not configured** yet                                                                                |
 | Organisations, memberships, invitations, roles      | Implemented                                                                                                                          |
@@ -37,6 +37,10 @@ Milestones 1–7 of 15 complete. What exists today:
 | Eligibility matching and recommendations            | Implemented at `/matches`: per-requirement verdicts, coverage score, honest unknowns, opt-in conflicts                               |
 | Saved matches                                       | Implemented; stored per profile and opportunity, audited                                                                             |
 | AURIELA match explanations                          | Implemented: explains the stored evaluation without recalculating it; needs a configured provider                                    |
+| Application workspace                               | Implemented at `/workspace`: applications, checklists from the record's requirements, deadlines, status history                      |
+| Document uploads                                    | Implemented: validated by content signature, stored outside `public/`, private downloads; **no malware scanner configured**          |
+| Submission recording                                | Implemented as the applicant's own record; **CARAVAN never submits an application** and says so                                      |
+| Deadline reminders and notifications                | Table only; **no scheduler or sender** (milestone 9)                                                                                 |
 | Full administration console (users, reviewers)      | **Not implemented** (milestone 9)                                                                                                    |
 | Billing and subscriptions                           | Plan architecture only; **no billing, nothing purchasable**                                                                          |
 | A.E. integration                                    | Contract documented only; **no connection**                                                                                          |
@@ -167,6 +171,8 @@ docs/                       Product, architecture, data, security, integration, 
 - [Data model](docs/DATA_MODEL.md)
 - [Security and data handling](docs/SECURITY.md)
 - [A.E. integration contract](docs/AE_INTEGRATION_CONTRACT.md)
+- [Eligibility matching](docs/ELIGIBILITY.md)
+- [Application workspace](docs/WORKSPACE.md)
 - [Ingestion and source provenance](docs/INGESTION.md)
 - [15-prompt roadmap](docs/ROADMAP_15_PROMPTS.md)
 - [Engineering rules](AGENTS.md)

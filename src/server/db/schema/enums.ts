@@ -242,12 +242,33 @@ export const verificationResult = pgEnum('verification_result', ['pending', 'pas
 export const applicationStatus = pgEnum('application_status', [
   'draft',
   'preparing',
+  'ready_for_review',
   'submitted',
   'under_review',
   'shortlisted',
   'awarded',
   'rejected',
   'withdrawn',
+  'archived',
+]);
+
+/** Where a checklist item came from. Never inferred at render time. */
+export const checklistSource = pgEnum('checklist_source', [
+  'opportunity_requirement',
+  'applicant_task',
+  'caravan_suggestion',
+]);
+
+export const documentCategory = pgEnum('document_category', [
+  'business_registration',
+  'financial',
+  'tax',
+  'legal',
+  'identification',
+  'technical_proposal',
+  'certificate',
+  'reference',
+  'other',
 ]);
 
 export const documentStatus = pgEnum('document_status', [
@@ -292,6 +313,8 @@ export type VerificationMethod = (typeof verificationMethod.enumValues)[number];
 export type VerificationResult = (typeof verificationResult.enumValues)[number];
 export type ApplicationStatus = (typeof applicationStatus.enumValues)[number];
 export type DocumentStatus = (typeof documentStatus.enumValues)[number];
+export type ChecklistSource = (typeof checklistSource.enumValues)[number];
+export type DocumentCategory = (typeof documentCategory.enumValues)[number];
 export type NotificationChannel = (typeof notificationChannel.enumValues)[number];
 export type ActorType = (typeof actorType.enumValues)[number];
 export type SubscriptionTier = (typeof subscriptionTier.enumValues)[number];

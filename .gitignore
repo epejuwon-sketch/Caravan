@@ -37,3 +37,6 @@ next-env.d.ts.bak
 *.sqlite
 *.sqlite3
 .drizzle/
+
+# local document storage
+/.storage/

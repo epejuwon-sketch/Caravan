@@ -31,6 +31,8 @@ export default defineConfig({
       ALLOW_EMAIL_OUTBOX: 'true',
       NEXT_PUBLIC_APP_URL: BASE_URL,
       IP_HASH_SALT: 'playwright-e2e-salt',
+      // Uploads must land outside public/ and outside the repository's own storage.
+      DOCUMENT_STORAGE_DIR: '.storage/e2e-documents',
     },
     timeout: 300_000,
     stdout: 'ignore',

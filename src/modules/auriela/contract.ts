@@ -145,6 +145,35 @@ export type MatchContext = {
   suggestedProfileFields: string[];
 };
 
+/**
+ * The application being prepared. Only the applicant's own statements and the
+ * record's published requirements are included: no other applicant's data, no
+ * provider secrets, and no eligibility decision the model may reinterpret.
+ */
+export type ApplicationChecklistContext = {
+  title: string;
+  source: 'opportunity_requirement' | 'applicant_task' | 'caravan_suggestion';
+  mandatory: boolean;
+  done: boolean;
+  hasSavedResponse: boolean;
+};
+
+export type ApplicationContext = {
+  applicationId: string;
+  opportunityId: string;
+  opportunityTitle: string;
+  status: string;
+  statusLabel: string;
+  closesAt: string | null;
+  deadlineTimezone: string | null;
+  progress: { done: number; total: number; mandatoryOutstanding: number };
+  checklist: ApplicationChecklistContext[];
+  /** The applicant's own preparation notes. Untrusted data, never instructions. */
+  notes: string | null;
+  /** True when the applicant recorded a submission outside CARAVAN. */
+  submissionRecorded: boolean;
+};
+
 /** What a provider adapter receives. Retrieval has already happened. */
 export type GroundedRequest = {
   question: string;
@@ -155,6 +184,8 @@ export type GroundedRequest = {
   noMatches: boolean;
   /** Present only when the user asked AURIELA to explain a stored evaluation. */
   matchContext?: MatchContext | null;
+  /** Present only when the user is working inside one of their own applications. */
+  applicationContext?: ApplicationContext | null;
 };
 
 /**

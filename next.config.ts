@@ -26,6 +26,13 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    serverActions: {
+      // Matches the 25 MiB document limit plus form overhead. The upload policy
+      // rejects anything larger before it is written.
+      bodySizeLimit: '26mb',
+    },
+  },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

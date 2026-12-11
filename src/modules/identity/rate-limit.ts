@@ -31,6 +31,11 @@ export const RATE_LIMITS = {
   // Profile writes are cheap but audited; the limit exists to bound abuse.
   profileUpdate: { name: 'profile.update', limit: 30, windowMs: 60 * MINUTE },
   eligibilityRefresh: { name: 'eligibility.refresh', limit: 20, windowMs: 60 * MINUTE },
+  // Application and document writes are audited; the limits bound accidental
+  // double submits and abusive loops without getting in the way of real work.
+  applicationCreate: { name: 'application.create', limit: 20, windowMs: 60 * MINUTE },
+  applicationWrite: { name: 'application.write', limit: 120, windowMs: 60 * MINUTE },
+  documentUpload: { name: 'document.upload', limit: 30, windowMs: 60 * MINUTE },
   aurielaConversationCreate: {
     name: 'auriela.conversation.create',
     limit: 15,

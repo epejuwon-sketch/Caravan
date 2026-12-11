@@ -310,9 +310,31 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
     values the applicant entered.
   - AURIELA explains the stored evaluation; it never decides eligibility. Keep the `EVALUATION`
     block authoritative and keep `sanitizeUntrustedText` stripping frame markers.
-- Next: milestone 8 — application workspace, deadlines and document management, extending
-  `src/modules/workspace/*` and the existing `applications`/`documents` tables, and reusing the
-  profile and match services rather than a parallel applicant store.
+- Milestone 8 complete: application workspace. Applications, checklists built from the record's own
+  requirements, deadline tracking, private document uploads and an application-scoped AURIELA
+  assistant. See `docs/WORKSPACE.md`.
+- Milestone 8 conventions future work must keep:
+  - CARAVAN never submits an application and never says one was submitted. Recording a submission
+    requires the applicant's own date and provider reference; `planStatusChange` refuses otherwise
+    and the interface states "CARAVAN did not submit this application".
+  - `allowedNextStatuses` offers every structurally reachable status, including `submitted`, because
+    the form is where the applicant supplies the evidence. Enforcing the evidence rule belongs in
+    `planStatusChange`, not in the list the UI renders.
+  - A checklist item records where it came from (`opportunity_requirement`, `applicant_task`,
+    `caravan_suggestion`) and is fingerprinted from the requirement text. Never silently reword or
+    delete an applicant's item: drift is reported next to it.
+  - Exclusions are rules about who must not apply, not tasks. `buildChecklistDrafts` skips them.
+  - Uploads are validated by content signature, not by the browser's declared type, and stored
+    outside `public/` under a generated key. `getStorageRoot` refuses a servable directory. Files
+    are not malware-scanned: say so in the interface rather than implying otherwise.
+  - Every application read goes through `findAccessibleApplication`, which re-reads membership from
+    the database. A changed identifier must resolve to nothing, not to someone else's record.
+  - Migration DDL must not reference an enum value added in the same migration file: the migrator
+    runs pending migrations in one transaction, so `ALTER TYPE ... ADD VALUE` cannot be used by an
+    index or check created alongside it. Use a column predicate (`archived_at is null`) or a
+    `::text` comparison in checks.
+- Next: milestone 9 — organisation dashboards, reviewer tools and administration, building on the
+  organisation scoping already in `src/modules/workspace/applications.ts` (`canManage` per scope).
 - Deliberately absent until their milestones: billing, provider portals, A.E. integration, full
   administration console.
 

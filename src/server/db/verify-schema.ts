@@ -3,6 +3,7 @@ import { getDb, isDatabaseConfigured } from './client';
 
 const EXPECTED_TABLES = [
   'applicant_profiles',
+  'application_checklist_items',
   'applications',
   'auriela_conversations',
   'auriela_messages',

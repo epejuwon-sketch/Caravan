@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button-link';
 import { VerificationBadge } from '@/components/verification-badge';
+import { StartApplicationPanel } from '@/components/workspace/start-panel';
 import { formatAmountRange, formatDate } from '@/lib/money';
 import { formatDeadlineWithZone } from '@/lib/datetime';
 import { loadOpportunity } from '@/modules/opportunities/catalogue';
@@ -428,6 +429,10 @@ export default async function OpportunityDetailPage({ params }: RouteParams) {
                 Opens the provider&apos;s own website in a new tab. CARAVAN does not submit
                 applications and does not process payments.
               </p>
+            </div>
+            <div className="mt-5 border-t border-line pt-5">
+              <h2 className="mb-3 eyebrow">Prepare in your workspace</h2>
+              <StartApplicationPanel slug={opportunity.slug} />
             </div>
           </div>
 
