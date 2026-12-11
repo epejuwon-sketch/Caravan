@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { emailVerificationTokens, passwordResetTokens, users } from '@/server/db/schema';
 import type { UserStatus } from '@/server/db/schema/enums';
 import type { AppDatabase } from '@/server/db/types';
+import { appBaseUrl } from '@/lib/app-url';
 import { recordAuditEvent } from '@/modules/audit/audit';
 import {
   buildEmailBody,
@@ -47,10 +48,6 @@ export type AuthEnvironment = Record<string, string | undefined>;
 const INVALID_CREDENTIALS_MESSAGE = 'Email or password is incorrect.';
 const GENERIC_RESET_MESSAGE =
   'If an account exists for that address, a reset link has been created. Check your inbox and spam folder.';
-
-function appUrl(env: AuthEnvironment): string {
-  return (env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
-}
 
 function emailFingerprint(email: string): string {
   return hashToken(email.trim().toLowerCase());
@@ -229,7 +226,7 @@ async function issueEmailVerification(
     expiresAt,
   });
 
-  const link = `${appUrl(input.env)}/verify-email?token=${encodeURIComponent(token)}`;
+  const link = `${appBaseUrl(input.env)}/verify-email?token=${encodeURIComponent(token)}`;
 
   const delivery = await sendEmail(
     db,
@@ -566,7 +563,7 @@ export async function requestPasswordReset(
       requestedIpHash: input.ipHash ?? null,
     });
 
-    const link = `${appUrl(env)}/reset-password?token=${encodeURIComponent(token)}`;
+    const link = `${appBaseUrl(env)}/reset-password?token=${encodeURIComponent(token)}`;
     delivery = await sendEmail(
       db,
       {

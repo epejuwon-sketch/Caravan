@@ -414,10 +414,34 @@ idempotency records and rate-limit buckets.
   counts. A dry run writes nothing.
 - Covered by `tests/integration/maintenance.test.ts`, including the dry-run and batch-size paths.
 
+## 14d. Release audit findings (milestone 15)
+
+- `/api/health` is the one deliberately unauthenticated JSON endpoint outside the public catalogue.
+  It answers with process and database state only — no host, build id, version, credential or table
+  name — and returns 503 when a configured database stops answering so a load balancer can stop
+  routing to it. An unconfigured database returns 200 with `unconfigured`, because that is a real
+  supported state, not a fault. `tests/e2e/security.spec.ts` asserts the shape and that none of
+  `password`, `postgres://`, `secret` or `token` appear in the body.
+- Absolute links (verification, reset, invitation, payment return) now come from one helper,
+  `src/lib/app-url.ts`. The previous billing path read a second variable, `APP_URL`, which no
+  deployment sets: a payer would have been returned to `localhost` after checkout.
+  `tests/unit/app-url.test.ts` fails if a second variable name reappears anywhere in `src/`.
+- Anonymous probes against the production build (recorded in
+  [RELEASE_READINESS.md](RELEASE_READINESS.md)): every `/admin`, `/provider`, `/workspace`,
+  `/matches`, `/billing` and `/notifications` route redirects to sign-in; `/api/v1/*` returns 401
+  for both a missing and a forged token; the payment webhook returns 503 `not_configured` while no
+  provider is configured, so it accepts nothing at all.
+- Accepted residual risk: four moderate `npm audit` advisories, all dev-only, all from
+  `esbuild ≤ 0.24.2` reached through `drizzle-kit`. The advisory concerns a local dev server being
+  reachable from a website; it is not in the production dependency tree (`npm audit --omit=dev`
+  reports zero). Downgrading `drizzle-kit` would break migration generation, so this waits for an
+  upstream release.
+
 ## 15. Open security decisions
 
 - Identity provider and password policy for milestone 2.
 - Object storage provider and malware scanning service for milestone 8.
 - Retention and deletion periods for documents and audit events.
 - CSP report-only monitoring window before enforcing `report-uri` collection.
-- Penetration test scope before launch (milestone 15).
+- Penetration test scope before launch (milestone 15) — an independent test has **not** been run;
+  this milestone's evidence is internal audit and probing only.

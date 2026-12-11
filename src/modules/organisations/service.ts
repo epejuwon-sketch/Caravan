@@ -8,6 +8,7 @@ import {
 } from '@/server/db/schema';
 import type { OrganisationMemberRole, OrganisationType } from '@/server/db/schema/enums';
 import type { AppDatabase } from '@/server/db/types';
+import { appBaseUrl } from '@/lib/app-url';
 import { recordAuditEvent } from '@/modules/audit/audit';
 import { buildEmailBody, sendEmail, type EmailDelivery } from '@/modules/notifications/email';
 import {
@@ -553,7 +554,7 @@ export async function inviteMember(
     throw error;
   }
 
-  const baseUrl = (env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+  const baseUrl = appBaseUrl(env);
   const link = `${baseUrl}/invitations/${encodeURIComponent(token)}`;
 
   const delivery = await sendEmail(

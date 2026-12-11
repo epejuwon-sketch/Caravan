@@ -18,6 +18,7 @@ import {
 } from '@/modules/billing/access';
 import { reconcilePaymentAttempt } from '@/modules/billing/payments/webhooks';
 import { resolvePaymentProvider } from '@/modules/billing/payments/config';
+import { appBaseUrl } from '@/lib/app-url';
 import type { BillingInterval } from '@/server/db/schema/enums';
 import { DATABASE_UNAVAILABLE_RESULT, field, guardCsrf, tryGetDb } from './helpers';
 
@@ -82,7 +83,7 @@ export async function startCheckoutAction(
       planCode,
       interval,
       email: viewer.user.email,
-      callbackUrl: `${process.env.APP_URL?.replace(/\/+$/, '') ?? 'http://localhost:3000'}/billing/checkout/return`,
+      callbackUrl: `${appBaseUrl()}/billing/checkout/return`,
       now: new Date(),
       supersedesSubscriptionId: supersedes || null,
       ipHash: meta.ipHash,

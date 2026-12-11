@@ -162,6 +162,10 @@ test.describe('billing', () => {
     await expect(page.getByRole('heading', { name: 'Your plan', exact: true })).toBeVisible();
     await expect(page.getByText('Payments are not enabled in this environment')).toBeVisible();
     await expect(page.getByText('No subscription is in force')).toBeVisible();
+    // Usage ceilings are read by people, so raw plan keys must never appear.
+    await expect(page.getByText('Saved opportunities', { exact: true })).toBeVisible();
+    await expect(page.locator('body')).not.toContainText('savedOpportunities');
+    await expect(page.locator('body')).not.toContainText('aurielaMessagesPerMonth');
 
     await page.goto('/billing/plans');
     await expect(page.getByRole('button', { name: 'Continue to payment' })).toBeVisible();

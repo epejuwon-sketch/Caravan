@@ -8,7 +8,12 @@ import { ButtonLink } from '@/components/ui/button-link';
 import { FormSection } from '@/components/ui/field';
 import { formatMinorUnits } from '@/lib/money';
 import { selfBillingScope } from '@/modules/billing/access';
-import { entitlementLabel, subscriptionStatusLabel } from '@/modules/billing/labels';
+import {
+  entitlementLabel,
+  formatLimit,
+  limitLabel,
+  subscriptionStatusLabel,
+} from '@/modules/billing/labels';
 import { loadBillingOverview } from '@/modules/billing/overview';
 import { loadViewer } from '@/modules/identity/current-user';
 import { getDb } from '@/server/db/client';
@@ -53,9 +58,7 @@ export default async function BillingPage() {
             <Badge variant={effective.fromSubscription ? 'positive' : 'muted'}>
               {subscriptionStatusLabel(subscription.status)}
             </Badge>
-          ) : (
-            <Badge>Free</Badge>
-          )}
+          ) : null}
           {subscription?.cancelAtPeriodEnd ? (
             <Badge variant="warning">Ends at period end</Badge>
           ) : null}
@@ -125,8 +128,8 @@ export default async function BillingPage() {
         <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-3">
           {Object.entries(effective.limits).map(([key, value]) => (
             <div key={key}>
-              <dt className="text-xs text-muted">{entitlementLabel(key)}</dt>
-              <dd className="text-cream">{value === null ? 'Unlimited' : value}</dd>
+              <dt className="text-xs text-muted">{limitLabel(key)}</dt>
+              <dd className="text-cream">{formatLimit(value)}</dd>
             </div>
           ))}
         </dl>

@@ -1,6 +1,19 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('transport and browser hardening', () => {
+  test('health endpoint answers a probe without leaking internals', async ({ request }) => {
+    const response = await request.get('/api/health');
+    expect(response.status()).toBe(200);
+    expect(response.headers()['cache-control']).toBe('no-store');
+    const body = (await response.json()) as { status: string; checks: { database: string } };
+    expect(body.status).toBe('ok');
+    expect(['ok', 'unconfigured']).toContain(body.checks.database);
+    const raw = JSON.stringify(body).toLowerCase();
+    for (const leak of ['password', 'postgres://', 'postgresql://', 'secret', 'token']) {
+      expect(raw).not.toContain(leak);
+    }
+  });
+
   test('serves a nonce-based policy and the usual security headers', async ({ request }) => {
     const response = await request.get('/');
     expect(response.status()).toBe(200);

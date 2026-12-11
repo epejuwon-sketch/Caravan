@@ -47,7 +47,8 @@ Browser ──HTTP──▶ Next.js (App Router, server components)
   components.
 - `src/components/*` is presentation only: props in, markup out, no queries and no authorisation
   decisions.
-- `src/lib/*` is framework-free (money, dates) and safe to import anywhere.
+- `src/lib/*` is framework-free (money, dates, the app's own absolute URL) and safe to import
+  anywhere. `src/lib/app-url.ts` is the only place the origin for self-built links is chosen.
 - `src/server/db/*` owns the schema, the connection pool and migrations.
 
 ## 4. Module boundaries
@@ -356,6 +357,18 @@ added on speculation. The one real defect the measurement exposed was an N+1 on 
 integrations list: two count queries per principal. It now issues two grouped queries
 (`countClientActivity`), which took the 301-principal page from 110 ms to 2.8 ms.
 
+## 8b. Operational surfaces (milestone 15)
+
+- `GET /api/health` is the probe a load balancer or uptime monitor polls. It is unauthenticated and
+  deliberately minimal: `{"status":"ok|unavailable","checks":{"database":"ok|unconfigured|unavailable"}}`,
+  `no-store`, 200 when the process answers, 503 when a configured database does not. It never names
+  the host, the build or a credential. An unconfigured database is a 200, because the app is
+  designed to run honestly without one.
+- The authenticated `/api/v1/health` remains the _integration_ health endpoint: it reports the state
+  of a specific principal and is part of the A.E. contract, not infrastructure monitoring.
+- `npm run maintenance:run` is the scheduled upkeep job (expiry, stale verification, expired
+  sessions, tokens, nonces, idempotency rows, rate-limit buckets). It is safe to run repeatedly.
+
 ## 9. Verification evidence
 
 Milestone 1: 63 unit tests, 15 database integration tests, 9 browser tests without a database,
@@ -381,3 +394,11 @@ lifecycle, password reset, email verification, rate limiting, platform roles, or
 isolation, invitations, role rules, owner protection), plus 7 browser tests covering registration,
 sign-in, sign-out, cross-organisation denial, invitation binding, last-owner protection and
 "sign out everywhere".
+
+Milestone 15 is the release audit: every gate re-run from a clean tree (65 test files / 873 unit and
+integration tests, 71 browser tests plus 4 against a stubbed AURIELA provider, production build),
+the schema rebuilt from an empty database and inspected directly (59 tables, 148 validated foreign
+keys, zero orphans, 112 check constraints, 194 indexes of which 101 unique, every table with a
+primary key), and anonymous probes against the running production build. The full evidence table,
+the defects fixed and the remaining external dependencies are in
+[RELEASE_READINESS.md](RELEASE_READINESS.md).

@@ -10,6 +10,7 @@ import { RangeFilter } from '@/components/analytics/range-filter';
 import { Badge } from '@/components/ui/badge';
 import { FormSection } from '@/components/ui/field';
 import { loadOrganisationAnalytics } from '@/modules/analytics/organisation';
+import { limitLabel } from '@/modules/billing/labels';
 import { rangeFromSearchParams, type SearchParams } from '@/modules/analytics/params';
 import { loadViewer } from '@/modules/identity/current-user';
 import { getDb } from '@/server/db/client';
@@ -216,7 +217,7 @@ export default async function OrganisationAnalyticsPage({
           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
             {Object.entries(entitlements.limits).map(([key, value]) => (
               <div key={key}>
-                <dt className="text-xs text-muted">{key.replace(/_/g, ' ')}</dt>
+                <dt className="text-xs text-muted">{limitLabel(key)}</dt>
                 <dd className="text-cream">
                   {value === null ? 'Not limited' : formatCount(value)}
                 </dd>

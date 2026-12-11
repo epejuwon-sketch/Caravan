@@ -208,10 +208,24 @@ OAuth client-credentials flow, no outbound webhooks, and no refresh tokens. See
 Nonce-based CSP, rate limiting everywhere, performance budgets, accessibility audit, responsive
 polish, CI automation, dependency and secret scanning.
 
-### 15 — Launch readiness
+### 15 — Launch readiness (complete)
 
 Full-system audit, security review and remediation, performance verification, data-quality review,
 operational runbooks, go/no-go decision with evidence.
+
+Delivered: every gate re-run from a clean tree; the schema rebuilt from an empty database and
+inspected directly (59 tables, 148 validated foreign keys, zero orphans, 112 check constraints, 194
+indexes of which 101 unique, every table with a primary key); anonymous probes against a production
+build (privileged routes redirect, `/api/v1/*` returns 401 for missing and forged tokens, the
+payment webhook accepts nothing while unconfigured); a live preview walked as a visitor and as a
+real registered account at phone and desktop widths; and four release-blocking defects fixed (a
+second app-URL variable in the payment return path, raw camelCase plan keys shown on `/billing` and
+on organisation analytics, and no operational health endpoint). `TRUSTED_PROXY_HOPS` is now
+documented in `.env.example`.
+
+The go/no-go decision, the evidence table and the remaining external dependencies are in
+[RELEASE_READINESS.md](RELEASE_READINESS.md). The next programme (OLAJI — security and fraud
+prevention) extends this tree; it does not rebuild it.
 
 ## Standing rules for every milestone
 

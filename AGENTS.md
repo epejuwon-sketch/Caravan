@@ -46,6 +46,7 @@ npm run db:verify      # confirm the live schema has all expected tables
 npm run auth:bootstrap-owner -- owner@example.com  # grant platform owner (audited, CLI only)
 npm run maintenance:run -- [--dry-run] [--batch 200]  # scheduled upkeep: expiry + purge of stale rows
 npm run verify         # format:check + lint + typecheck + test + build
+curl /api/health       # unauthenticated liveness/readiness: process + database state only
 ```
 
 Full verification before finishing a milestone:
@@ -482,7 +483,26 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   by a static test, Paystack checkout URL allowlist, nonce-based CSP (`src/modules/security/csp.ts`,
   `src/proxy.ts`), route-level integration API tests, batched integration counts (N+1 removed), and
   the scheduled upkeep job (`src/modules/operations/maintenance.ts`, `npm run maintenance:run`).
-- Next: milestone 15 — full-system audit, release verification and launch-readiness decision.
+- Milestone 15 complete: release audit. Every gate re-run from a clean tree, schema rebuilt from
+  empty and inspected directly (59 tables, 148 validated foreign keys, zero orphans, 112 check
+  constraints, 101 unique indexes), anonymous probes against a production build, and a live preview
+  walked as a visitor and as a real account. Evidence and the release decision live in
+  `docs/RELEASE_READINESS.md`; keep that document current rather than adding a second status page.
+- Milestone 15 conventions future work must keep:
+  - `src/lib/app-url.ts` is the only place an absolute link origin is chosen. Do not read
+    `NEXT_PUBLIC_APP_URL` in a page, action or service; `tests/unit/app-url.test.ts` fails if a
+    second variable name appears.
+  - `/api/health` stays quiet: process and database state only, no host, build id or credential, and
+    503 when a configured database does not answer. It is public by design; do not add detail to it
+    that would help reconnaissance.
+  - User-facing limits and entitlements go through `limitLabel` / `formatLimit` /
+    `entitlementLabel` in `src/modules/billing/labels.ts`. Raw plan keys are camelCase and a
+    `replace(/_/g, ' ')` will not humanise them.
+  - `TRUSTED_PROXY_HOPS` must match the real proxy chain. Setting it too low lets a caller choose
+    its own rate-limit identity through `X-Forwarded-For`.
+- Deliberately absent until they are genuinely available: live payments (`LIVE_MODE_SUPPORTED` is
+  false), an email provider, an AURIELA provider, a malware scanner, object storage, hosted CI, and
+  any A.E. deployment. Report them as absent, never as pending or "coming soon".
 - Deliberately absent until their milestones: live payments, an A.E. deployment actually connected,
   outbound webhooks, OAuth client-credentials, refresh tokens.
 

@@ -14,7 +14,9 @@ an integration or metric that does not exist.
 
 ## Current status
 
-Milestones 1–13 of 15 complete. What exists today:
+All 15 milestones are complete. The release audit, its evidence and the remaining external
+dependencies are recorded in [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md). What exists
+today:
 
 | Area                                                | State                                                                                                                                                                   |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -48,6 +50,7 @@ Milestones 1–13 of 15 complete. What exists today:
 | Billing and subscriptions                           | Implemented: 7 plans, entitlements, invoices, payment attempts, webhooks; **no payment provider configured, live charging refused**                                     |
 | Analytics and reporting                             | Implemented at `/analytics` and `/admin/analytics`: scoped reports, CSV exports, data-quality findings; finance is owner-only                                           |
 | A.E. integration boundary                           | Implemented at `/admin/integrations` and `/api/v1/*`: principals, hashed tokens, capability allowlist, human approval, kill switch; **no A.E. deployment is connected** |
+| Operational health probe                            | Implemented at `/api/health`: unauthenticated, reports process and database state only, 503 when a configured database stops answering                                  |
 
 The home page status panel reports these states from the running system, not from static copy.
 
@@ -152,6 +155,7 @@ src/
     admin/billing           platform billing console (owner only)
     billing/                plans, subscription, invoices, checkout return
     api/webhooks/payments   signed provider webhook endpoint
+    api/health              unauthenticated liveness/readiness probe
     opportunities/(catalogue) list page + its loading boundary
     opportunities/[slug]    opportunity detail
     actions/                server actions (CSRF check → module service)
@@ -190,6 +194,7 @@ docs/                       Product, architecture, data, security, integration, 
 - [Ingestion and source provenance](docs/INGESTION.md)
 - [Provider, institutional and partner portals](docs/PROVIDERS.md)
 - [Subscriptions and billing](docs/BILLING.md)
+- [Release readiness audit](docs/RELEASE_READINESS.md)
 - [15-prompt roadmap](docs/ROADMAP_15_PROMPTS.md)
 - [Engineering rules](AGENTS.md)
 
