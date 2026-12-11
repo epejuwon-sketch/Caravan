@@ -84,6 +84,25 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
 - **Two histories.** Every staff mutation writes `opportunity_revisions` (domain history) and
   `audit_events` (security trail) in the same call. Do not add one without the other.
 
+### Commercial rules (pricing, allowances, usage)
+
+- `src/modules/billing/plans.ts` is the single source of plan prices, descriptions, entitlements and
+  `limits`. A price or allowance change is an edit there **plus** the matching row update in
+  `drizzle/*_pricing_entitlements.sql`, **plus** an update to `tests/unit/pricing.test.ts`. The
+  database, the docs and the tests must never disagree.
+- Prices are integers in the currency's minor unit and are formatted only through
+  `formatMinorUnits()`. Never hardcode a formatted price in a component or a test fixture.
+- Allowances are enforced in the module that owns the records, inside the write transaction, under
+  `withUsageLock`. Never enforce a limit in a page, a component or an action wrapper.
+- Stocks are counted live (`countLiveUsage`); flows are counters in `usage_counters`. Do not add a
+  counter for something you can count, and do not add a live count for something that leaves no row.
+- A limit refusal is a typed outcome (`limit_reached` with `used`, `limit`, `upgradeTo`), never an
+  exception and never a silent truncation.
+- Public pricing must stay honest: no invented metric, no fake "most popular" claim that is not a
+  product decision, no CTA that implies checkout works when payments are disabled.
+- Anything a public form writes (`sales_enquiries`) is validated, rate limited and audited, and
+  creates no subscription, invoice or charge.
+
 ## 5. Security rules
 
 - Every mutating operation needs a permission check (`authorizePlatform` or
@@ -826,6 +845,13 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   - **Read-only means no form.** A member's settings page renders a notice, not a disabled form, and
     the service refuses the write anyway.
 
+- Commercial launch, milestone 1 (pricing and entitlements) complete: the plan catalogue carries the
+  approved prices (Starter ₦3,500, Pro ₦9,500, Business ₦25,000, Enterprise ₦75,000, Institutional
+  ₦150,000, Custom quoted) and the approved allowances; `/pricing` publishes them from the database;
+  every allowance is enforced in its owning module; `usage_counters`/`usage_events` meter flows and
+  `GET /api/account/usage` reports both stocks and flows; the Contact Sales form writes
+  `sales_enquiries` behind a rate limit. `drizzle/0023_pricing_entitlements.sql` updates existing
+  databases, so a deployed instance must run `npm run db:migrate` to see the new prices.
 - Deliberately absent until they are genuinely available: live payments (`LIVE_MODE_SUPPORTED` is
   false), an email provider, an AURIELA provider, a malware scanner, object storage, hosted CI, and
   any A.E. deployment. Report them as absent, never as pending or "coming soon".

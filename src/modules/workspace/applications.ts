@@ -36,6 +36,8 @@ import {
   type Actor,
 } from '@/modules/identity/permissions';
 import { consumeRateLimit, RATE_LIMITS, retryAfterMessage } from '@/modules/identity/rate-limit';
+import { applicationAllowance, resolvePlanContexts } from '@/modules/billing/allowances';
+import { countLiveUsage, withUsageLock } from '@/modules/billing/usage';
 import { loadProfile } from '@/modules/profiles/service';
 import { evaluateOpportunityBySlug, type MatchResult } from '@/modules/eligibility/recommend';
 import {
@@ -139,6 +141,14 @@ export type CreateApplicationOutcome =
       ok: false;
       code: 'no_profile' | 'not_found' | 'duplicate' | 'rate_limited' | 'invalid';
       message: string;
+    }
+  | {
+      ok: false;
+      code: 'limit_reached';
+      message: string;
+      used: number;
+      limit: number;
+      upgradeTo: string | null;
     };
 
 function authoriseCreate(actor: Actor, organisationId: string | null): void {
@@ -256,8 +266,32 @@ export async function createApplication(
   const requirements = await requirementsFor(db, opportunity.id);
   const drafts = buildChecklistDrafts(requirements);
 
+  const contexts = await resolvePlanContexts(db, {
+    userId: input.actor.userId,
+    organisationId,
+    now,
+  });
+  const allowance = applicationAllowance(contexts, input.actor.userId, organisationId, now);
+
   try {
-    const created = await db.transaction(async (tx) => {
+    const created = await withUsageLock(db, allowance.subject, async (tx) => {
+      // Counted inside the lock so two concurrent creates cannot both take the
+      // last slot on a shared organisation allowance.
+      const used = await countLiveUsage(tx, {
+        subject: allowance.subject,
+        metric: 'active_applications',
+      });
+      if (allowance.limit !== undefined && allowance.limit !== null && used >= allowance.limit) {
+        return {
+          ok: false as const,
+          code: 'limit_reached' as const,
+          message: `This plan tracks ${allowance.limit} active applications. Close or archive one, or move to a plan with more room.`,
+          used,
+          limit: allowance.limit,
+          upgradeTo: allowance.planCode,
+        };
+      }
+
       const [application] = await tx
         .insert(applications)
         .values({
@@ -291,6 +325,9 @@ export async function createApplication(
 
       return application!;
     });
+
+    // The transaction returns either the new row or the refusal, never both.
+    if ('ok' in created) return created;
 
     await recordAuditEvent(db, {
       actorType: 'user',

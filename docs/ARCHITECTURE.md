@@ -242,18 +242,24 @@ Decisions worth knowing:
 
 `src/modules/billing/` is layered so no layer reaches past its neighbour:
 
-1. **Catalogue and rules** — `plans.ts`, `lifecycle.ts`, `entitlements.ts` are pure or
-   database-read-only. They decide what a plan is and what it grants.
+1. **Catalogue and rules** — `plans.ts`, `lifecycle.ts`, `entitlements.ts`, `capabilities.ts` are
+   pure or database-read-only. They decide what a plan is, what it grants and how each capability
+   is named in the interface.
 2. **Records** — `invoices.ts` and `subscriptions.ts` write invoices, attempts and subscription
    state. They take an actor and a scope, authorise first, and write an audit event in the same
    transaction.
 3. **Payments** — `payments/contract.ts` is the only interface the system uses. `paystack.ts` and
    `stub.ts` implement it; `config.ts` resolves one provider or a reason. `apply.ts` applies a
    verified transaction; `webhooks.ts` stores deliveries and reconciles.
-4. **Access** — `access.ts` scopes reads to a user or organisation, so pages cannot skip a check.
-5. **Surfaces** — `/billing`, `/billing/plans`, `/billing/invoices`, `/organisations/[slug]/billing`,
-   `/admin/billing` and `POST /api/webhooks/payments/[provider]`. Pages load through `overview.ts`
-   and mutate only through `billing-actions.ts`.
+4. **Allowances and usage** — `usage.ts` owns the counters and the concurrency guards;
+   `allowances.ts` decides whose counter a member's action draws from and exposes
+   `loadUsageSummary()`. Enforcement lives in the module that owns the records (saved
+   opportunities, applications, invitations, AURIELA), never in a UI component.
+5. **Access** — `access.ts` scopes reads to a user or organisation, so pages cannot skip a check.
+6. **Surfaces** — `/pricing` (public), `/billing`, `/billing/plans`, `/billing/invoices`,
+   `/organisations/[slug]/billing`, `/admin/billing`, `GET /api/account/usage` and
+   `POST /api/webhooks/payments/[provider]`. Pages load through `overview.ts` and mutate only
+   through `billing-actions.ts`. `enquiries.ts` handles the public Contact Sales form.
 
 The dependency direction is one-way: surfaces → access/services → payments → catalogue. Nothing in
 the catalogue knows about invoices, and the provider contract knows nothing about entitlements.

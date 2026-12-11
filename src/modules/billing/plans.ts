@@ -3,7 +3,12 @@ import type { AppDatabase } from '@/server/db/types';
 import { subscriptionPlans } from '@/server/db/schema';
 import type { BillingInterval, SubscriptionTier } from '@/server/db/schema/enums';
 
-export type PlanLimitKey = 'savedOpportunities' | 'organisationMembers' | 'aurielaMessagesPerMonth';
+/**
+ * Usage ceilings a plan carries. `null` means unlimited; a key that is absent
+ * from a plan's `limits` is treated as not granted (zero), never as unlimited.
+ */
+export type PlanLimitKey =
+  'savedOpportunities' | 'activeApplications' | 'aurielaTurnsPerMonth' | 'organisationSeats';
 
 export type PlanLimitSet = Partial<Record<PlanLimitKey, number | null>>;
 
@@ -31,16 +36,34 @@ export type PlanDefinition = {
  * The commercial catalogue. `seedReferenceData` writes these rows; the database
  * is what the application reads, so an operator can adjust a price without a
  * code change. Prices are integer minor units (kobo) — never floats.
+ *
+ * This is the only place a price is written. The pricing page, the billing
+ * pages, checkout and the entitlement resolver all read the same rows.
  */
 export const PLAN_CATALOGUE: readonly PlanDefinition[] = [
   {
     code: 'free',
     tier: 'free',
     name: 'Free',
-    description: 'Public opportunity discovery and a personal workspace.',
-    features: ['Search every verified opportunity', 'Save a shortlist', 'Application workspace'],
-    entitlements: ['opportunity.discovery', 'workspace.applications'],
-    limits: { savedOpportunities: 10, organisationMembers: 0, aurielaMessagesPerMonth: 5 },
+    description: 'Start exploring.',
+    features: [
+      'Search every verified opportunity',
+      'Save a shortlist',
+      'Track a few applications',
+      'AURIELA starter questions',
+    ],
+    entitlements: [
+      'opportunity.discovery',
+      'opportunity.search.basic',
+      'workspace.personal',
+      'auriela.assistant',
+    ],
+    limits: {
+      savedOpportunities: 10,
+      activeApplications: 3,
+      aurielaTurnsPerMonth: 20,
+      organisationSeats: 1,
+    },
     monthlyPriceMinor: 0,
     yearlyPriceMinor: 0,
     currencyCode: 'NGN',
@@ -53,17 +76,28 @@ export const PLAN_CATALOGUE: readonly PlanDefinition[] = [
     code: 'starter',
     tier: 'starter',
     name: 'Starter',
-    description: 'For individuals actively preparing applications.',
-    features: ['Unlimited saved opportunities', 'Deadline reminders', 'Document library'],
+    description: 'For individuals.',
+    features: [
+      'Everything in Free',
+      'More saved opportunities and applications',
+      'Deadline reminders',
+      'Document library',
+    ],
     entitlements: [
       'opportunity.discovery',
-      'workspace.applications',
-      'saved_opportunities.unlimited',
+      'opportunity.search.basic',
+      'workspace.personal',
+      'auriela.assistant',
       'reminders.basic',
     ],
-    limits: { savedOpportunities: null, organisationMembers: 1, aurielaMessagesPerMonth: 25 },
-    monthlyPriceMinor: 250_000,
-    yearlyPriceMinor: 2_500_000,
+    limits: {
+      savedOpportunities: 25,
+      activeApplications: 10,
+      aurielaTurnsPerMonth: 50,
+      organisationSeats: 1,
+    },
+    monthlyPriceMinor: 350_000,
+    yearlyPriceMinor: 3_500_000,
     currencyCode: 'NGN',
     requiresOrganisation: false,
     isPublic: true,
@@ -74,24 +108,31 @@ export const PLAN_CATALOGUE: readonly PlanDefinition[] = [
     code: 'pro',
     tier: 'pro',
     name: 'Pro',
-    description: 'For frequent applicants who need richer tracking and reminders.',
+    description: 'Most popular.',
     features: [
       'Everything in Starter',
-      'Advanced reminders',
-      'AURIELA funding assistant',
+      'Advanced matching and filters',
       'Eligibility explanations',
+      'Application organisation and insights',
     ],
     entitlements: [
       'opportunity.discovery',
-      'workspace.applications',
-      'saved_opportunities.unlimited',
-      'reminders.advanced',
+      'opportunity.search.basic',
+      'workspace.personal',
       'auriela.assistant',
+      'reminders.advanced',
       'eligibility.explanations',
+      'matching.advanced',
+      'applications.insights',
     ],
-    limits: { savedOpportunities: null, organisationMembers: 1, aurielaMessagesPerMonth: 150 },
-    monthlyPriceMinor: 750_000,
-    yearlyPriceMinor: 7_500_000,
+    limits: {
+      savedOpportunities: 100,
+      activeApplications: 50,
+      aurielaTurnsPerMonth: 200,
+      organisationSeats: 1,
+    },
+    monthlyPriceMinor: 950_000,
+    yearlyPriceMinor: 9_500_000,
     currencyCode: 'NGN',
     requiresOrganisation: false,
     isPublic: true,
@@ -102,18 +143,35 @@ export const PLAN_CATALOGUE: readonly PlanDefinition[] = [
     code: 'business',
     tier: 'business',
     name: 'Business',
-    description: 'For SMEs and startups coordinating applications as a team.',
-    features: ['Team seats', 'Shared applications', 'Organisation reporting'],
+    description: 'For growing teams.',
+    features: [
+      'Everything in Pro',
+      'Shared workspace and team seats',
+      'Team roles and organisation pipeline',
+      'Shared AURIELA allowance',
+    ],
     entitlements: [
       'opportunity.discovery',
-      'workspace.applications',
-      'saved_opportunities.unlimited',
+      'opportunity.search.basic',
+      'workspace.personal',
       'auriela.assistant',
+      'reminders.advanced',
+      'eligibility.explanations',
+      'matching.advanced',
+      'applications.insights',
       'organisation.seats',
+      'organisation.shared_workspace',
+      'organisation.roles',
+      'organisation.pipeline',
       'organisation.applications',
       'organisation.reporting',
     ],
-    limits: { savedOpportunities: null, organisationMembers: 10, aurielaMessagesPerMonth: 500 },
+    limits: {
+      savedOpportunities: 250,
+      activeApplications: 100,
+      aurielaTurnsPerMonth: 500,
+      organisationSeats: 5,
+    },
     monthlyPriceMinor: 2_500_000,
     yearlyPriceMinor: 25_000_000,
     currencyCode: 'NGN',
@@ -126,20 +184,39 @@ export const PLAN_CATALOGUE: readonly PlanDefinition[] = [
     code: 'enterprise',
     tier: 'enterprise',
     name: 'Enterprise',
-    description: 'For large organisations with review workflows and reporting needs.',
-    features: ['Everything in Business', 'Review workflow', 'Advanced reporting', 'Audit export'],
+    description: 'For established organisations.',
+    features: [
+      'Everything in Business',
+      'Review workflow',
+      'Advanced administration and reporting',
+      'Audit export',
+    ],
     entitlements: [
       'opportunity.discovery',
-      'workspace.applications',
-      'saved_opportunities.unlimited',
+      'opportunity.search.basic',
+      'workspace.personal',
       'auriela.assistant',
+      'reminders.advanced',
+      'eligibility.explanations',
+      'matching.advanced',
+      'applications.insights',
       'organisation.seats',
+      'organisation.shared_workspace',
+      'organisation.roles',
+      'organisation.pipeline',
       'organisation.applications',
+      'organisation.reporting',
       'organisation.review_workflow',
+      'organisation.administration.advanced',
       'organisation.reporting.advanced',
       'audit.export',
     ],
-    limits: { savedOpportunities: null, organisationMembers: 50, aurielaMessagesPerMonth: 2_000 },
+    limits: {
+      savedOpportunities: 1_000,
+      activeApplications: 500,
+      aurielaTurnsPerMonth: 2_000,
+      organisationSeats: 20,
+    },
     monthlyPriceMinor: 7_500_000,
     yearlyPriceMinor: 75_000_000,
     currencyCode: 'NGN',
@@ -152,21 +229,41 @@ export const PLAN_CATALOGUE: readonly PlanDefinition[] = [
     code: 'institutional',
     tier: 'institutional',
     name: 'Institutional',
-    description: 'For universities, hospitals and public institutions.',
-    features: ['Everything in Enterprise', 'API integration', 'Institutional support'],
+    description: 'For institutions.',
+    features: [
+      'Everything in Enterprise',
+      'Institutional configuration',
+      'API integration',
+      'Institutional support',
+    ],
     entitlements: [
       'opportunity.discovery',
-      'workspace.applications',
-      'saved_opportunities.unlimited',
+      'opportunity.search.basic',
+      'workspace.personal',
       'auriela.assistant',
+      'reminders.advanced',
+      'eligibility.explanations',
+      'matching.advanced',
+      'applications.insights',
       'organisation.seats',
+      'organisation.shared_workspace',
+      'organisation.roles',
+      'organisation.pipeline',
       'organisation.applications',
+      'organisation.reporting',
       'organisation.review_workflow',
+      'organisation.administration.advanced',
       'organisation.reporting.advanced',
       'audit.export',
+      'institution.configuration',
       'integration.api',
     ],
-    limits: { savedOpportunities: null, organisationMembers: 200, aurielaMessagesPerMonth: 10_000 },
+    limits: {
+      savedOpportunities: 1_000,
+      activeApplications: 1_000,
+      aurielaTurnsPerMonth: 5_000,
+      organisationSeats: 25,
+    },
     monthlyPriceMinor: 15_000_000,
     yearlyPriceMinor: 150_000_000,
     currencyCode: 'NGN',
@@ -179,15 +276,30 @@ export const PLAN_CATALOGUE: readonly PlanDefinition[] = [
     code: 'custom',
     tier: 'custom',
     name: 'Custom',
-    description: 'For funding providers and partners with bespoke requirements.',
-    features: ['Provider portal', 'Bespoke integration', 'Dedicated support'],
+    description: 'Tailored agreement.',
+    features: [
+      'Provider portal',
+      'Bespoke integration',
+      'Dedicated support',
+      'Negotiated allowances',
+    ],
     entitlements: [
       'opportunity.discovery',
+      'opportunity.search.basic',
+      'workspace.personal',
+      'auriela.assistant',
       'provider.portal',
       'integration.api',
       'support.dedicated',
     ],
-    limits: { savedOpportunities: null, organisationMembers: null, aurielaMessagesPerMonth: null },
+    // Negotiated with the organisation. `null` here is "no published ceiling",
+    // not "unlimited": the agreed figure is written into the subscription.
+    limits: {
+      savedOpportunities: null,
+      activeApplications: null,
+      aurielaTurnsPerMonth: null,
+      organisationSeats: null,
+    },
     // Quoted by staff. An unpriced plan cannot be checked out from the catalogue.
     monthlyPriceMinor: null,
     yearlyPriceMinor: null,
@@ -198,6 +310,24 @@ export const PLAN_CATALOGUE: readonly PlanDefinition[] = [
     sortOrder: 7,
   },
 ];
+
+/** Commercial order, used to compare two plans. Higher wins. */
+export function planRank(code: string): number {
+  const plan = PLAN_CATALOGUE.find((entry) => entry.code === code);
+  return plan ? plan.sortOrder : 0;
+}
+
+/**
+ * What a year on this plan saves against twelve monthly payments, in minor
+ * units. Null when either price is unpublished (Custom is quoted).
+ */
+export function annualSavingMinor(plan: {
+  monthlyPriceMinor: number | null;
+  yearlyPriceMinor: number | null;
+}): number | null {
+  if (plan.monthlyPriceMinor === null || plan.yearlyPriceMinor === null) return null;
+  return plan.monthlyPriceMinor * 12 - plan.yearlyPriceMinor;
+}
 
 export type PlanRow = typeof subscriptionPlans.$inferSelect;
 

@@ -23,7 +23,10 @@ import {
   paymentAttemptStatus,
   paymentTransactionStatus,
   refundStatus,
+  salesEnquiryStatus,
   subscriptionStatus,
+  usageMetric,
+  usageSubject,
   webhookEventStatus,
 } from './enums';
 
@@ -308,5 +311,109 @@ export const paymentWebhookEvents = pgTable(
   (t) => [
     uniqueIndex('payment_webhook_events_event_key').on(t.provider, t.providerEventId),
     index('payment_webhook_events_received_idx').on(t.receivedAt),
+  ],
+);
+
+/**
+ * A period-scoped usage ceiling and the count against it.
+ *
+ * The counter is the concurrency guard: consumption is a conditional
+ * `used = used + 1 where used < limit`, so two simultaneous requests cannot
+ * both take the last unit. `limit_snapshot` is refreshed on every touch from
+ * the effective plan, so an upgrade raises the ceiling immediately and a
+ * downgrade lowers it without touching the usage already recorded.
+ */
+export const usageCounters = pgTable(
+  'usage_counters',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    subjectType: usageSubject('subject_type').notNull(),
+    /** A user id or an organisation id, depending on `subjectType`. */
+    subjectId: uuid('subject_id').notNull(),
+    metric: usageMetric('metric').notNull(),
+    periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
+    periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
+    used: integer('used').notNull().default(0),
+    /** Null means the plan publishes no ceiling (Custom, negotiated). */
+    limitSnapshot: integer('limit_snapshot'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('usage_counters_period_key').on(
+      t.subjectType,
+      t.subjectId,
+      t.metric,
+      t.periodStart,
+    ),
+    check('usage_counters_used_non_negative', sql`${t.used} >= 0`),
+    check(
+      'usage_counters_limit_non_negative',
+      sql`${t.limitSnapshot} is null or ${t.limitSnapshot} >= 0`,
+    ),
+    check('usage_counters_period_order', sql`${t.periodEnd} > ${t.periodStart}`),
+  ],
+);
+
+/**
+ * Append-only record of one metered action. The idempotency key is unique, so a
+ * retried request cannot be counted twice; the counter moves in the same
+ * transaction as the row, so the two can never disagree.
+ */
+export const usageEvents = pgTable(
+  'usage_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    subjectType: usageSubject('subject_type').notNull(),
+    subjectId: uuid('subject_id').notNull(),
+    metric: usageMetric('metric').notNull(),
+    periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
+    quantity: integer('quantity').notNull().default(1),
+    /** Caller-supplied and stable across retries, e.g. `auriela:<messageId>`. */
+    idempotencyKey: text('idempotency_key').notNull(),
+    metadata: jsonb('metadata')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('usage_events_idempotency_key').on(t.idempotencyKey),
+    index('usage_events_subject_idx').on(t.subjectType, t.subjectId, t.metric, t.occurredAt),
+    check('usage_events_quantity_positive', sql`${t.quantity} > 0`),
+  ],
+);
+
+/**
+ * A Contact Sales enquiry for a negotiated plan. Stored so a person can be
+ * followed up; nothing is sent anywhere automatically, and no price is implied.
+ */
+export const salesEnquiries = pgTable(
+  'sales_enquiries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    email: text('email').notNull(),
+    organisationName: text('organisation_name'),
+    countryCode: char('country_code', { length: 2 }),
+    organisationType: text('organisation_type'),
+    planInterest: text('plan_interest').notNull().default('custom'),
+    seats: integer('seats'),
+    message: text('message'),
+    status: salesEnquiryStatus('status').notNull().default('new'),
+    /** Where the enquiry came from, e.g. `pricing`. */
+    source: text('source').notNull().default('pricing'),
+    createdByUserId: uuid('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    ipHash: text('ip_hash'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('sales_enquiries_status_idx').on(t.status, t.createdAt),
+    index('sales_enquiries_email_idx').on(t.email),
+    check('sales_enquiries_email_present', sql`length(${t.email}) between 5 and 320`),
+    check('sales_enquiries_seats_positive', sql`${t.seats} is null or ${t.seats} > 0`),
   ],
 );

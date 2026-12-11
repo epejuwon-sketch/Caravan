@@ -170,6 +170,13 @@ Deliberate limits carried forward: live payments are refused by code (`LIVE_MODE
 refund or proration engine, no automated dunning, no tax calculation, usage limits are enforced but
 not invoiced, and no payment provider is configured in development, test or CI.
 
+**Extended by Commercial Launch milestone 1 (pricing and entitlements).** The catalogue now carries
+the approved prices and allowances, `/pricing` publishes them publicly with an honest
+signed-out state, every allowance is enforced inside the transaction that owns the records,
+per-period usage is metered in `usage_counters`/`usage_events`, `GET /api/account/usage` reports it,
+and Contact Sales writes a rate-limited `sales_enquiries` row. See `docs/BILLING.md` sections 2, 4a
+and 4b.
+
 ### 12 — Analytics and intelligence
 
 **Complete.** Every figure is computed from live rows inside the viewer's permission. The public

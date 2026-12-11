@@ -3,6 +3,12 @@ import { fundingProviders, opportunities, savedOpportunities } from '@/server/db
 import type { AppDatabase } from '@/server/db/types';
 import { publicVisibilityConditions } from '@/modules/opportunities/repository';
 import { recordAuditEvent } from '@/modules/audit/audit';
+import {
+  savedOpportunityAllowance,
+  resolvePlanContexts,
+  type Allowance,
+} from '@/modules/billing/allowances';
+import { countLiveUsage, withUsageLock } from '@/modules/billing/usage';
 import type { Actor } from '@/modules/identity/permissions';
 
 /** Which of these opportunities the user has already saved. */
@@ -27,7 +33,16 @@ export async function listSavedOpportunityIds(
 }
 
 export type SaveOutcome =
-  { ok: true; saved: boolean } | { ok: false; code: 'not_found' | 'not_visible'; message: string };
+  | { ok: true; saved: boolean }
+  | { ok: false; code: 'not_found' | 'not_visible'; message: string }
+  | {
+      ok: false;
+      code: 'limit_reached';
+      message: string;
+      used: number;
+      limit: number;
+      upgradeTo: string | null;
+    };
 
 /**
  * Saves or unsaves an opportunity for the current user. The unique key on
@@ -59,16 +74,13 @@ export async function toggleSavedOpportunity(
   }
 
   if (input.save) {
-    await db
-      .insert(savedOpportunities)
-      .values({
-        userId: input.actor.userId,
-        opportunityId: input.opportunityId,
-        createdAt: input.now ?? new Date(),
-      })
-      .onConflictDoNothing({
-        target: [savedOpportunities.userId, savedOpportunities.opportunityId],
-      });
+    const now = input.now ?? new Date();
+    const refusal = await saveWithinAllowance(db, {
+      userId: input.actor.userId,
+      opportunityId: input.opportunityId,
+      now,
+    });
+    if (refusal) return refusal;
   } else {
     await db
       .delete(savedOpportunities)
@@ -90,6 +102,64 @@ export async function toggleSavedOpportunity(
   });
 
   return { ok: true, saved: input.save };
+}
+
+/**
+ * Adds the save if the person has room for it.
+ *
+ * The count and the insert share one transaction holding a lock on the owner's
+ * row, so two concurrent saves cannot both take the last slot. Re-saving an
+ * opportunity that is already saved costs nothing and never fails on a limit.
+ */
+async function saveWithinAllowance(
+  db: AppDatabase,
+  input: { userId: string; opportunityId: string; now: Date },
+): Promise<Extract<SaveOutcome, { ok: false; code: 'limit_reached' }> | null> {
+  const contexts = await resolvePlanContexts(db, { userId: input.userId, now: input.now });
+  const allowance: Allowance = savedOpportunityAllowance(contexts, input.userId, input.now);
+
+  const [alreadySaved] = await db
+    .select({ id: savedOpportunities.id })
+    .from(savedOpportunities)
+    .where(
+      and(
+        eq(savedOpportunities.userId, input.userId),
+        eq(savedOpportunities.opportunityId, input.opportunityId),
+      ),
+    )
+    .limit(1);
+  if (alreadySaved) return null;
+
+  return withUsageLock(db, allowance.subject, async (tx) => {
+    const used = await countLiveUsage(tx, {
+      subject: allowance.subject,
+      metric: 'saved_opportunities',
+    });
+
+    if (allowance.limit !== undefined && allowance.limit !== null && used >= allowance.limit) {
+      return {
+        ok: false as const,
+        code: 'limit_reached' as const,
+        message: `Your plan saves ${allowance.limit} opportunities. Unsave one, or move to a plan with more room.`,
+        used,
+        limit: allowance.limit,
+        upgradeTo: allowance.planCode,
+      };
+    }
+
+    await tx
+      .insert(savedOpportunities)
+      .values({
+        userId: input.userId,
+        opportunityId: input.opportunityId,
+        createdAt: input.now,
+      })
+      .onConflictDoNothing({
+        target: [savedOpportunities.userId, savedOpportunities.opportunityId],
+      });
+
+    return null;
+  });
 }
 
 export type SavedOpportunityRow = {

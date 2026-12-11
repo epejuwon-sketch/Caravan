@@ -5,6 +5,7 @@ const PLATFORM_LINKS = [
   { href: '/#verification', label: 'Verification policy' },
   { href: '/#auriela', label: 'AURIELA' },
   { href: '/#organisations', label: 'For organisations' },
+  { href: '/pricing', label: 'Plans and pricing' },
 ];
 
 const TRUST_LINKS = [

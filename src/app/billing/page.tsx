@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ConfigurationNotice } from '@/components/auth/auth-shell';
 import { PaymentStatusNotice } from '@/components/billing/payment-status-notice';
+import { UsageMeter } from '@/components/billing/usage-meter';
 import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button-link';
 import { FormSection } from '@/components/ui/field';
@@ -14,6 +15,8 @@ import {
   limitLabel,
   subscriptionStatusLabel,
 } from '@/modules/billing/labels';
+import { loadUsageSummary } from '@/modules/billing/allowances';
+import { USAGE_METRIC_LABELS } from '@/modules/billing/labels';
 import { loadBillingOverview } from '@/modules/billing/overview';
 import { loadViewer } from '@/modules/identity/current-user';
 import { getDb } from '@/server/db/client';
@@ -29,6 +32,7 @@ export default async function BillingPage() {
   const { context } = viewer;
   const db = getDb();
   const overview = await loadBillingOverview(db, context.actor, selfBillingScope(context.actor));
+  const usage = await loadUsageSummary(db, { userId: context.actor.userId });
   const { effective, subscription } = overview;
 
   return (
@@ -133,6 +137,34 @@ export default async function BillingPage() {
             </div>
           ))}
         </dl>
+      </FormSection>
+
+      <FormSection
+        title="Usage this period"
+        description="Counted from your own records. A limit refuses the next action; it never deletes anything you already have."
+      >
+        <div className="grid gap-3 sm:grid-cols-3">
+          {usage.items.map((item) => (
+            <UsageMeter
+              key={item.metric}
+              label={USAGE_METRIC_LABELS[item.metric] ?? item.metric}
+              used={item.used}
+              limit={item.limit}
+              periodEnd={item.metric === 'auriela_turns' ? item.periodEnd : null}
+            />
+          ))}
+        </div>
+        <p className="mt-4 text-xs text-muted">
+          At a limit?{' '}
+          <Link href="/billing/plans" className="text-gold-300 hover:text-gold-200">
+            Compare plans
+          </Link>{' '}
+          or{' '}
+          <Link href="/pricing" className="text-gold-300 hover:text-gold-200">
+            see what each plan includes
+          </Link>
+          .
+        </p>
       </FormSection>
 
       <p className="text-xs text-muted">

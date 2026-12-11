@@ -385,6 +385,25 @@ export const webhookEventStatus = pgEnum('webhook_event_status', [
   'rejected',
 ]);
 
+/** What a usage record counts. One metric per row; never a mixed bag. */
+export const usageMetric = pgEnum('usage_metric', [
+  'saved_opportunities',
+  'active_applications',
+  'auriela_turns',
+  'organisation_seats',
+]);
+
+/** Whose allowance a usage record consumes. */
+export const usageSubject = pgEnum('usage_subject', ['user', 'organisation']);
+
+export const salesEnquiryStatus = pgEnum('sales_enquiry_status', [
+  'new',
+  'contacted',
+  'qualified',
+  'closed',
+  'spam',
+]);
+
 export const subscriptionTier = pgEnum('subscription_tier', [
   'free',
   'starter',
@@ -490,6 +509,9 @@ export type PaymentAttemptStatus = (typeof paymentAttemptStatus.enumValues)[numb
 export type PaymentTransactionStatus = (typeof paymentTransactionStatus.enumValues)[number];
 export type RefundStatus = (typeof refundStatus.enumValues)[number];
 export type WebhookEventStatus = (typeof webhookEventStatus.enumValues)[number];
+export type UsageMetric = (typeof usageMetric.enumValues)[number];
+export type UsageSubjectType = (typeof usageSubject.enumValues)[number];
+export type SalesEnquiryStatus = (typeof salesEnquiryStatus.enumValues)[number];
 export type IntegrationClientStatus = (typeof integrationClientStatus.enumValues)[number];
 export type ProposedActionStatus = (typeof proposedActionStatus.enumValues)[number];
 

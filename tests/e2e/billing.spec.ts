@@ -149,7 +149,7 @@ test.describe('billing', () => {
   test('shows stored prices on the public catalogue without a checkout', async ({ page }) => {
     await page.goto('/billing/plans');
     await expect(page.getByRole('heading', { name: 'Plans and pricing' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Starter plan' })).toContainText('₦2,500.00');
+    await expect(page.getByRole('region', { name: 'Starter plan' })).toContainText('₦3,500.00');
     await expect(page.getByRole('region', { name: 'Custom plan' })).toContainText('Quoted');
     await expect(page.getByRole('link', { name: 'Sign in to subscribe' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue to payment' })).toHaveCount(0);

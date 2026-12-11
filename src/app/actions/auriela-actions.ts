@@ -39,13 +39,19 @@ export async function sendAurielaMessageAction(
         status: 'error',
         message: outcome.message,
         details:
-          outcome.code === 'provider_not_configured' ||
-          outcome.code === 'provider_unsupported' ||
-          outcome.code === 'credential_missing'
-            ? ['The verified opportunity catalogue is still available to search.']
-            : outcome.code === 'not_found'
-              ? ['Start a new conversation and ask again.']
-              : undefined,
+          outcome.code === 'plan_limit_reached'
+            ? [
+                'The verified opportunity catalogue is still available to search.',
+                'Your allowance resets at the start of your next billing period.',
+                'Compare plans to raise the monthly figure.',
+              ]
+            : outcome.code === 'provider_not_configured' ||
+                outcome.code === 'provider_unsupported' ||
+                outcome.code === 'credential_missing'
+              ? ['The verified opportunity catalogue is still available to search.']
+              : outcome.code === 'not_found'
+                ? ['Start a new conversation and ask again.']
+                : undefined,
       };
     }
 

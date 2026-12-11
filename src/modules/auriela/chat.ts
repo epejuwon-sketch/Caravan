@@ -2,6 +2,8 @@ import type { AppDatabase } from '@/server/db/types';
 import type { Actor } from '@/modules/identity/permissions';
 import { consumeRateLimit, RATE_LIMITS, retryAfterMessage } from '@/modules/identity/rate-limit';
 import { recordAuditEvent } from '@/modules/audit/audit';
+import { aurielaAllowance, resolvePlanContexts } from '@/modules/billing/allowances';
+import { consumeUsage, releaseUsage } from '@/modules/billing/usage';
 import {
   AURIELA_LIMITS,
   getAurielaAvailability,
@@ -35,6 +37,7 @@ export type ChatFailureCode =
   | 'not_found'
   | 'forbidden'
   | 'conversation_full'
+  | 'plan_limit_reached'
   | 'provider_not_configured'
   | 'provider_unsupported'
   | 'credential_missing'
@@ -48,6 +51,9 @@ export type ChatOutcome =
       message: string;
       retryAfterSeconds?: number;
       conversationId?: string;
+      /** Set when a plan allowance stopped the question. */
+      usage?: { used: number; limit: number };
+      upgradeTo?: string | null;
     };
 
 export type AnswerQuestionInput = {
@@ -89,7 +95,12 @@ export type AnswerQuestionInput = {
 function failure(
   code: ChatFailureCode,
   message: string,
-  extra: { retryAfterSeconds?: number; conversationId?: string } = {},
+  extra: {
+    retryAfterSeconds?: number;
+    conversationId?: string;
+    usage?: { used: number; limit: number };
+    upgradeTo?: string | null;
+  } = {},
 ): ChatOutcome {
   return { ok: false, code, message, ...extra };
 }
@@ -179,7 +190,66 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
   // previous exchange rather than the question twice.
   const history = await loadContextMessages(input.db, conversationId);
 
-  await appendUserMessage(input.db, { conversationId, content: question, now });
+  const userMessage = await appendUserMessage(input.db, {
+    conversationId,
+    content: question,
+    now,
+  });
+
+  // The turn is reserved before the provider is called, so two simultaneous
+  // questions cannot both take the last turn of the allowance. It is given back
+  // if the provider fails: a failed call is not a turn used.
+  const contexts = await resolvePlanContexts(input.db, {
+    userId: input.actor.userId,
+    organisationId: input.organisationId ?? null,
+    now,
+  });
+  const allowance = aurielaAllowance(
+    contexts,
+    input.actor.userId,
+    input.organisationId ?? null,
+    now,
+  );
+  const turnKey = `auriela:${userMessage.id}`;
+  const reserved = await consumeUsage(input.db, {
+    subject: allowance.subject,
+    metric: 'auriela_turns',
+    limit: allowance.limit,
+    period: allowance.period,
+    idempotencyKey: turnKey,
+    metadata: { conversationId, shared: allowance.shared, plan: allowance.planCode },
+    now,
+  });
+
+  if (!reserved.ok) {
+    await recordAuditEvent(input.db, {
+      actorType: 'user',
+      actorUserId: input.actor.userId,
+      action: 'auriela.plan_limit_reached',
+      entityType: 'auriela_conversation',
+      entityId: conversationId,
+      metadata: {
+        code: reserved.code,
+        plan: allowance.planCode,
+        ...(reserved.code === 'limit_reached'
+          ? { used: reserved.used, limit: reserved.limit }
+          : {}),
+      },
+      ipHash: input.ipHash ?? null,
+    });
+
+    if (reserved.code === 'not_included') {
+      return failure('plan_limit_reached', 'AURIELA is not included in your current plan.', {
+        conversationId,
+      });
+    }
+
+    return failure(
+      'plan_limit_reached',
+      `Your plan includes ${reserved.limit} AURIELA turns per month and they are all used. The allowance resets at the start of your next billing period.`,
+      { conversationId, usage: { used: reserved.used, limit: reserved.limit } },
+    );
+  }
 
   const pinnedOpportunityId =
     input.matchContext?.opportunityId ?? input.applicationContext?.opportunityId;
@@ -206,6 +276,9 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
   );
 
   if (!result.ok) {
+    // Release the reservation: the provider produced nothing, so nothing is owed.
+    await releaseUsage(input.db, { idempotencyKey: turnKey, now });
+
     await recordAuditEvent(input.db, {
       actorType: 'user',
       actorUserId: input.actor.userId,

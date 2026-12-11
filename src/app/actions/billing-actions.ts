@@ -2,7 +2,12 @@
 
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { getRequestMeta, requireViewer, type ActionResult } from '@/modules/identity/current-user';
+import {
+  getRequestMeta,
+  loadViewer,
+  requireViewer,
+  type ActionResult,
+} from '@/modules/identity/current-user';
 import { AuthorisationError } from '@/modules/identity/permissions';
 import { findOrganisationBySlug } from '@/modules/organisations/service';
 import {
@@ -20,7 +25,8 @@ import { reconcilePaymentAttempt } from '@/modules/billing/payments/webhooks';
 import { resolvePaymentProvider } from '@/modules/billing/payments/config';
 import { appBaseUrl } from '@/lib/app-url';
 import type { BillingInterval } from '@/server/db/schema/enums';
-import { DATABASE_UNAVAILABLE_RESULT, field, guardCsrf, tryGetDb } from './helpers';
+import { submitSalesEnquiry } from '@/modules/billing/enquiries';
+import { DATABASE_UNAVAILABLE_RESULT, field, guardCsrf, tryGetDb, values } from './helpers';
 
 function forbidden(): ActionResult {
   return { status: 'error', message: 'You do not have permission to change this billing record.' };
@@ -277,4 +283,47 @@ export async function reconcilePaymentAction(
     default:
       return { status: 'error', message: 'That payment reference is not known to CARAVAN.' };
   }
+}
+
+export async function submitSalesEnquiryAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrfError = await guardCsrf(formData);
+  if (csrfError) return csrfError;
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const viewer = await loadViewer();
+  const meta = await getRequestMeta();
+
+  const outcome = await submitSalesEnquiry(db, {
+    raw: values(formData, [
+      'name',
+      'email',
+      'organisationName',
+      'countryCode',
+      'organisationType',
+      'planInterest',
+      'seats',
+      'message',
+    ]),
+    userId: viewer.status === 'authenticated' ? viewer.context.actor.userId : null,
+    ipHash: meta.ipHash,
+  });
+
+  if (!outcome.ok) {
+    return {
+      status: 'error',
+      message: outcome.message,
+      fieldErrors: 'fieldErrors' in outcome ? outcome.fieldErrors : undefined,
+    };
+  }
+
+  return {
+    status: 'success',
+    message: 'Thank you. Your enquiry is recorded and someone will reply by email.',
+    notice: 'No plan is active and no charge has been made.',
+  };
 }

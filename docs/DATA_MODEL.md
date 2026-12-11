@@ -252,6 +252,21 @@ entitlements and personal subscriptions never grant organisation entitlements. I
 to the paying user or to members of the paying organisation with `org.billing.read`; everyone else
 gets a 404.
 
+### Allowances, usage and enquiries (commercial launch)
+
+| Table             | Purpose                                             | Key rules                                                                                                                                                  |
+| ----------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `usage_counters`  | A consumed count per owner, metric and period       | Unique `(subject_type, subject_id, metric, period_start)`; the ceiling is enforced by the guarded `UPDATE`, and `limit_snapshot` records what was enforced |
+| `usage_events`    | One row per consumed unit, with its idempotency key | Unique `idempotency_key`; releasing a unit deletes the row and decrements the counter                                                                      |
+| `sales_enquiries` | A public Contact Sales request                      | Validated and rate limited before insert; creates no subscription, invoice or charge                                                                       |
+
+Stocks (`saved_opportunities`, `active_applications`, `organisation_seats`) are not stored in these
+tables: they are counted live from the records themselves, so a counter can never disagree with the
+data a person sees. `usage_counters` exists for flows such as AURIELA turns, where the thing being
+measured leaves no row to count. `subscription_plans.limits` holds the published ceilings; the
+counter stores the `limit_snapshot` it was last enforced against, so a mid-period plan change does
+not rewrite history.
+
 ## 5c. Machine integration records (milestone 13)
 
 | Table                          | Purpose                                                                                                        | Owner rule                                                   |

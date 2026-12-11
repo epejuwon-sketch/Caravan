@@ -27,39 +27,40 @@ outbound channel is reported as verified only after a provider accepted a test d
 
 What exists today:
 
-| Area                                                | State                                                                                                                                                                   |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Public discovery catalogue (verified records only)  | Implemented, reads from PostgreSQL                                                                                                                                      |
-| Full-text search, 13 filters, 6 sort orders, paging | Implemented over a generated `tsvector` + GIN index; shareable URLs                                                                                                     |
-| Opportunity detail with source attribution          | Implemented, with an explicit "not stated in this record" panel                                                                                                         |
-| Domain model (53 tables) and migrations             | Implemented and tested; a fresh database applies every migration in one transaction                                                                                     |
-| Permission model and organisation isolation guards  | Implemented and tested                                                                                                                                                  |
-| Accounts, sessions, email verification, reset       | Implemented; email delivery is **not configured** yet                                                                                                                   |
-| Organisations, memberships, invitations, roles      | Implemented                                                                                                                                                             |
-| Platform-role administration                        | Implemented for platform roles only                                                                                                                                     |
-| Funding intelligence model and lifecycle            | Implemented: 17 funding types, structured eligibility, draft → review → published → withdrawn/expired                                                                   |
-| Staff opportunity queue and editor                  | Implemented at `/admin/opportunities` (staff only)                                                                                                                      |
-| Source registry and verification records            | Implemented at `/admin/sources` (staff only)                                                                                                                            |
-| Source retrieval and record extraction              | Implemented: JSON feeds, RSS/Atom and HTML pages; no scraping of disallowed hosts                                                                                       |
-| Ingestion review queue and import to draft          | Implemented at `/admin/ingestion` (staff only); nothing is published without review                                                                                     |
-| Taxonomy management                                 | Implemented at `/admin/taxonomy` (categories, funding types)                                                                                                            |
-| AURIELA funding intelligence                        | Implemented: grounded answers over verified records, citations, labelled suggestions; **no provider configured in this environment**                                    |
-| Applicant profiles (personal and organisation)      | Implemented at `/profile` and `/organisations/[slug]/profile`; private to their scope                                                                                   |
-| Eligibility matching and recommendations            | Implemented at `/matches`: per-requirement verdicts, coverage score, honest unknowns, opt-in conflicts                                                                  |
-| Saved matches                                       | Implemented; stored per profile and opportunity, audited                                                                                                                |
-| AURIELA match explanations                          | Implemented: explains the stored evaluation without recalculating it; needs a configured provider                                                                       |
-| Application workspace                               | Implemented at `/workspace`: applications, checklists from the record's requirements, deadlines, status history                                                         |
-| Document uploads                                    | Implemented: validated by content signature, stored outside `public/`, private downloads; **no malware scanner configured**                                             |
-| Submission recording                                | Implemented as the applicant's own record; **CARAVAN never submits an application** and says so                                                                         |
-| Notifications and deadline reminders                | Implemented at `/notifications`: in-app rows, unread counts, reminders derived from the workspace; **no email or push sender**                                          |
-| Organisation reviews and reviewer workflow          | Implemented at `/organisations/[slug]/reviews`: assignment, criteria, decisions, applicant messages, platform oversight                                                 |
-| Administration console                              | Implemented at `/admin`: roles, organisations, reviews, providers, sources, taxonomy, ingestion, opportunities; every action audited                                    |
-| Funding-provider portal                             | Implemented at `/provider`: claim and verification, programmes, applicant queue, decisions, internal notes, partner grants                                              |
-| Partner read-only access                            | Implemented at `/partners`: one shared programme or application, revocable, no provider permissions                                                                     |
-| Billing and subscriptions                           | Implemented: 7 plans, entitlements, invoices, payment attempts, webhooks; **no payment provider configured, live charging refused**                                     |
-| Analytics and reporting                             | Implemented at `/analytics` and `/admin/analytics`: scoped reports, CSV exports, data-quality findings; finance is owner-only                                           |
-| A.E. integration boundary                           | Implemented at `/admin/integrations` and `/api/v1/*`: principals, hashed tokens, capability allowlist, human approval, kill switch; **no A.E. deployment is connected** |
-| Operational health probe                            | Implemented at `/api/health`: unauthenticated, reports process and database state only, 503 when a configured database stops answering                                  |
+| Area                                                | State                                                                                                                                                                       |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public discovery catalogue (verified records only)  | Implemented, reads from PostgreSQL                                                                                                                                          |
+| Full-text search, 13 filters, 6 sort orders, paging | Implemented over a generated `tsvector` + GIN index; shareable URLs                                                                                                         |
+| Opportunity detail with source attribution          | Implemented, with an explicit "not stated in this record" panel                                                                                                             |
+| Domain model (53 tables) and migrations             | Implemented and tested; a fresh database applies every migration in one transaction                                                                                         |
+| Permission model and organisation isolation guards  | Implemented and tested                                                                                                                                                      |
+| Accounts, sessions, email verification, reset       | Implemented; email delivery is **not configured** yet                                                                                                                       |
+| Organisations, memberships, invitations, roles      | Implemented                                                                                                                                                                 |
+| Platform-role administration                        | Implemented for platform roles only                                                                                                                                         |
+| Funding intelligence model and lifecycle            | Implemented: 17 funding types, structured eligibility, draft → review → published → withdrawn/expired                                                                       |
+| Staff opportunity queue and editor                  | Implemented at `/admin/opportunities` (staff only)                                                                                                                          |
+| Source registry and verification records            | Implemented at `/admin/sources` (staff only)                                                                                                                                |
+| Source retrieval and record extraction              | Implemented: JSON feeds, RSS/Atom and HTML pages; no scraping of disallowed hosts                                                                                           |
+| Ingestion review queue and import to draft          | Implemented at `/admin/ingestion` (staff only); nothing is published without review                                                                                         |
+| Taxonomy management                                 | Implemented at `/admin/taxonomy` (categories, funding types)                                                                                                                |
+| AURIELA funding intelligence                        | Implemented: grounded answers over verified records, citations, labelled suggestions; **no provider configured in this environment**                                        |
+| Applicant profiles (personal and organisation)      | Implemented at `/profile` and `/organisations/[slug]/profile`; private to their scope                                                                                       |
+| Eligibility matching and recommendations            | Implemented at `/matches`: per-requirement verdicts, coverage score, honest unknowns, opt-in conflicts                                                                      |
+| Saved matches                                       | Implemented; stored per profile and opportunity, audited                                                                                                                    |
+| AURIELA match explanations                          | Implemented: explains the stored evaluation without recalculating it; needs a configured provider                                                                           |
+| Application workspace                               | Implemented at `/workspace`: applications, checklists from the record's requirements, deadlines, status history                                                             |
+| Document uploads                                    | Implemented: validated by content signature, stored outside `public/`, private downloads; **no malware scanner configured**                                                 |
+| Submission recording                                | Implemented as the applicant's own record; **CARAVAN never submits an application** and says so                                                                             |
+| Notifications and deadline reminders                | Implemented at `/notifications`: in-app rows, unread counts, reminders derived from the workspace; **no email or push sender**                                              |
+| Organisation reviews and reviewer workflow          | Implemented at `/organisations/[slug]/reviews`: assignment, criteria, decisions, applicant messages, platform oversight                                                     |
+| Administration console                              | Implemented at `/admin`: roles, organisations, reviews, providers, sources, taxonomy, ingestion, opportunities; every action audited                                        |
+| Funding-provider portal                             | Implemented at `/provider`: claim and verification, programmes, applicant queue, decisions, internal notes, partner grants                                                  |
+| Partner read-only access                            | Implemented at `/partners`: one shared programme or application, revocable, no provider permissions                                                                         |
+| Billing and subscriptions                           | Implemented: 7 plans, entitlements, invoices, payment attempts, webhooks; **no payment provider configured, live charging refused**                                         |
+| Commercial pricing and allowances                   | Implemented: public `/pricing`, corrected plan prices, published allowances enforced per plan, per-period usage metering, `GET /api/account/usage`, Contact Sales enquiries |
+| Analytics and reporting                             | Implemented at `/analytics` and `/admin/analytics`: scoped reports, CSV exports, data-quality findings; finance is owner-only                                               |
+| A.E. integration boundary                           | Implemented at `/admin/integrations` and `/api/v1/*`: principals, hashed tokens, capability allowlist, human approval, kill switch; **no A.E. deployment is connected**     |
+| Operational health probe                            | Implemented at `/api/health`: unauthenticated, reports process and database state only, 503 when a configured database stops answering                                      |
 
 The home page status panel reports these states from the running system, not from static copy.
 
@@ -163,6 +164,7 @@ src/
     admin/taxonomy          category tree and funding-type vocabulary
     admin/billing           platform billing console (owner only)
     billing/                plans, subscription, invoices, checkout return
+    pricing/                public plan comparison, allowances and Contact Sales
     api/webhooks/payments   signed provider webhook endpoint
     api/health              unauthenticated liveness/readiness probe
     opportunities/(catalogue) list page + its loading boundary
@@ -180,7 +182,7 @@ src/
     auriela/                provider-agnostic assistant contract
     audit/                  audit-event writing and redaction
     notifications/          email composition and provider selection (dev outbox)
-    billing/                plans, lifecycle, entitlements, invoices, payments, webhooks
+    billing/                plans, lifecycle, entitlements, allowances, usage, enquiries, invoices, payments, webhooks
     provider/               provider verification, programmes, applicant decisions
     reviews/                internal review workflow
     profiles/               applicant profiles

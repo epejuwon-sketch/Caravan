@@ -10,10 +10,12 @@ const PUBLIC_LINKS = [
   { href: '/#verification', label: 'Verification' },
   { href: '/#auriela', label: 'AURIELA' },
   { href: '/#organisations', label: 'For organisations' },
+  { href: '/pricing', label: 'Pricing' },
 ];
 
 const SIGNED_IN_LINKS = [
   { href: '/opportunities', label: 'Opportunities' },
+  { href: '/pricing', label: 'Pricing' },
   { href: '/workspace', label: 'Workspace' },
   { href: '/analytics', label: 'Insights' },
   { href: '/matches', label: 'Matches' },

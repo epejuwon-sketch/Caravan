@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { ConfigurationNotice } from '@/components/auth/auth-shell';
 import { CheckoutForm, SubscriptionActions } from '@/components/billing/forms';
 import { PaymentStatusNotice } from '@/components/billing/payment-status-notice';
+import { UsageMeter } from '@/components/billing/usage-meter';
 import { Badge } from '@/components/ui/badge';
 import { FormSection } from '@/components/ui/field';
 import { formatMinorUnits } from '@/lib/money';
@@ -12,7 +13,9 @@ import {
   INVOICE_STATUS_LABELS,
   subscriptionStatusLabel,
 } from '@/modules/billing/labels';
+import { loadUsageSummary } from '@/modules/billing/allowances';
 import { loadBillingOverview, loadPlanViews } from '@/modules/billing/overview';
+import { USAGE_METRIC_LABELS } from '@/modules/billing/labels';
 import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
 import { canOrganisation, getOrganisationRole } from '@/modules/identity/permissions';
 import { getOrganisationForActor } from '@/modules/organisations/service';
@@ -57,6 +60,10 @@ export default async function OrganisationBillingPage({
 
   const scope = { scope: 'organisation' as const, organisationId: organisation.id };
   const overview = await loadBillingOverview(db, context.actor, scope);
+  const usage = await loadUsageSummary(db, {
+    userId: context.actor.userId,
+    organisationId: organisation.id,
+  });
   const plans = (await loadPlanViews(db)).filter((plan) => plan.requiresOrganisation);
   const csrfToken = await getCsrfToken();
   const subscription = overview.subscription;
@@ -110,9 +117,11 @@ export default async function OrganisationBillingPage({
               <div>
                 <dt className="text-xs text-muted">Seats</dt>
                 <dd className="text-cream">
-                  {overview.effective.limits.organisationMembers === null
-                    ? 'Unlimited'
-                    : (overview.effective.limits.organisationMembers ?? 0)}
+                  {overview.effective.limits.organisationSeats === undefined
+                    ? 'Not included'
+                    : overview.effective.limits.organisationSeats === null
+                      ? 'Negotiated'
+                      : overview.effective.limits.organisationSeats}
                 </dd>
               </div>
             </dl>
@@ -133,6 +142,24 @@ export default async function OrganisationBillingPage({
             workflows.
           </p>
         )}
+      </FormSection>
+
+      <FormSection
+        title="Usage this period"
+        description="Shared allowances are counted across the whole team, so five members cannot each spend the full monthly figure."
+      >
+        <div className="grid gap-3 sm:grid-cols-3">
+          {usage.items.map((item) => (
+            <UsageMeter
+              key={item.metric}
+              label={USAGE_METRIC_LABELS[item.metric] ?? item.metric}
+              used={item.used}
+              limit={item.limit}
+              periodEnd={item.metric === 'auriela_turns' ? item.periodEnd : null}
+              shared={item.metric !== 'organisation_seats'}
+            />
+          ))}
+        </div>
       </FormSection>
 
       <FormSection title="Included in this plan">

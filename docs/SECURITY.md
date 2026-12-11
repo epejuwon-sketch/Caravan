@@ -281,6 +281,24 @@ stored unscanned and the upload form says so. `documents.status` still carries `
 scanner can be introduced without a schema change, but nothing sets it today. Do not describe
 uploads as scanned until a scanner runs on every upload and gates downloadability.
 
+## 8a. Commercial limits and metering
+
+- A limit is a server-side decision. The browser renders what the server reports; no client
+  component decides whether an action is inside an allowance.
+- Stock limits are counted from the owning rows (`countLiveUsage`) and enforced inside the same
+  transaction as the write, under a row lock on the owning user or organisation, so two concurrent
+  requests cannot both take the last slot.
+- Flow limits (AURIELA turns) are counters guarded in SQL (`used = used + 1 where used < limit`),
+  with an idempotency key so a retried request is counted once.
+- A refusal names the figure and the plan but never leaks another organisation's usage. A member's
+  allowance is resolved from their own membership, not from an identifier supplied by the request.
+- `GET /api/account/usage` answers `404` for an `organisationId` the caller does not belong to,
+  rather than confirming the organisation exists.
+- The public Contact Sales form is rate limited per IP hash (three per hour), validated, and stored
+  without creating a subscription, invoice or charge. The IP is stored as a hash, never raw.
+- Usage counters and enquiry rows are covered by the retention and deletion rules in section 12;
+  neither contains document contents or free-form sensitive data beyond what the person typed.
+
 ## 9. Secrets and configuration
 
 - `.env.example` documents required variables; real values live in the deployment environment.

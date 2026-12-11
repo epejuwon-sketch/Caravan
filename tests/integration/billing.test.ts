@@ -232,8 +232,12 @@ describe('plan catalogue and entitlements', () => {
     const effective = await getEffectiveEntitlements(db, { userId: actor.userId, now: NOW });
     expect(effective.plan.code).toBe('free');
     expect(effective.fromSubscription).toBe(false);
-    expect(hasEntitlement(effective, 'auriela.assistant')).toBe(false);
+    // Every plan includes AURIELA; the free allowance is the smallest, not zero.
+    expect(hasEntitlement(effective, 'auriela.assistant')).toBe(true);
     expect(effective.limits.savedOpportunities).toBe(10);
+    expect(effective.limits.activeApplications).toBe(3);
+    expect(effective.limits.aurielaTurnsPerMonth).toBe(20);
+    expect(hasEntitlement(effective, 'matching.advanced')).toBe(false);
   });
 
   it('does not grant a plan because a checkout exists', async () => {
@@ -258,15 +262,15 @@ describe('checkout', () => {
       .from(subscriptions)
       .where(eq(subscriptions.id, checkout.subscriptionId));
     expect(subscription?.status).toBe('pending');
-    expect(subscription?.priceMinor).toBe(250_000);
+    expect(subscription?.priceMinor).toBe(350_000);
     expect(subscription?.currentPeriodEnd).toBeNull();
 
     const detail = await loadInvoiceDetail(db, checkout.invoiceId);
     expect(detail?.invoice.status).toBe('open');
-    expect(detail?.invoice.totalMinor).toBe(250_000);
-    expect(detail?.invoice.subtotalMinor).toBe(250_000);
+    expect(detail?.invoice.totalMinor).toBe(350_000);
+    expect(detail?.invoice.subtotalMinor).toBe(350_000);
     expect(detail?.items).toHaveLength(1);
-    expect(detail?.items[0]?.amountMinor).toBe(250_000);
+    expect(detail?.items[0]?.amountMinor).toBe(350_000);
     expect(detail?.attempts).toHaveLength(1);
     expect(detail?.attempts[0]?.status).toBe('pending');
     expect(detail?.transactions).toHaveLength(0);

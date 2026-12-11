@@ -18,6 +18,8 @@ import {
   type Actor,
 } from '@/modules/identity/permissions';
 import { consumeRateLimit, RATE_LIMITS, retryAfterMessage } from '@/modules/identity/rate-limit';
+import { resolvePlanContexts, seatAllowance } from '@/modules/billing/allowances';
+import { countLiveUsage, withUsageLock } from '@/modules/billing/usage';
 import { generateOpaqueToken, hashToken } from '@/modules/identity/tokens';
 import {
   invitationInputSchema,
@@ -52,13 +54,21 @@ export class OrganisationNotFoundError extends Error {
 }
 
 export type OrgErrorCode =
-  'validation' | 'forbidden' | 'not_found' | 'conflict' | 'last_owner' | 'rate_limited';
+  | 'validation'
+  | 'forbidden'
+  | 'not_found'
+  | 'conflict'
+  | 'last_owner'
+  | 'rate_limited'
+  | 'limit_reached';
 
 export type OrgFailure = {
   ok: false;
   code: OrgErrorCode;
   message: string;
   fieldErrors?: Record<string, string[]>;
+  /** Present when the refusal is a seat ceiling, so the page can explain it. */
+  seats?: { used: number; limit: number };
 };
 
 export type OrganisationSummary = {
@@ -526,28 +536,65 @@ export async function inviteMember(
     };
   }
 
+  // A seat is reserved by the invitation, not by the acceptance: otherwise a
+  // five-seat plan could send out twenty invitations that all succeed later.
+  // The check and the insert share a transaction holding the organisation's row
+  // lock, so two administrators inviting at once cannot both take the last seat.
+  const contexts = await resolvePlanContexts(db, {
+    userId: input.actor.userId,
+    organisationId: organisation.id,
+    now,
+  });
+
   const token = generateOpaqueToken();
   const expiresAt = new Date(now.getTime() + INVITATION_TTL_MS);
 
   let invitationId: string;
   try {
-    const [row] = await db
-      .insert(organisationInvitations)
-      .values({
-        organisationId: organisation.id,
-        email: parsed.data.email,
-        role: parsed.data.role,
-        tokenHash: hashToken(token),
-        status: 'pending',
-        invitedByUserId: input.actor.userId,
-        expiresAt,
-      })
-      .returning({ id: organisationInvitations.id });
+    const created = await withUsageLock(
+      db,
+      { type: 'organisation', id: organisation.id },
+      async (tx) => {
+        const seats = seatAllowance(contexts, organisation.id, now);
+        if (seats && typeof seats.limit === 'number') {
+          const used = await countLiveUsage(tx, {
+            subject: seats.subject,
+            metric: 'organisation_seats',
+          });
+          if (used >= seats.limit) {
+            return { kind: 'limit' as const, used, limit: seats.limit };
+          }
+        }
 
-    if (!row) {
+        const [row] = await tx
+          .insert(organisationInvitations)
+          .values({
+            organisationId: organisation.id,
+            email: parsed.data.email,
+            role: parsed.data.role,
+            tokenHash: hashToken(token),
+            status: 'pending',
+            invitedByUserId: input.actor.userId,
+            expiresAt,
+          })
+          .returning({ id: organisationInvitations.id });
+
+        return row ? { kind: 'created' as const, id: row.id } : { kind: 'missing' as const };
+      },
+    );
+
+    if (created.kind === 'limit') {
+      return {
+        ok: false,
+        code: 'limit_reached',
+        message: `This organisation's plan has ${created.limit} seats and they are all in use.`,
+        seats: { used: created.used, limit: created.limit },
+      };
+    }
+    if (created.kind === 'missing') {
       return { ok: false, code: 'conflict', message: 'The invitation could not be created.' };
     }
-    invitationId = row.id;
+    invitationId = created.id;
   } catch (error) {
     if (constraintName(error) === 'organisation_invitations_pending_key') {
       return {

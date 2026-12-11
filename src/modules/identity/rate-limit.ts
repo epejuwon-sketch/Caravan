@@ -54,6 +54,8 @@ export const RATE_LIMITS = {
     limit: 15,
     windowMs: 60 * MINUTE,
   },
+  // Contact Sales is a public form, so the bucket is per IP and deliberately tight.
+  salesEnquiry: { name: 'sales.enquiry', limit: 3, windowMs: 60 * MINUTE },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitDecision = {

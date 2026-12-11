@@ -3,7 +3,7 @@ import type { AppDatabase } from '@/server/db/types';
 import { subscriptionPlans, subscriptions } from '@/server/db/schema';
 import type { SubscriptionStatus } from '@/server/db/schema/enums';
 import { isSubscriptionEntitled } from './lifecycle';
-import { planEntitlements, type PlanLimitSet } from './plans';
+import { PLAN_CATALOGUE, planEntitlements, type PlanLimitSet } from './plans';
 
 export type EffectivePlan = {
   planId: string;
@@ -16,6 +16,7 @@ export type EffectivePlan = {
   subscriptionId: string | null;
   status: SubscriptionStatus | null;
   interval: 'month' | 'year' | null;
+  currentPeriodStart: Date | null;
   currentPeriodEnd: Date | null;
   cancelAtPeriodEnd: boolean;
   priceMinor: number | null;
@@ -66,6 +67,7 @@ export async function getEffectiveEntitlements(
         subscriptionId: null,
         status: null,
         interval: null,
+        currentPeriodStart: null,
         currentPeriodEnd: null,
         cancelAtPeriodEnd: false,
         priceMinor: null,
@@ -88,6 +90,7 @@ export async function getEffectiveEntitlements(
       subscriptionId: null,
       status: null,
       interval: null,
+      currentPeriodStart: null,
       currentPeriodEnd: null,
       cancelAtPeriodEnd: false,
       priceMinor: freePlan.monthlyPriceMinor,
@@ -141,6 +144,7 @@ export async function getEffectiveEntitlements(
       subscriptionId: row.subscription.id,
       status: row.subscription.status,
       interval: row.subscription.interval,
+      currentPeriodStart: row.subscription.currentPeriodStart,
       currentPeriodEnd: row.subscription.currentPeriodEnd,
       cancelAtPeriodEnd: row.subscription.cancelAtPeriodEnd,
       priceMinor: row.subscription.priceMinor,
@@ -154,6 +158,54 @@ export async function getEffectiveEntitlements(
 
 export function hasEntitlement(effective: EffectiveEntitlements, entitlement: string): boolean {
   return effective.entitlements.includes(entitlement);
+}
+
+export type EntitlementDecision =
+  | { allowed: true; entitlement: string; planCode: string }
+  | {
+      allowed: false;
+      entitlement: string;
+      planCode: string;
+      reason: 'not_included';
+      /** The cheapest catalogue plan that grants it, for an honest upgrade path. */
+      upgradeTo: string | null;
+    };
+
+/**
+ * A structured yes/no for one capability, with the reason and a route forward.
+ * Feature code branches on `allowed`; it never compares plan names itself.
+ */
+export function decideEntitlement(
+  effective: EffectiveEntitlements,
+  entitlement: string,
+): EntitlementDecision {
+  if (hasEntitlement(effective, entitlement)) {
+    return { allowed: true, entitlement, planCode: effective.plan.code };
+  }
+  return {
+    allowed: false,
+    entitlement,
+    planCode: effective.plan.code,
+    reason: 'not_included',
+    upgradeTo: cheapestPlanGranting(entitlement, effective.plan.code),
+  };
+}
+
+/**
+ * The lowest plan that grants a capability and can actually be bought. A plan
+ * priced by staff (Custom) is not offered as a self-serve upgrade path.
+ */
+export function cheapestPlanGranting(entitlement: string, currentCode: string): string | null {
+  const current = PLAN_CATALOGUE.find((plan) => plan.code === currentCode);
+  const currentOrder = current?.sortOrder ?? 0;
+  const candidate = PLAN_CATALOGUE.filter(
+    (plan) =>
+      plan.isActive &&
+      plan.sortOrder > currentOrder &&
+      plan.entitlements.includes(entitlement) &&
+      plan.monthlyPriceMinor !== null,
+  ).sort((a, b) => a.sortOrder - b.sortOrder)[0];
+  return candidate?.code ?? null;
 }
 
 /** A usage ceiling; `null` means unlimited and `undefined` means not granted. */
