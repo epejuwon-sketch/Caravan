@@ -197,9 +197,11 @@ test('a reviewer takes an alert from raised to resolved', async ({ page }) => {
   const header = page.locator('header');
   await expect(header.getByText('Delivered', { exact: true })).toBeVisible();
   await expect(header.getByText(/priority$/)).toBeVisible();
-  await expect(
-    page.getByText(/external channels are used only when they are verified/i),
-  ).toBeVisible();
+  await expect(page.getByText(/External channels appear under outbound messages/i)).toBeVisible();
+  // No outbound channel is configured in the test environment, so the section
+  // says so instead of showing a message that was never sent.
+  await expect(page.getByRole('heading', { name: 'Outbound messages' })).toBeVisible();
+  await expect(page.getByText(/No outbound message was planned for this alert/i)).toBeVisible();
 
   // Acknowledge with a note.
   await page.getByLabel('Acknowledgement note').fill('Reading the sign-in trail before deciding.');
