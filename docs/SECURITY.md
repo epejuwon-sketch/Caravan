@@ -523,6 +523,29 @@ belongs to someone else. Each has a structural answer.
   reports zero). Downgrading `drizzle-kit` would break migration generation, so this waits for an
   upstream release.
 
+## 14e. Organisation console boundaries (OLAJI milestone 8)
+
+- Two permissions, both tenant-scoped: `org.security.read` (owner, admin, member) and
+  `org.security.manage` (owner, admin). A platform role grants neither; `reviewer` holds neither.
+  The services check the actor's database-loaded membership, so a hidden link is never the control.
+- The refusal is one sentence for "not a member" and "no such organisation", so the response cannot
+  be used to enumerate organisations. `tests/unit/organisation-security.test.ts` asserts the two
+  messages are identical and contain no word like "exist".
+- Every read filters on the organisation id in SQL. No tenant function accepts a finding, case,
+  alert or event id, so an identifier cannot be swapped for another tenant's row (IDOR). The only
+  accepted id — the organisation — is re-checked before the query.
+- A case is exposed only when every finding on it names this organisation and no other subject.
+  A shared case is a platform investigation: its reference, title, resolution and deadlines are
+  withheld, and the tenant's finding says it belongs to a wider investigation.
+- Preferences narrow what a member sees and cannot disable a platform control: the table has no
+  threshold, retention, channel or detection column, and `contact_user_id` must be an active member
+  of this organisation, verified before the write.
+- A change is audited with the previous and next values. Notifications are in-app only and carry no
+  finding text. The export is aggregates, escaped for spreadsheet formulas, `no-store`, and audited.
+- Residual risk: an organisation's contact may forward an in-app notification screenshot. The
+  notification names the organisation and links to a session-guarded page; the link itself grants
+  nothing, and the notification body contains no finding detail.
+
 ## 15. Open security decisions
 
 - Identity provider and password policy for milestone 2.

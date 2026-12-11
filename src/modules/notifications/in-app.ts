@@ -37,6 +37,9 @@ export const NOTIFICATION_TYPES = {
   // Milestone 7: an investigation deadline is close or has passed. In-app only;
   // outbound delivery belongs to alert records and is not claimed here.
   securityCaseSlaEscalated: 'security.case_sla_escalated',
+  // Milestone 8: a finding names this organisation. In-app only, and only when
+  // the organisation has chosen a security contact and left notifications on.
+  organisationSecurityFinding: 'security.organisation_finding',
 } as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
@@ -62,11 +65,14 @@ export type NotifyInput = {
   now?: Date;
 };
 
+/** Accepts a transaction handle as well as the pool, so a caller can notify inside one write. */
+export type NotificationWriter = Pick<AppDatabase, 'insert'>;
+
 /**
  * Writes one in-app notification. Never notifies the actor about their own
  * action, and never invents a delivery that did not happen.
  */
-export async function notify(db: AppDatabase, input: NotifyInput): Promise<void> {
+export async function notify(db: NotificationWriter, input: NotifyInput): Promise<void> {
   await db.insert(notifications).values({
     userId: input.userId,
     channel: 'in_app',

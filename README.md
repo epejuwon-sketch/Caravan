@@ -17,10 +17,11 @@ an integration or metric that does not exist.
 All 15 CARAVAN milestones are complete. The release audit, its evidence and the remaining external
 dependencies are recorded in [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
 
-The OLAJI security-intelligence programme is in progress: milestones 1 to 5 of 8 are complete —
+The OLAJI security-intelligence programme is in progress: milestones 1 to 8 of 8 are complete —
 the risk-event foundation, the investigation workflow, operational alerting and escalation,
-behavioural baselines and rule governance, and outbound notification channels with on-call
-escalation. All of it is described in [docs/OLAJI.md](docs/OLAJI.md). OLAJI does not restrict
+behavioural baselines and rule governance, outbound notification channels with on-call escalation,
+cross-case intelligence with investigation SLAs, controlled response and recovery, and the
+organisation-facing security console with tenant isolation. All of it is described in [docs/OLAJI.md](docs/OLAJI.md). OLAJI does not restrict
 accounts, does not use AI to judge anyone, and claims no capability it does not implement: an
 outbound channel is reported as verified only after a provider accepted a test delivery.
 

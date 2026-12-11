@@ -10,6 +10,9 @@ const ITEMS: NavItem[] = [
   { href: 'applications', label: 'Applications', permission: 'org.applications.read' },
   { href: 'reviews', label: 'Reviews', permission: 'org.reviews.read' },
   { href: 'activity', label: 'Activity', permission: 'org.audit.read' },
+  // The organisation's own security record. Filtered by permission like every
+  // other item, so a role without `org.security.read` never sees the link.
+  { href: 'security', label: 'Security', permission: 'org.security.read' },
   { href: 'settings', label: 'Settings', permission: 'org.update' },
 ];
 

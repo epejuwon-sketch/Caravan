@@ -476,3 +476,57 @@ keys, zero orphans, 112 check constraints, 194 indexes of which 101 unique, ever
 primary key), and anonymous probes against the running production build. The full evidence table,
 the defects fixed and the remaining external dependencies are in
 [RELEASE_READINESS.md](RELEASE_READINESS.md).
+
+## 4h. Organisation-facing security architecture (OLAJI milestone 8)
+
+OLAJI's records are about subjects. Until this milestone every surface was platform-facing, guarded
+by a platform permission. The organisation console is the first read surface for a _tenant_, so the
+architecture answers one question: how does a tenant read part of a platform investigation without
+reading the investigation?
+
+```
+/organisations/[slug]/security{,/settings,/export}
+        │
+        ├─ access.ts            canReadOrganisationSecurity / canManageOrganisationSecurity
+        ├─ console.ts           every query carries `organisation_id = <this tenant>`
+        ├─ settings.ts          the tenant's own preferences, with its own audit event
+        └─ notify.ts            one in-app notification, only if the tenant asked
+```
+
+Decisions that later milestones must keep:
+
+- **The tenant predicate is in the SQL, not in the render.** Every read in `console.ts` filters on
+  the organisation id in the query. No function takes a finding, case, alert or event id, so there
+  is no object reference a caller could tamper with. This is the IDOR defence: the surface cannot
+  express "show me row 7".
+- **Authorisation is in the module, called by the service.** `access.ts` checks the actor's stored,
+  active membership; the pages and the export route call the same services, so a new route cannot
+  skip the check.
+- **A shared case is a platform case.** `exclusiveCaseFilter` keeps a case visible only while every
+  finding on it names this tenant. A case that touches a person, an integration, another tenant or
+  no subject is withheld from the tenant entirely — including its reference and deadline — while the
+  tenant's own finding remains visible and says it is part of a wider investigation.
+- **Preferences narrow what a member sees; they never widen a control.** `member_detail` decides
+  summary versus detail for ordinary members only. There is no column for a threshold, a retention
+  window, a channel or a detection rule, so an organisation cannot switch off a platform control by
+  writing a row.
+- **Notifications are in-app, and say so.** The notification names the organisation and links to the
+  console; it carries no finding text. There is no email, SMS or push sender in this milestone, and
+  no surface claims one.
+- **The export is an aggregate, and audited.** Counts by category, level, status and state; no
+  subject, case or other tenant. Every cell is escaped, including the tenant-supplied organisation
+  name, and the response is `no-store`.
+
+### Route and module map
+
+| Path / module                                 | Responsibility                                        |
+| --------------------------------------------- | ----------------------------------------------------- |
+| `modules/olaji/organisation/access.ts`        | The two tenant permissions, and the refusals          |
+| `modules/olaji/organisation/console.ts`       | Tenant-scoped reads, overview, report, case filter    |
+| `modules/olaji/organisation/settings.ts`      | Preferences: schema, defaults, write, audit           |
+| `modules/olaji/organisation/notify.ts`        | The single in-app notification path                   |
+| `modules/olaji/organisation/csv.ts`           | One escaped CSV cell                                  |
+| `modules/notifications/links.ts`              | Resolves a notification's organisation to a live link |
+| `app/organisations/[slug]/security/page.tsx`  | The console                                           |
+| `app/organisations/[slug]/security/settings/` | Preferences form, or a read-only notice               |
+| `app/organisations/[slug]/security/export/`   | The CSV summary route                                 |

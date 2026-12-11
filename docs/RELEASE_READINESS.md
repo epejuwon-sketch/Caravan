@@ -190,6 +190,19 @@ Before public launch with real users, the following must be true:
 5. A monitoring probe polls `/api/health` and alerts on 503.
 6. `npm run maintenance:run` is scheduled (expiry, stale verification, session and token purge).
 
+## 10a. OLAJI programme status
+
+The OLAJI security and fraud prevention programme (eight prompts) is complete: the risk-event
+foundation, the investigation workflow, operational alerting and escalation, behavioural baselines
+and rule governance, outbound notification channels with on-call escalation, cross-case intelligence
+with investigation SLAs, controlled response and recovery, and the organisation-facing security
+console with tenant isolation. Each milestone's boundaries and verification are recorded in
+[OLAJI.md](OLAJI.md); the permanent rules are in [AGENTS.md](../AGENTS.md).
+
+Nothing in OLAJI changes the release decision in section 10: no live payments, no email provider, no
+AURIELA provider, no object storage, no malware scanner and no A.E. deployment. The organisation
+console delivers in-app notifications only and says so on the page.
+
 ## 11. Next programme
 
 OLAJI — an eight-prompt security and fraud prevention programme — starts from this tree. It should

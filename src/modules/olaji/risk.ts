@@ -22,6 +22,7 @@ import type { Actor } from '@/modules/identity/permissions';
 import { assertSecurityManage } from './access';
 import { raiseAlertForFinding } from './alert-workflow';
 import { insertSecurityEvent, markEventFailed, markEventsProcessed, pendingEvents } from './events';
+import { notifyOrganisationOfFinding } from './organisation/notify';
 import {
   POLICY_DEFINITIONS,
   evaluatePolicy,
@@ -506,6 +507,17 @@ export async function recordFinding(
       },
       { now },
     );
+
+    // An organisation that has chosen a security contact hears about a finding
+    // that names it. In-app only, and only through the organisation's own
+    // setting: a platform-level finding never reaches an organisation.
+    if (draft.subject.type === 'organisation') {
+      await notifyOrganisationOfFinding(tx, {
+        organisationId: draft.subject.id,
+        findingId,
+        now,
+      });
+    }
 
     return findingId;
   });

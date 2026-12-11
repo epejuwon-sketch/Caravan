@@ -165,7 +165,12 @@ export async function getOrganisationForActor(
   db: AppDatabase,
   actor: Actor,
   slug: string,
-  permission: 'org.read' | 'org.update' | 'org.members.manage' | 'org.audit.read' = 'org.read',
+  permission:
+    | 'org.read'
+    | 'org.update'
+    | 'org.members.manage'
+    | 'org.audit.read'
+    | 'org.security.read' = 'org.read',
 ): Promise<OrganisationDetail | null> {
   const [row] = await db
     .select({

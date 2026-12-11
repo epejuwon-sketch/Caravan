@@ -10,6 +10,7 @@ import {
 import { FormSection } from '@/components/ui/field';
 import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
 import { listNotifications } from '@/modules/notifications/in-app';
+import { resolveMemberOrganisationSlugs } from '@/modules/notifications/links';
 import { getDb } from '@/server/db/client';
 
 export const metadata: Metadata = { title: 'Notifications' };
@@ -28,6 +29,15 @@ export default async function NotificationsPage() {
   const csrfToken = await getCsrfToken();
   const notifications = await listNotifications(db, { actor: viewer.context.actor, limit: 100 });
   const unread = notifications.filter((notification) => notification.readAt === null).length;
+
+  // Organisation security notifications link to the console, but only for an
+  // organisation the reader still belongs to.
+  const organisationSlugs = await resolveMemberOrganisationSlugs(db, {
+    actor: viewer.context.actor,
+    organisationIds: notifications
+      .filter((row) => row.entityType === 'organisation_security' && row.entityId)
+      .map((row) => row.entityId!),
+  });
 
   return (
     <div className="container-page space-y-8 py-12">
@@ -84,6 +94,19 @@ export default async function NotificationsPage() {
                           className="text-gold-300 underline-offset-4 hover:underline"
                         >
                           Open the application
+                        </Link>
+                      </>
+                    ) : null}
+                    {notification.entityType === 'organisation_security' &&
+                    notification.entityId &&
+                    organisationSlugs.get(notification.entityId) ? (
+                      <>
+                        {' · '}
+                        <Link
+                          href={`/organisations/${organisationSlugs.get(notification.entityId)}/security`}
+                          className="text-gold-300 underline-offset-4 hover:underline"
+                        >
+                          Open organisation security
                         </Link>
                       </>
                     ) : null}

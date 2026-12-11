@@ -789,13 +789,51 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   - **The dashboard counts rows.** `/admin/security/investigations` reports stored counts and says
     so; do not add a trend, a projection or an estimate.
 
+- OLAJI milestone 8 complete (of 8): the organisation security console and tenant isolation.
+  `src/modules/olaji/organisation/` holds `access.ts` (two tenant permissions), `console.ts`
+  (tenant-scoped reads, overview, report, the exclusive-case rule), `settings.ts` (preferences and
+  their audit event), `notify.ts` (one in-app notification) and `csv.ts`; migration `0022` adds
+  `organisation_security_settings`. Surfaces: `/organisations/[slug]/security`,
+  `.../security/settings` and `.../security/export`. Conventions future work must keep:
+  - **The tenant predicate is in the SQL.** Every read filters on `organisation_id` in the query, and
+    no function takes a finding, case, alert or event id. The only accepted identifier is the
+    organisation, re-checked against the actor's stored, active membership. Never add a
+    `getFindingById`-style helper for a tenant surface.
+  - **`org.security.read` is not a platform permission.** A platform owner with no membership is
+    refused exactly like a stranger, with one sentence that does not reveal whether the organisation
+    exists. `reviewer` has neither tenant permission.
+  - **A shared case is a platform case.** `exclusiveCaseFilter` withholds a case from the tenant
+    unless every finding on it names this organisation and no other subject. Its reference, title,
+    resolution and deadlines go with it; the tenant's own finding stays visible and says it is part
+    of a wider investigation.
+  - **Preferences narrow; they never widen.** `member_detail` decides summary versus detailed for
+    ordinary members only, and `contact_user_id` must be an active member of _this_ organisation,
+    checked before the write. There is no column for a threshold, retention, channel or detection
+    switch, so an organisation cannot disable a platform control by writing a row.
+  - **Every change is audited with both values.** `organisation.security_settings.updated` records
+    the previous and next state; the console shows those events and report downloads, nothing else
+    from the audit trail.
+  - **Notifications are in-app and carry no finding text.** `notifyOrganisationOfFinding` writes only
+    when a contact is chosen and notifications are on. There is no email, SMS or push sender, and the
+    copy says in-app rather than implying a channel.
+  - **The export is aggregates, escaped and audited.** Counts by category, level, status and state;
+    no subject, case or other tenant. `csvCell` defuses a leading `=`, `+`, `-` or `@` because the
+    organisation name is user-supplied; the response is `no-store` and the download writes
+    `organisation.security_report.exported`.
+  - **A raw `max()` of a timestamptz is a string on node-postgres and a Date on PGlite.** Normalise
+    in the module (`toDate` in `console.ts`) instead of trusting `sql<Date>`; the browser suite
+    against real PostgreSQL is what caught this, so keep an e2e run in the milestone's verification.
+  - **Read-only means no form.** A member's settings page renders a notice, not a disabled form, and
+    the service refuses the write anyway.
+
 - Deliberately absent until they are genuinely available: live payments (`LIVE_MODE_SUPPORTED` is
   false), an email provider, an AURIELA provider, a malware scanner, object storage, hosted CI, and
   any A.E. deployment. Report them as absent, never as pending or "coming soon".
 - Deliberately absent until their OLAJI milestones: account suspension or restriction, step-up
   verification, Web Push notifications, outbound webhooks and generic integrations, inbound
-  replies to email or SMS, case merging and bulk case actions, a per-organisation security console,
-  and peer or cohort baselines (only a subject's own history is compared).
+  replies to email or SMS, case merging and bulk case actions, an organisation-level case workflow
+  or per-member security view, external delivery of organisation findings, and peer or cohort
+  baselines (only a subject's own history is compared).
 - Deliberately absent until their milestones: live payments, an A.E. deployment actually connected,
   outbound webhooks, OAuth client-credentials, refresh tokens.
 

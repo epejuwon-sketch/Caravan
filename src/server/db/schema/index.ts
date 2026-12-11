@@ -14,3 +14,4 @@ export * from './integration';
 export * from './security';
 export * from './response';
 export * from './investigation';
+export * from './organisation-security';

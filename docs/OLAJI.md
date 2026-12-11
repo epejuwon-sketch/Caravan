@@ -1001,3 +1001,133 @@ check it, so a hidden button is never the only control.
 - `tests/e2e/olaji-investigations.spec.ts` — a suggestion is proposed, confirmed in the browser, and
   the database agrees; a member without the permission is told so and sees nothing; the dashboard
   does not overflow a phone-width screen.
+
+## 18. The organisation security console and tenant isolation
+
+OLAJI holds records about organisations as well as about people and integrations. Milestone 8 adds
+the surface where an organisation reads **its own** security record, and the rules that stop it
+reading anyone else's.
+
+### The console reads one tenant and nothing else
+
+Every function in `src/modules/olaji/organisation/console.ts` puts the organisation predicate in the
+SQL. None of them loads a row and then decides whether to show it, so a guessed identifier has
+nothing to match: there is no parameter that selects a finding, a case, an alert or an event by id.
+The identifier that _is_ accepted — the organisation id — is re-checked against the actor's stored,
+active membership before any query runs.
+
+### A case is visible only when it belongs exclusively to the organisation
+
+A case carries no organisation column, because a case is a platform container. It becomes visible to
+an organisation only when both of these hold:
+
+1. at least one finding on the case names this organisation;
+2. no finding on the case names any other subject — another organisation, a person, an integration,
+   or no subject at all.
+
+The second clause is the important one. A case that joins this organisation's finding to a member's
+finding is a platform investigation: its status, its resolution and its timeline describe the member
+as much as the organisation. The organisation sees its own finding, marked "Part of a wider
+investigation", and no reference, title, resolution or deadline for the case. `exclusiveCaseFilter`
+in the console module is the single implementation, and it is used by the case list, the deadline
+list, the overview counts and the export.
+
+### What the console never shows
+
+- Case notes, evidence rows, relationships and assignees.
+- Routing explanations, suppression reasons and delivery internals for alerts.
+- The person who performed a recorded action; an event says what happened to the organisation.
+- Subject identifiers of any kind, including the user id behind a finding.
+- Another organisation's row, count, reference or slug.
+
+### Two permissions, neither of which is a platform permission
+
+| Permission            | Owner | Admin | Reviewer | Member |
+| --------------------- | ----- | ----- | -------- | ------ |
+| `org.security.read`   | yes   | yes   | no       | yes    |
+| `org.security.manage` | yes   | yes   | no       | no     |
+
+A platform role grants nothing here. A platform owner with no membership of the organisation is
+refused, exactly like a stranger, with the same sentence: the refusal does not reveal whether the
+organisation exists. A suspended or invited membership is refused even when the role would allow it,
+because `getOrganisationRole` only counts active memberships.
+
+### The organisation's preferences narrow, and cannot widen
+
+`organisation_security_settings` holds one row per organisation:
+
+| Column                | Meaning                                                               |
+| --------------------- | --------------------------------------------------------------------- |
+| `contact_user_id`     | An **active member of this organisation**, checked against the table. |
+| `notify_new_findings` | In-app notification to that contact when a finding names the tenant.  |
+| `member_detail`       | `summary` (default) or `detailed`, applied to ordinary members only.  |
+
+Owners and administrators always get the detailed view; the setting only decides what a member sees.
+There is no column for a policy, a threshold, a retention window, a channel or a detection rule,
+because an organisation must not be able to switch off a platform control. The form says so, and the
+schema rejects an unknown detail level rather than storing it.
+
+A change is written in one transaction with an audit event
+(`organisation.security_settings.updated`) that carries the previous and next values. The console
+shows those events and report downloads, and nothing else from the audit trail.
+
+### Notifications are in-app, and say where to look
+
+`recordFinding` calls `notifyOrganisationOfFinding` when the subject is an organisation. The
+notification is written only if the organisation chose a contact and left notifications on. Its body
+names no finding detail, and its text states that it is in-app only — CARAVAN has no email, SMS or
+push provider, and this milestone does not imply one. The notifications page links to the console
+only when the reader still holds an active membership.
+
+### The export is aggregates
+
+`GET /organisations/[slug]/security/export` returns counts by event category, finding level, finding
+status, case status, alert state and deadline state. No row names a person, a case, a document or
+another organisation, so the file cannot be used to reconstruct a subject. The download requires
+`org.security.read`, is audited as `organisation.security_report.exported`, is sent `no-store`, and
+escapes every cell — including the organisation name, which is user-supplied and could otherwise
+begin a spreadsheet formula.
+
+The privacy threshold in `modules/analytics/privacy` applies to aggregate views of _other_ people's
+data. An organisation reading its own record is an authorised individual view, so its own counts are
+not suppressed; the threshold is not silently ignored, it does not apply.
+
+### Surfaces
+
+- `/organisations/[slug]/security` — overview counts, investigations, findings, alerts, deadlines,
+  events and the console's own activity. Empty states say what is missing and why.
+- `/organisations/[slug]/security/settings` — the preferences form for an owner or administrator; a
+  read-only notice for everyone else.
+- `/organisations/[slug]/security/export` — the CSV summary.
+- The organisation section navigation gains a "Security" item, filtered by `org.security.read` like
+  every other item.
+
+### Limits
+
+- No organisation-level case workflow. An organisation observes; it does not triage, assign, escalate
+  or resolve. Those remain platform actions.
+- No per-member security view and no member-level activity report.
+- No change to detection, retention or routing from an organisation setting.
+- No external delivery. There is no email, SMS or push sender in this milestone.
+- No cross-tenant search, and no identifier that addresses another tenant's row.
+
+### Verification
+
+- `tests/unit/organisation-security.test.ts` — the permission matrix, refusal by a platform role,
+  suspended membership, one indistinguishable refusal sentence, the closed settings schema and CSV
+  formula defusing.
+- `tests/integration/organisation-security.test.ts` — two tenants seeded alike: findings, alerts,
+  events, deadlines and counts stay separate; a case spanning two organisations is hidden from both;
+  a case sharing an organisation with a person is hidden; summary versus detailed views; a member
+  cannot change preferences and an owner can, with an audit row; a contact from another tenant is
+  refused; notifications respect the setting; the export names nobody; a removed member gets no link;
+  an expired event is not counted.
+- `tests/e2e/organisation-security.spec.ts` — the owner reads the console and the member gets the
+  summary; the member's settings page is read-only; the owner saves and the change appears; the CSV
+  downloads with this tenant's aggregates; a non-member gets a 404.
+
+The browser run is not optional. `PGlite` returns a `Date` for a raw `max(timestamptz)`, while
+node-postgres returns a string, so the first e2e run against real PostgreSQL found a 500 in the
+overview that no unit or integration test could see. `toDate` in `console.ts` now normalises the
+value, and the integration test asserts the field is a `Date` so the contract is written down even
+where the driver cannot break it.

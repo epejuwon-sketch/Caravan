@@ -418,6 +418,33 @@ Retention: deliveries and receipts are operational history and are purged by
 `security.deliveries_purged` after 180 days. Channel settings, destinations and the roster persist
 until changed, because they describe the current configuration rather than an event.
 
+## 8c. Organisation security preferences (OLAJI milestone 8)
+
+`organisation_security_settings` is one row per organisation, keyed on `organisation_id` (primary
+key, cascade on delete). It exists so a tenant can choose who hears about its own security record and
+how much of it an ordinary member sees — not so it can change a platform control.
+
+| Column                | Type        | Rule                                                                                                                                                                                                        |
+| --------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `organisation_id`     | uuid        | Primary key; references `organisations`, cascade on delete.                                                                                                                                                 |
+| `contact_user_id`     | uuid, null  | References `users`, set null on delete. Must be an **active member of this organisation**, checked by `settings.ts` before the write, not by a constraint (membership can change after the row is written). |
+| `notify_new_findings` | boolean     | Default `true`. In-app notification only.                                                                                                                                                                   |
+| `member_detail`       | text        | `summary` (default) or `detailed`, enforced by a check. Applies to ordinary members only.                                                                                                                   |
+| `updated_at`          | timestamptz | When the row last changed.                                                                                                                                                                                  |
+| `updated_by_user_id`  | uuid, null  | Who changed it; set null on delete.                                                                                                                                                                         |
+
+There is no column for a threshold, a retention window, a channel, a suppression rule or a detection
+switch. A tenant preference that could disable a platform control would be a security hole with a
+friendly label, so the schema has nowhere to put one.
+
+The table stores no finding, case, alert or event. The console derives everything it shows from the
+OLAJI tables, filtered by organisation, and the only per-tenant state is this row. Absence of a row
+is meaningful: it means the defaults (`summary`, notifications on, no contact) apply, and no
+notification is sent until a contact is chosen.
+
+Deleting an organisation removes its row; deleting a contact or the last editor nulls the reference
+and leaves the preference intact.
+
 ## 9. Conventions
 
 - UUID primary keys (`gen_random_uuid()`), except reference tables that use natural ISO codes.

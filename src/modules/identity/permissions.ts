@@ -63,6 +63,12 @@ export const PERMISSIONS = [
   'org.audit.read',
   'org.billing.manage',
   'org.billing.read',
+  // Organisation security console. Reading shows this organisation's own
+  // security record and nothing else; managing changes the organisation's
+  // preferences. Neither permission reaches platform-wide security, and
+  // neither can change anyone's access.
+  'org.security.read',
+  'org.security.manage',
 
   // Funding provider portal. These describe what a member may do *inside a
   // provider account*; the account itself must still be verified where the
@@ -151,6 +157,8 @@ export const ORGANISATION_ROLE_PERMISSIONS: Record<OrganisationMemberRole, reado
       'org.audit.read',
       'org.billing.manage',
       'org.billing.read',
+      'org.security.read',
+      'org.security.manage',
       'provider.read',
       'provider.programmes.manage',
       'provider.programmes.submit',
@@ -173,6 +181,8 @@ export const ORGANISATION_ROLE_PERMISSIONS: Record<OrganisationMemberRole, reado
       'org.reviews.manage',
       'org.audit.read',
       'org.billing.read',
+      'org.security.read',
+      'org.security.manage',
       'provider.read',
       'provider.programmes.manage',
       'provider.programmes.submit',
@@ -198,7 +208,9 @@ export const ORGANISATION_ROLE_PERMISSIONS: Record<OrganisationMemberRole, reado
       'provider.messages.send',
       'partner.read',
     ],
-    member: [...SELF_SERVICE, 'org.read', 'provider.read', 'partner.read'],
+    // Every member may read the organisation's own security record; only owners
+    // and administrators may change its preferences.
+    member: [...SELF_SERVICE, 'org.read', 'org.security.read', 'provider.read', 'partner.read'],
   };
 
 export type OrganisationMembership = {
