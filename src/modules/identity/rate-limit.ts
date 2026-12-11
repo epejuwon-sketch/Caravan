@@ -38,6 +38,12 @@ export const RATE_LIMITS = {
   documentUpload: { name: 'document.upload', limit: 30, windowMs: 60 * MINUTE },
   // Internal review writes (assignments, criteria, assessments, notes) are audited.
   reviewWrite: { name: 'review.write', limit: 120, windowMs: 60 * MINUTE },
+  // Provider portal writes: verification claims, programme edits, decisions and
+  // messages are all audited and externally visible, so they are bounded.
+  providerWrite: { name: 'provider.write', limit: 120, windowMs: 60 * MINUTE },
+  providerVerification: { name: 'provider.verification', limit: 10, windowMs: 60 * MINUTE },
+  providerDecision: { name: 'provider.decision', limit: 60, windowMs: 60 * MINUTE },
+  providerMessage: { name: 'provider.message', limit: 120, windowMs: 60 * MINUTE },
   aurielaConversationCreate: {
     name: 'auriela.conversation.create',
     limit: 15,

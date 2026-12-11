@@ -14,7 +14,7 @@ an integration or metric that does not exist.
 
 ## Current status
 
-Milestones 1–8 of 15 complete. What exists today:
+Milestones 1–10 of 15 complete. What exists today:
 
 | Area                                                | State                                                                                                                                |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -40,8 +40,11 @@ Milestones 1–8 of 15 complete. What exists today:
 | Application workspace                               | Implemented at `/workspace`: applications, checklists from the record's requirements, deadlines, status history                      |
 | Document uploads                                    | Implemented: validated by content signature, stored outside `public/`, private downloads; **no malware scanner configured**          |
 | Submission recording                                | Implemented as the applicant's own record; **CARAVAN never submits an application** and says so                                      |
-| Deadline reminders and notifications                | Table only; **no scheduler or sender** (milestone 9)                                                                                 |
-| Full administration console (users, reviewers)      | **Not implemented** (milestone 9)                                                                                                    |
+| Notifications and deadline reminders                | Implemented at `/notifications`: in-app rows, unread counts, reminders derived from the workspace; **no email or push sender**       |
+| Organisation reviews and reviewer workflow          | Implemented at `/organisations/[slug]/reviews`: assignment, criteria, decisions, applicant messages, platform oversight              |
+| Administration console                              | Implemented at `/admin`: roles, organisations, reviews, providers, sources, taxonomy, ingestion, opportunities; every action audited |
+| Funding-provider portal                             | Implemented at `/provider`: claim and verification, programmes, applicant queue, decisions, internal notes, partner grants           |
+| Partner read-only access                            | Implemented at `/partners`: one shared programme or application, revocable, no provider permissions                                  |
 | Billing and subscriptions                           | Plan architecture only; **no billing, nothing purchasable**                                                                          |
 | A.E. integration                                    | Contract documented only; **no connection**                                                                                          |
 
@@ -128,7 +131,10 @@ E2E_DATABASE_URL="postgresql://caravan:caravan@127.0.0.1:5432/caravan" npm run t
 The data-backed specs insert clearly named `e2e-fixture-*` records, exercise the catalogue and
 detail pages, and delete the fixtures afterwards. The account specs register `@e2e.test` users,
 clean them up before and after the run, and read one-time invitation links from `dev_email_outbox`.
-All of them skip when `E2E_DATABASE_URL` is unset.
+`tests/e2e/provider-portal.spec.ts` walks one provider end to end: claim, platform approval,
+programme draft, submission, applicant decision, partner sharing and revocation. Registration is
+rate limited per IP, so that spec clears its own `auth.register` bucket before each sign-up and
+keeps to four accounts. All of them skip when `E2E_DATABASE_URL` is unset.
 
 ## Repository layout
 
@@ -174,6 +180,7 @@ docs/                       Product, architecture, data, security, integration, 
 - [Eligibility matching](docs/ELIGIBILITY.md)
 - [Application workspace](docs/WORKSPACE.md)
 - [Ingestion and source provenance](docs/INGESTION.md)
+- [Provider, institutional and partner portals](docs/PROVIDERS.md)
 - [15-prompt roadmap](docs/ROADMAP_15_PROMPTS.md)
 - [Engineering rules](AGENTS.md)
 

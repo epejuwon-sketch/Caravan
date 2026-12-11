@@ -327,6 +327,62 @@ export const subscriptionTier = pgEnum('subscription_tier', [
   'custom',
 ]);
 
+/**
+ * Provider verification is a statement about the *organisation*, not about any
+ * single opportunity. An opportunity still has to satisfy its own source and
+ * publication requirements before it can be seen publicly.
+ */
+export const providerVerificationStatus = pgEnum('provider_verification_status', [
+  'unverified',
+  'pending_review',
+  'verified',
+  'rejected',
+  'suspended',
+  'expired',
+]);
+
+export const providerVerificationAction = pgEnum('provider_verification_action', [
+  'submitted',
+  'approved',
+  'rejected',
+  'suspended',
+  'reinstated',
+  'revoked',
+  'expired',
+]);
+
+/** What the funding provider itself decided about an application. */
+export const providerDecision = pgEnum('provider_decision', [
+  'received',
+  'under_review',
+  'information_requested',
+  'shortlisted',
+  'awarded',
+  'rejected',
+  'withdrawn',
+]);
+
+export const providerMessageKind = pgEnum('provider_message_kind', [
+  'message',
+  'info_request',
+  'response',
+]);
+
+export const providerMessageVisibility = pgEnum('provider_message_visibility', [
+  'internal',
+  'shared',
+]);
+
+/** What a partner grant gives access to. Exactly one target is set. */
+export const partnerGrantScope = pgEnum('partner_grant_scope', ['opportunity', 'application']);
+
+export type ProviderVerificationStatus = (typeof providerVerificationStatus.enumValues)[number];
+export type ProviderVerificationAction = (typeof providerVerificationAction.enumValues)[number];
+export type ProviderDecision = (typeof providerDecision.enumValues)[number];
+export type ProviderMessageKind = (typeof providerMessageKind.enumValues)[number];
+export type ProviderMessageVisibility = (typeof providerMessageVisibility.enumValues)[number];
+export type PartnerGrantScope = (typeof partnerGrantScope.enumValues)[number];
+
 export type UserStatus = (typeof userStatus.enumValues)[number];
 export type PlatformRole = (typeof platformRole.enumValues)[number];
 export type OrganisationType = (typeof organisationType.enumValues)[number];

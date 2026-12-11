@@ -89,6 +89,31 @@ with the database-loaded actor, and integration tests assert cross-organisation 
 - The AURIELA prompt receives verdicts and reasons, not raw profile values, so an explanation cannot
   leak figures the applicant did not choose to share with the assistant.
 
+## 3b. Provider and partner boundaries (milestone 10)
+
+- A provider is an organisation, not a second identity. `getProviderContext` requires an active
+  membership, a provider account for that organisation, and the permission; anything less returns
+  `null` and the page answers "not found".
+- Provider pages derive the organisation from the slug, then re-check the actor's membership of that
+  organisation. A provider member of organisation A cannot read organisation B's applications by
+  changing an id in the URL — `loadProviderApplication` filters by the programmes the organisation
+  owns and returns `null` otherwise.
+- Applicant-facing data is filtered in the module, not the component: internal provider notes never
+  leave `loadProviderApplication`, and `loadApplicantProviderActivity` returns only `shared` messages
+  and decisions with `released_at` set.
+- A partner grant is the only cross-organisation read of an application. It is scoped to one record,
+  optionally time-boxed, revocable, and read-only — it grants no provider permission and no queue
+  access. `hasPartnerGrantForApplication` deliberately ignores opportunity-level grants.
+- Verification decisions require `platform.providers.verify` **and** that the deciding actor is not an
+  active member of the claiming organisation. Self-approval is refused server-side.
+- A provider's draft carries its own `ownerOrganisationId`, `providerId` and source; form input
+  cannot set them. Publication remains a platform action.
+- Provider write actions consume the `providerWrite` rate limit keyed by organisation; verification
+  claims use `providerVerification`.
+- Every provider and partner mutation writes an audit event (`provider.programme.*`,
+  `provider.decision.*`, `provider.verification.*`, `partner.grant.*`) with the organisation id and a
+  salted IP hash.
+
 ## 4. Input validation
 
 - Zod schemas define every accepted shape (`opportunityInputSchema`, catalogue search parsing).

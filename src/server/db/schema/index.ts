@@ -8,3 +8,4 @@ export * from './auth';
 export * from './auriela';
 export * from './eligibility';
 export * from './reviews';
+export * from './provider';

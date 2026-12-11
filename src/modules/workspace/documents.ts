@@ -25,6 +25,7 @@ import {
 import { consumeRateLimit, RATE_LIMITS, retryAfterMessage } from '@/modules/identity/rate-limit';
 import { recordAuditEvent } from '@/modules/audit/audit';
 import { buildStorageKey, readObject, removeObject, writeObject } from '@/server/storage/files';
+import { findProviderApplication } from '@/modules/provider/access';
 import { findAccessibleApplication, type DocumentSummary } from './applications';
 import { validateUpload } from './upload-policy';
 
@@ -39,13 +40,18 @@ export type DocumentOutcome =
  */
 async function mayRead(db: AppDatabase, actor: Actor, record: DocumentRecord): Promise<boolean> {
   if (!record.organisationId) return record.ownerUserId === actor.userId;
-  if (!isActiveOrganisationMember(actor, record.organisationId)) return false;
 
   if (record.applicationId) {
     const accessible = await findAccessibleApplication(db, actor, record.applicationId);
-    return accessible !== null;
+    if (accessible) return true;
+    // The funding provider that owns the programme may read documents the
+    // applicant attached to that application. A document kept only in the
+    // applicant's private library has no application id, so it is never shared.
+    const providerAccess = await findProviderApplication(db, actor, record.applicationId);
+    return providerAccess !== null;
   }
 
+  if (!isActiveOrganisationMember(actor, record.organisationId)) return false;
   const role = getOrganisationRole(actor, record.organisationId);
   return role ? canOrganisation(role, 'org.applications.read') : false;
 }

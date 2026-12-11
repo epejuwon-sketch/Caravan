@@ -14,10 +14,15 @@ import {
   UploadDocumentForm,
 } from '@/components/workspace/forms';
 import { InformationResponseForm } from '@/components/reviews/forms';
+import { ApplicantProviderReplyForm } from '@/components/provider/forms';
 import { DeadlineChip, DocumentRow, StatusBadge } from '@/components/workspace/panels';
 import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
 import { loadApplicationDetail } from '@/modules/workspace/applications';
 import { loadReviewDetail } from '@/modules/reviews/service';
+import {
+  loadApplicantProviderActivity,
+  PROVIDER_DECISION_LABELS,
+} from '@/modules/provider/applications';
 import { deadlineLabel, deadlineState, remainingLabel } from '@/modules/workspace/deadlines';
 import {
   CHECKLIST_SOURCE_HINTS,
@@ -97,6 +102,11 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
         }));
       })()
     : [];
+
+  const providerActivity = await loadApplicantProviderActivity(db, {
+    actor: viewer.context.actor,
+    applicationId: application.id,
+  });
 
   const deadline = deadlineState(opportunity.closesAt, now);
   const driftByItem = new Map(drift.map((entry) => [entry.itemId, entry]));
@@ -403,6 +413,73 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                   ))}
                 </ul>
               )}
+            </section>
+          ) : null}
+
+          {providerActivity &&
+          (providerActivity.messages.length > 0 || providerActivity.decisions.length > 0) ? (
+            <section aria-labelledby="provider-heading" className="space-y-3">
+              <h2 id="provider-heading" className="font-display text-xl text-cream">
+                Funding provider
+              </h2>
+              <p className="text-sm text-muted">
+                Only messages and decisions the provider chose to share with you appear here.
+              </p>
+              {providerActivity.decisions.length > 0 ? (
+                <ul className="space-y-2">
+                  {providerActivity.decisions.map((decision) => (
+                    <li key={decision.id} className="rounded-sm border border-line p-4">
+                      <p className="text-xs tracking-wide text-gold-300 uppercase">
+                        {PROVIDER_DECISION_LABELS[decision.decision]}
+                      </p>
+                      {decision.explanation ? (
+                        <p className="mt-1 text-sm text-cream">{decision.explanation}</p>
+                      ) : null}
+                      <p className="mt-1 text-xs text-muted">
+                        Shared{' '}
+                        {decision.releasedAt
+                          ? decision.releasedAt.toISOString().slice(0, 10)
+                          : decision.createdAt.toISOString().slice(0, 10)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {providerActivity.messages.length > 0 ? (
+                <ul className="space-y-3">
+                  {providerActivity.messages.map((message) => {
+                    const answered = providerActivity.messages.some(
+                      (candidate) =>
+                        candidate.kind === 'response' && candidate.parentId === message.id,
+                    );
+                    return (
+                      <li
+                        key={message.id}
+                        className="rounded-sm border border-line bg-ink-900/60 p-4"
+                      >
+                        <p className="text-xs tracking-wide text-gold-300 uppercase">
+                          {message.kind === 'info_request'
+                            ? 'Information requested'
+                            : message.kind === 'response'
+                              ? 'Your reply'
+                              : 'Message from the provider'}
+                        </p>
+                        <p className="mt-1 text-sm text-cream">{message.body}</p>
+                        <p className="mt-1 text-xs text-muted">
+                          {message.createdAt.toISOString().slice(0, 10)}
+                        </p>
+                        {message.kind === 'info_request' && !answered && canManage ? (
+                          <ApplicantProviderReplyForm
+                            csrfToken={csrfToken}
+                            applicationId={application.id}
+                            parentId={message.id}
+                          />
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
             </section>
           ) : null}
 

@@ -63,12 +63,13 @@ Browser ──HTTP──▶ Next.js (App Router, server components)
 | `billing`       | Plan catalogue and intended entitlements                                                                                           | Charge, invoice or grant entitlements               |
 | `notifications` | Email composition and provider selection (no provider yet; dev outbox)                                                             | Claim delivery that did not happen                  |
 | `organisations` | Organisation lifecycle, memberships, invitations, role rules, isolation checks                                                     | Render UI; grant platform roles                     |
+| `provider`      | Provider accounts, verification, programmes, provider-side applications, partner grants, institution overview                      | Publish a record; move money; send email            |
 
 Dependency direction: `app` → `modules` → `server/db` and `lib`. Modules never import from `app`
 or `components`, and no module imports another module's internals — only its public functions.
 
-Planned modules that do not yet exist as code (created in their milestones): source ingestion,
-eligibility matching, application management, analytics, integration interfaces.
+Planned modules that do not yet exist as code (created in their milestones): analytics and the
+integration interfaces for A.E. (milestone 13).
 
 ## 4a. Identity and organisation architecture (milestone 2)
 

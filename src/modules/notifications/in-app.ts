@@ -16,6 +16,20 @@ export const NOTIFICATION_TYPES = {
   informationRequested: 'review.information_requested',
   informationProvided: 'review.information_provided',
   reviewCompleted: 'review.completed',
+  providerVerificationSubmitted: 'provider.verification_submitted',
+  providerVerificationApproved: 'provider.verification_approved',
+  providerVerificationRejected: 'provider.verification_rejected',
+  providerVerificationSuspended: 'provider.verification_suspended',
+  providerVerificationReinstated: 'provider.verification_reinstated',
+  providerVerificationRevoked: 'provider.verification_revoked',
+  providerApplicationReceived: 'provider.application_received',
+  providerReviewerAssigned: 'provider.reviewer_assigned',
+  providerInformationRequested: 'provider.information_requested',
+  providerInformationProvided: 'provider.information_provided',
+  providerDecisionRecorded: 'provider.decision_recorded',
+  providerDecisionReleased: 'provider.decision_released',
+  providerMessageReceived: 'provider.message_received',
+  partnerAccessGranted: 'partner.access_granted',
 } as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];

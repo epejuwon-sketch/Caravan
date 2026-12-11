@@ -352,10 +352,43 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   - Notifications are in-app rows only; there is no email/push sender yet. Do not claim one.
   - Repeated form controls need unique DOM ids (`id` prop on `Field`, `TextareaField`,
     `SelectField`); several criteria render the same field names on one page.
-- Next: milestone 10 — funding-provider, institutional and partner portals, built on the existing
-  organisation membership and permission model.
-- Deliberately absent until their milestones: billing, provider portals, A.E. integration, full
-  administration console.
+- Milestone 10 complete: funding-provider, institutional and partner portals. See
+  `docs/PROVIDERS.md`.
+- Milestone 10 conventions future work must keep:
+  - A provider is an ordinary organisation with an attached `provider_accounts` row. There is no
+    separate provider identity: membership, invitations and roles stay in the organisation model.
+  - `getProviderContext` is the single entry point. It requires an active membership, a provider
+    account for that organisation, and the requested permission. Never query provider tables
+    directly from a page.
+  - Verification is claimed by the provider and decided by platform staff. `decide()` refuses a
+    decision when the deciding actor is an active member of the claiming organisation; keep that
+    check, and keep the event history instead of overwriting it.
+  - A provider can only see applications to programmes it owns (`ownerOrganisationId`). A partner
+    grant is the only path to another organisation's application and it is read-only.
+  - `partner_access_grants` may be created by the applicant's organisation (`org.applications.manage`)
+    or by the programme's owner (`provider.decisions.record`). An opportunity grant is owned by the
+    programme's provider only.
+  - Internal provider notes are filtered in `loadProviderApplication` and never reach
+    `loadApplicantProviderActivity`; an unreleased decision is likewise invisible to the applicant.
+  - Provider drafts are created as `publicationStatus: 'draft'` with the provider's own
+    `ownerOrganisationId`, its `providerId` and its first active source. Publication still runs
+    through platform verification — the portal never publishes.
+  - The claim page is the only provider page that opens without an account
+    (`loadProviderClaimPage` in `provider/claim.ts`). Every other page keeps `loadProviderPage`;
+    do not relax it, or a provider slug becomes a way to enumerate organisations.
+  - Provider-facing blockers exclude the checks only staff can clear
+    (`isStaffOnlyBlocker`: source verification, last-verified date, revalidation). Everything else
+    is the provider's to fix, and submitting with those still moves the record to `in_review` so
+    staff review is never blocked by provider inaction.
+  - Every active partner grant renders `RevokeGrantForm` next to it on the programme and
+    application pages; a grant with no revoke control is an access leak with no way back.
+  - The provider AURIELA view (`buildProviderAssistantContext`) excludes internal notes unless the
+    viewer may review, and its drafts are returned as `draft` for the human to copy, never applied.
+  - There is no email, payout, award-confirmation or payment integration. Do not claim one.
+- Next: milestone 11 — subscription architecture, billing and monetisation, built on the existing
+  `subscription_plans` reference table and entitlement checks.
+- Deliberately absent until their milestones: live billing, A.E. integration, full administration
+  console.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

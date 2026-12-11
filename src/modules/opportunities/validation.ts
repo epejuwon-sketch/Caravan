@@ -325,6 +325,20 @@ export type PublishCheckInput = {
  * database constraint and adds provenance and data-quality checks the database
  * cannot express. Missing information is reported, never assumed.
  */
+/**
+ * Publication checks only platform staff can clear, because CARAVAN staff own source
+ * verification. A provider sees the rest and can act on them before submitting.
+ */
+const STAFF_ONLY_BLOCKERS = [
+  'The opportunity must be verified before publication.',
+  'Record when the source was last verified.',
+  'The source verification is past its revalidation date; verify the record again.',
+];
+
+export function isStaffOnlyBlocker(blocker: string): boolean {
+  return STAFF_ONLY_BLOCKERS.includes(blocker);
+}
+
 export function publishBlockers(input: PublishCheckInput): string[] {
   const blockers: string[] = [];
 

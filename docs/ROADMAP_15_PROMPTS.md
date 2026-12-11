@@ -142,8 +142,19 @@ user suspension, no bulk administration and no organisation-merge tooling.
 
 ### 10 — Provider and partner portals
 
-Provider accounts, self-service opportunity submission, institutional workspaces, partner
-reporting, access boundaries between providers and applicants.
+**Complete.** A provider is an ordinary organisation with a claimed `provider_accounts` record.
+Provider members submit verification evidence, draft programmes from their own source, edit them,
+attach eligibility requirements and submit for review; platform staff approve, reject, suspend,
+reinstate or revoke the claim from `/admin/providers`. Providers see only applications to programmes
+they own, keep internal notes, request information, message the applicant, assign reviewers, record a
+decision and choose when to release it. Applicants see shared messages and released decisions on
+their own application. An institution overview reports each organisation's own counts, and partner
+grants share one programme or one application read-only, with revocation. A provider-scoped AURIELA
+drafts summaries and messages that a human must copy. See `docs/PROVIDERS.md`.
+
+Deliberate limits carried forward: the portal never publishes (platform verification still does),
+there is no award confirmation or payout, no email delivery, no partner reporting beyond the shared
+record, and no self-service provider suspension appeal.
 
 ### 11 — Subscriptions and billing
 

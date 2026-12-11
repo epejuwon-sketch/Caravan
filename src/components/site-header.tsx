@@ -18,6 +18,9 @@ const SIGNED_IN_LINKS = [
   { href: '/matches', label: 'Matches' },
   { href: '/auriela', label: 'AURIELA' },
   { href: '/organisations', label: 'Organisations' },
+  { href: '/provider', label: 'Provider portal' },
+  { href: '/institutions', label: 'Institutions' },
+  { href: '/partners', label: 'Partners' },
   { href: '/account', label: 'Account' },
 ];
 
@@ -32,6 +35,7 @@ export async function SiteHeader() {
           { href: '/admin/opportunities', label: 'Review queue' },
           { href: '/admin/ingestion', label: 'Ingestion' },
           { href: '/admin/sources', label: 'Sources' },
+          { href: '/admin/providers', label: 'Providers' },
         ]
       : [];
 

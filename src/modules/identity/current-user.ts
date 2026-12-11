@@ -70,6 +70,8 @@ export type ActionResult = {
   notice?: string;
   /** Supporting lines, such as publication blockers. */
   details?: string[];
+  /** A generated draft the user must review. Never applied automatically. */
+  draft?: string;
 };
 
 export const IDLE_RESULT: ActionResult = { status: 'idle' };

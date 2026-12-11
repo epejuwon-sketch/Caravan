@@ -202,6 +202,27 @@ export type ReviewContext = {
   applicantView: boolean;
 };
 
+/**
+ * The provider-side view of one application, built only after the caller has
+ * resolved provider access. Internal notes are excluded unless the viewer may
+ * review, and a decision here is the provider's own record — never CARAVAN's
+ * internal recommendation.
+ */
+export type ProviderContext = {
+  organisationName: string;
+  programmeTitle: string;
+  verificationStatus: string;
+  applicationStatus: string;
+  documentsProvided: string[];
+  /** Shared messages only, oldest first. */
+  sharedMessages: { author: string; kind: string; body: string }[];
+  /** Provider decisions already recorded, with whether the applicant can see them. */
+  decisions: { decision: string; released: boolean; explanation: string | null }[];
+  /** Internal notes, present only for a viewer who may review. */
+  internalNotes: { author: string; body: string }[];
+  applicantView: boolean;
+};
+
 /** What a provider adapter receives. Retrieval has already happened. */
 export type GroundedRequest = {
   question: string;
@@ -216,6 +237,8 @@ export type GroundedRequest = {
   applicationContext?: ApplicationContext | null;
   /** Present only when the user is working inside an internal organisation review. */
   reviewContext?: ReviewContext | null;
+  /** Present only when the user is working inside a funding provider account. */
+  providerContext?: ProviderContext | null;
 };
 
 /**

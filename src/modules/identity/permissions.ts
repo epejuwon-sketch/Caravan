@@ -30,6 +30,9 @@ export const PERMISSIONS = [
   // Read-only oversight of organisation records. Deliberately separate from any
   // organisation-scope permission and from application document access.
   'platform.organisations.read',
+  // Provider verification decisions. Deliberately platform-admin only: a provider
+  // member must never be able to approve its own claim.
+  'platform.providers.verify',
   'platform.integrations.manage',
   'platform.billing.manage',
 
@@ -43,6 +46,22 @@ export const PERMISSIONS = [
   'org.reviews.manage',
   'org.audit.read',
   'org.billing.manage',
+
+  // Funding provider portal. These describe what a member may do *inside a
+  // provider account*; the account itself must still be verified where the
+  // action requires it.
+  'provider.read',
+  'provider.programmes.manage',
+  'provider.programmes.submit',
+  'provider.applications.read',
+  'provider.applications.review',
+  'provider.decisions.record',
+  'provider.messages.send',
+  'provider.verification.submit',
+  'provider.settings.manage',
+
+  // Approved partner access. A grant, never a blanket role capability.
+  'partner.read',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -78,6 +97,7 @@ export const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly Permission
     'platform.settings.manage',
     'platform.taxonomy.manage',
     'platform.organisations.read',
+    'platform.providers.verify',
   ],
   reviewer: [
     ...SELF_SERVICE,
@@ -106,6 +126,16 @@ export const ORGANISATION_ROLE_PERMISSIONS: Record<OrganisationMemberRole, reado
       'org.reviews.manage',
       'org.audit.read',
       'org.billing.manage',
+      'provider.read',
+      'provider.programmes.manage',
+      'provider.programmes.submit',
+      'provider.applications.read',
+      'provider.applications.review',
+      'provider.decisions.record',
+      'provider.messages.send',
+      'provider.verification.submit',
+      'provider.settings.manage',
+      'partner.read',
     ],
     admin: [
       ...SELF_SERVICE,
@@ -117,11 +147,32 @@ export const ORGANISATION_ROLE_PERMISSIONS: Record<OrganisationMemberRole, reado
       'org.reviews.read',
       'org.reviews.manage',
       'org.audit.read',
+      'provider.read',
+      'provider.programmes.manage',
+      'provider.programmes.submit',
+      'provider.applications.read',
+      'provider.applications.review',
+      'provider.decisions.record',
+      'provider.messages.send',
+      'provider.verification.submit',
+      'provider.settings.manage',
+      'partner.read',
     ],
     // A reviewer holds no blanket application permission: access is granted per
     // application through an active review assignment. See docs/ORG_REVIEWS.md.
-    reviewer: [...SELF_SERVICE, 'org.read', 'org.reviews.read'],
-    member: [...SELF_SERVICE, 'org.read'],
+    // Reviewers can read and assess provider-side applications, but they cannot
+    // record the provider's decision, manage programmes or change the account.
+    reviewer: [
+      ...SELF_SERVICE,
+      'org.read',
+      'org.reviews.read',
+      'provider.read',
+      'provider.applications.read',
+      'provider.applications.review',
+      'provider.messages.send',
+      'partner.read',
+    ],
+    member: [...SELF_SERVICE, 'org.read', 'provider.read', 'partner.read'],
   };
 
 export type OrganisationMembership = {

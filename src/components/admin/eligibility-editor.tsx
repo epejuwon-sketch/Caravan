@@ -60,14 +60,19 @@ export function EligibilityEditor({
   opportunityId,
   initialRows,
   disabled,
+  action,
+  hiddenFields,
 }: {
   csrfToken: string;
   opportunityId: string;
   initialRows: EligibilityRow[];
   disabled: boolean;
+  /** Provider pages pass the provider-scoped action; admin pages use the default. */
+  action?: (state: ActionResult, formData: FormData) => Promise<ActionResult>;
+  hiddenFields?: Record<string, string>;
 }) {
   const [rows, setRows] = useState<EligibilityRow[]>(initialRows.length > 0 ? initialRows : []);
-  const [state, formAction] = useActionState(saveEligibilityAction, IDLE);
+  const [state, formAction] = useActionState(action ?? saveEligibilityAction, IDLE);
 
   function update(index: number, patch: Partial<EligibilityRow>) {
     setRows((current) =>
@@ -102,6 +107,11 @@ export function EligibilityEditor({
     <form action={formAction} className="space-y-4">
       <HiddenInput name="csrfToken" value={csrfToken} />
       <HiddenInput name="opportunityId" value={opportunityId} />
+      {hiddenFields
+        ? Object.entries(hiddenFields).map(([name, value]) => (
+            <HiddenInput key={name} name={name} value={value} />
+          ))
+        : null}
       <HiddenInput name="requirements" value={JSON.stringify(toPayload(rows))} />
       <FormStatus state={state} />
 

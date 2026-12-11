@@ -207,7 +207,7 @@ export function normaliseOpportunityValues(
   return result;
 }
 
-function toColumnValues(input: OpportunityInput) {
+export function toColumnValues(input: OpportunityInput) {
   return {
     slug: input.slug,
     title: input.title,
@@ -245,7 +245,7 @@ function toColumnValues(input: OpportunityInput) {
   };
 }
 
-async function uniqueOpportunitySlug(db: AppDatabase, base: string): Promise<string> {
+export async function uniqueOpportunitySlug(db: AppDatabase, base: string): Promise<string> {
   const [existing] = await db
     .select({ slug: opportunities.slug })
     .from(opportunities)
@@ -268,7 +268,7 @@ async function uniqueOpportunitySlug(db: AppDatabase, base: string): Promise<str
 }
 
 /** Reference columns are foreign keys; check them to answer with field errors. */
-async function referenceErrors(
+export async function referenceErrors(
   db: AppDatabase,
   input: OpportunityInput,
 ): Promise<Record<string, string[]>> {
@@ -343,7 +343,7 @@ async function requirementCount(db: AppDatabase, opportunityId: string): Promise
   return Number(row?.value ?? 0);
 }
 
-async function blockersFor(
+export async function blockersFor(
   db: AppDatabase,
   row: Awaited<ReturnType<typeof loadRow>>,
   now?: Date,

@@ -20,42 +20,8 @@ import {
   updateFundingTypeDefinition,
 } from '@/modules/taxonomy/service';
 import type { FundingType, VerificationMethod } from '@/server/db/schema/enums';
-import { wallClockToUtc } from '@/lib/datetime';
-import { DATABASE_UNAVAILABLE_RESULT, field, guardCsrf, tryGetDb, values } from './helpers';
-
-const OPPORTUNITY_FIELDS = [
-  'slug',
-  'title',
-  'summary',
-  'description',
-  'fundingType',
-  'fundingModel',
-  'categoryId',
-  'providerId',
-  'sourceId',
-  'currencyCode',
-  'amountMin',
-  'amountMax',
-  'amountFixed',
-  'fundingCertainty',
-  'equityPercent',
-  'loanInterestRatePercent',
-  'loanRepaymentTerms',
-  'disbursementSchedule',
-  'programmeBudgetAmount',
-  'programmeBudgetCurrencyCode',
-  'awardsAvailable',
-  'fundingDurationMonths',
-  'geographicScope',
-  'countryCode',
-  'regionCode',
-  'eligibilitySummary',
-  'opensAt',
-  'closesAt',
-  'deadlineTimezone',
-  'officialUrl',
-  'dataConfidence',
-] as const;
+import { checkbox, opportunityFormValues } from '@/modules/opportunities/form-values';
+import { DATABASE_UNAVAILABLE_RESULT, field, guardCsrf, tryGetDb } from './helpers';
 
 const VERIFICATION_METHODS: readonly VerificationMethod[] = [
   'manual_review',
@@ -84,30 +50,6 @@ function failedResult(result: {
   };
 }
 
-/** Checkbox values arrive only when ticked, so absence means false. */
-function checkbox(formData: FormData, name: string): boolean {
-  const value = formData.get(name);
-  return value === 'on' || value === 'true';
-}
-
-function opportunityValues(formData: FormData): Record<string, unknown> {
-  const base: Record<string, unknown> = values(formData, OPPORTUNITY_FIELDS);
-  base.applicantTypes = formData
-    .getAll('applicantTypes')
-    .filter((entry) => typeof entry === 'string');
-  base.amountIsEstimate = checkbox(formData, 'amountIsEstimate');
-
-  // Deadlines are entered as the provider states them, in the provider's zone.
-  const timezone = typeof base.deadlineTimezone === 'string' ? base.deadlineTimezone : null;
-  for (const fieldName of ['opensAt', 'closesAt'] as const) {
-    const raw = base[fieldName];
-    base[fieldName] =
-      typeof raw === 'string' && raw.trim() !== '' ? wallClockToUtc(raw, timezone) : undefined;
-  }
-
-  return base;
-}
-
 export async function createOpportunityAction(
   _previous: ActionResult,
   formData: FormData,
@@ -124,7 +66,7 @@ export async function createOpportunityAction(
   try {
     const result = await createOpportunityDraft(db, {
       actor: viewer.actor,
-      values: opportunityValues(formData),
+      values: opportunityFormValues(formData),
       ipHash: meta.ipHash,
     });
 
@@ -156,7 +98,7 @@ export async function updateOpportunityAction(
     const result = await updateOpportunity(db, {
       actor: viewer.actor,
       opportunityId,
-      values: opportunityValues(formData),
+      values: opportunityFormValues(formData),
       ipHash: meta.ipHash,
     });
 

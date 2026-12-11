@@ -109,18 +109,33 @@ const SCOPE_OPTIONS = (Object.entries(GEOGRAPHIC_SCOPE_LABELS) as [GeographicSco
   ([value, label]) => ({ value, label }),
 );
 
+export type OpportunityFormActions = {
+  create: (state: ActionResult, formData: FormData) => Promise<ActionResult>;
+  update: (state: ActionResult, formData: FormData) => Promise<ActionResult>;
+};
+
 export function OpportunityForm({
   csrfToken,
   options,
   initial,
+  actions,
+  providerMode = false,
+  organisationSlug,
 }: {
   csrfToken: string;
   options: OpportunityFormOptions;
   initial?: OpportunityFormInitial;
+  /** Provider pages pass the provider-scoped actions; admin pages use the defaults. */
+  actions?: OpportunityFormActions;
+  providerMode?: boolean;
+  /** Required in provider mode: the actions resolve the provider from this slug. */
+  organisationSlug?: string;
 }) {
   const isEdit = Boolean(initial?.id);
   const [state, action] = useActionState(
-    isEdit ? updateOpportunityAction : createOpportunityAction,
+    isEdit
+      ? (actions?.update ?? updateOpportunityAction)
+      : (actions?.create ?? createOpportunityAction),
     IDLE,
   );
 
@@ -129,6 +144,7 @@ export function OpportunityForm({
   return (
     <form action={action} className="space-y-6">
       <HiddenInput name="csrfToken" value={csrfToken} />
+      {organisationSlug ? <HiddenInput name="organisationSlug" value={organisationSlug} /> : null}
       {initial?.id ? <HiddenInput name="opportunityId" value={initial.id} /> : null}
       <FormStatus state={state} />
 
@@ -228,31 +244,46 @@ export function OpportunityForm({
         title="Provenance"
         description="Every opportunity needs a source before it can be published. Providers and sources must already exist."
       >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <SelectField
-            label="Funding provider"
-            name="providerId"
-            options={[
-              { value: '', label: 'No provider recorded' },
-              ...options.providers.map((provider) => ({
-                value: provider.id,
-                label: provider.name,
-              })),
-            ]}
-            defaultValue={initial?.providerId ?? ''}
-            errors={state.fieldErrors?.providerId}
-          />
-          <SelectField
-            label="Source"
-            name="sourceId"
-            options={[
-              { value: '', label: 'No source recorded' },
-              ...options.sources.map((source) => ({ value: source.id, label: source.name })),
-            ]}
-            defaultValue={initial?.sourceId ?? ''}
-            errors={state.fieldErrors?.sourceId}
-          />
-        </div>
+        {providerMode ? (
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-muted">
+            <p>
+              Provider: <span className="text-white">{options.providers[0]?.name ?? '—'}</span>
+            </p>
+            <p className="mt-1">
+              Source: <span className="text-white">{options.sources[0]?.name ?? '—'}</span>
+            </p>
+            <p className="mt-2 text-xs">
+              Provenance is fixed to your provider account. Platform staff verify the source before
+              any programme can be published.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <SelectField
+              label="Funding provider"
+              name="providerId"
+              options={[
+                { value: '', label: 'No provider recorded' },
+                ...options.providers.map((provider) => ({
+                  value: provider.id,
+                  label: provider.name,
+                })),
+              ]}
+              defaultValue={initial?.providerId ?? ''}
+              errors={state.fieldErrors?.providerId}
+            />
+            <SelectField
+              label="Source"
+              name="sourceId"
+              options={[
+                { value: '', label: 'No source recorded' },
+                ...options.sources.map((source) => ({ value: source.id, label: source.name })),
+              ]}
+              defaultValue={initial?.sourceId ?? ''}
+              errors={state.fieldErrors?.sourceId}
+            />
+          </div>
+        )}
         {options.providers.length === 0 || options.sources.length === 0 ? (
           <p className="mt-3 text-xs text-amber-200">
             No providers or sources exist yet. Publication is blocked until a verified source is

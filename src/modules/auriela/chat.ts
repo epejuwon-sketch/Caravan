@@ -8,6 +8,7 @@ import {
   type ApplicationContext,
   type AurielaProviderFailureCode,
   type ReviewContext,
+  type ProviderContext,
   type FundingIntelligenceProvider,
   type MatchContext,
 } from './contract';
@@ -78,6 +79,11 @@ export type AnswerQuestionInput = {
    * caller builds it after checking access and filters private notes out.
    */
   reviewContext?: ReviewContext | null;
+  /**
+   * Set when the user is working inside a provider account. Built by the provider
+   * module after access is resolved; internal notes are already filtered out.
+   */
+  providerContext?: ProviderContext | null;
 };
 
 function failure(
@@ -195,6 +201,7 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
       matchContext: input.matchContext ?? null,
       applicationContext: input.applicationContext ?? null,
       reviewContext: input.reviewContext ?? null,
+      providerContext: input.providerContext ?? null,
     },
   );
 

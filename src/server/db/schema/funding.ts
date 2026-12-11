@@ -15,7 +15,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { countries, currencies, opportunityCategories, regions } from './reference';
-import { users } from './identity';
+import { organisations, users } from './identity';
 import {
   actorType,
   applicantType,
@@ -143,6 +143,13 @@ export const opportunities = pgTable(
     }),
     providerId: uuid('provider_id').references(() => fundingProviders.id, { onDelete: 'set null' }),
     sourceId: uuid('source_id').references(() => opportunitySources.id, { onDelete: 'set null' }),
+    /**
+     * The organisation that manages this programme through the provider portal.
+     * Null for records discovered by ingestion, which belong to no account.
+     */
+    ownerOrganisationId: uuid('owner_organisation_id').references(() => organisations.id, {
+      onDelete: 'set null',
+    }),
 
     currencyCode: char('currency_code', { length: 3 }).references(() => currencies.code, {
       onDelete: 'restrict',
@@ -240,6 +247,7 @@ export const opportunities = pgTable(
     index('opportunities_category_idx').on(t.categoryId),
     index('opportunities_provider_idx').on(t.providerId),
     index('opportunities_region_idx').on(t.regionCode),
+    index('opportunities_owner_idx').on(t.ownerOrganisationId, t.publicationStatus),
     index('opportunities_currency_idx').on(t.currencyCode),
     index('opportunities_funding_model_idx').on(t.fundingModel),
     // Partial indexes for the catalogue's two default orderings. The public
