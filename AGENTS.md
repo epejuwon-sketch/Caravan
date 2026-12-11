@@ -197,6 +197,28 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   filters, 6 sort orders, relevance ranking, pagination with real totals, shareable canonical URLs,
   `noindex` on filtered views, an honest "not stated in this record" panel on detail pages, and
   partial/expression indexes for the public sort orders.
+- Milestone 5 complete: ingestion and source verification. `opportunity_sources` (provenance,
+  verification state, HTTP validators), `source_retrievals` (one row per attempt),
+  `ingestion_jobs`, `ingestion_candidates` (review queue). Staff pages `/admin/sources` and
+  `/admin/ingestion`; scheduled retrieval through `npm run ingest:run -- <operator-email>`.
+- Milestone 5 conventions future work must keep:
+  - Ingestion never publishes. A candidate becomes a draft through `promoteCandidate`; it then needs
+    eligibility, verification and approval like any manually entered record. Do not add an
+    auto-publish path.
+  - All extraction goes through `extractRecords(method, body, baseUrl)`. Add a method to that
+    dispatch instead of calling an extractor directly from a job. Extraction copies stated values and
+    records gaps in `missingFields`; never infer an amount, currency or deadline.
+  - Every outbound fetch goes through `src/modules/ingestion/retrieval.ts` with a transport and
+    `LookupFn` injected. Tests must inject both; no test may reach the public internet. Do not
+    bypass `url-safety.ts` to reach a private host — if a local fixture is ever needed, make the
+    policy explicit rather than adding a silent bypass.
+  - Source verification and the official flag are coupled: only `verifySource` can set
+    `isOfficial`, and changing a source's URL clears both (`stale`). Do not let a plain edit restore
+    them.
+  - Reviewer decisions are append-only: candidates are never deleted, and a merge writes a revision
+    on the target opportunity rather than editing its provenance.
+  - `candidateStage` / `PIPELINE_STAGE_LABELS` in `src/modules/ingestion/pipeline.ts` are the only
+    staff vocabulary for pipeline position. Do not invent a second status vocabulary in UI code.
 - Milestone 4 conventions future work must keep:
   - The catalogue vocabulary lives in `src/modules/discovery/search-params.ts`. Add a filter there
     (parse, serialise, label) before touching the repository or the UI; pages never read raw
@@ -215,8 +237,7 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
     permission or transition logic in pages or actions.
   - Any new opportunity column that changes what applicants rely on belongs in `CRITICAL_FIELDS`,
     so editing it reopens review.
-  - Providers and sources are still created outside the UI; publication without a source must stay
-    blocked until milestone 5 adds management.
+  - Publication without a source stays blocked; the source registry arrived in milestone 5.
 - Milestone 2 conventions future work must keep:
   - Every mutation is a server action in `src/app/actions/*` that calls `guardCsrf(formData)` first,
     then a service in `src/modules/*`. No business logic in components.
@@ -231,11 +252,11 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   - Email has no provider yet. `dev_email_outbox` stores messages for tests and development and is
     refused unless `ALLOW_EMAIL_OUTBOX=true`. Never report an email as sent when
     `delivery.delivered` is false.
-- Next: milestone 4 — public catalogue, search and discovery. Extend `src/modules/discovery` and the
-  catalogue pages; keep the public read path restricted to published, verified, non-deleted records.
-- Deliberately absent until their milestones: provider/source management UI and ingestion, AURIELA
-  runtime, eligibility matching, billing, provider portals, A.E. integration, full administration
-  console.
+- Next: milestone 6 — AURIELA funding intelligence. Implement `FundingIntelligenceProvider` behind a
+  configurable server-side provider, retrieve only over verified records, cite every claim, label
+  suggestions apart from verified facts, and keep credentials out of the browser.
+- Deliberately absent until their milestones: AURIELA runtime, eligibility matching, billing,
+  provider portals, A.E. integration, full administration console.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

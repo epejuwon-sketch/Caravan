@@ -14,7 +14,7 @@ an integration or metric that does not exist.
 
 ## Current status
 
-Milestones 1–4 of 15 complete. What exists today:
+Milestones 1–5 of 15 complete. What exists today:
 
 | Area                                                | State                                                                                                 |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -28,6 +28,9 @@ Milestones 1–4 of 15 complete. What exists today:
 | Platform-role administration                        | Implemented for platform roles only                                                                   |
 | Funding intelligence model and lifecycle            | Implemented: 17 funding types, structured eligibility, draft → review → published → withdrawn/expired |
 | Staff opportunity queue and editor                  | Implemented at `/admin/opportunities` (staff only)                                                    |
+| Source registry and verification records            | Implemented at `/admin/sources` (staff only)                                                          |
+| Source retrieval and record extraction              | Implemented: JSON feeds, RSS/Atom and HTML pages; no scraping of disallowed hosts                     |
+| Ingestion review queue and import to draft          | Implemented at `/admin/ingestion` (staff only); nothing is published without review                   |
 | Taxonomy management                                 | Implemented at `/admin/taxonomy` (categories, funding types)                                          |
 | AURIELA funding intelligence                        | Boundary and rules defined; **no provider, not available**                                            |
 | Full administration console (users, reviewers)      | **Not implemented** (milestone 9)                                                                     |
@@ -72,22 +75,23 @@ missing configuration honestly instead of showing empty or invented data.
 
 ## Scripts
 
-| Script                                    | Purpose                                                                                |
-| ----------------------------------------- | -------------------------------------------------------------------------------------- |
-| `npm run dev`                             | Development server                                                                     |
-| `npm run build`                           | Production build                                                                       |
-| `npm start`                               | Serve the production build                                                             |
-| `npm run lint`                            | ESLint (flat config, Next.js rules + TypeScript)                                       |
-| `npm run format` / `format:check`         | Prettier write / verify                                                                |
-| `npm run typecheck`                       | `tsc --noEmit` with strict settings                                                    |
-| `npm test`                                | Vitest unit + integration tests                                                        |
-| `npm run test:e2e`                        | Playwright browser tests (add `E2E_DATABASE_URL=...` for data-backed tests)            |
-| `npm run db:generate`                     | Generate SQL migrations from the Drizzle schema                                        |
-| `npm run db:migrate`                      | Apply migrations                                                                       |
-| `npm run db:seed`                         | Seed reference data (regions, currencies, countries, categories, funding types, plans) |
-| `npm run db:verify`                       | Verify the live schema contains every expected table                                   |
-| `npm run auth:bootstrap-owner -- <email>` | Grant platform owner to an existing account (audited, CLI only)                        |
-| `npm run verify`                          | Format check, lint, typecheck, tests and production build                              |
+| Script                                                                  | Purpose                                                                                |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `npm run dev`                                                           | Development server                                                                     |
+| `npm run build`                                                         | Production build                                                                       |
+| `npm start`                                                             | Serve the production build                                                             |
+| `npm run lint`                                                          | ESLint (flat config, Next.js rules + TypeScript)                                       |
+| `npm run format` / `format:check`                                       | Prettier write / verify                                                                |
+| `npm run typecheck`                                                     | `tsc --noEmit` with strict settings                                                    |
+| `npm test`                                                              | Vitest unit + integration tests                                                        |
+| `npm run test:e2e`                                                      | Playwright browser tests (add `E2E_DATABASE_URL=...` for data-backed tests)            |
+| `npm run db:generate`                                                   | Generate SQL migrations from the Drizzle schema                                        |
+| `npm run db:migrate`                                                    | Apply migrations                                                                       |
+| `npm run db:seed`                                                       | Seed reference data (regions, currencies, countries, categories, funding types, plans) |
+| `npm run db:verify`                                                     | Verify the live schema contains every expected table                                   |
+| `npm run auth:bootstrap-owner -- <email>`                               | Grant platform owner to an existing account (audited, CLI only)                        |
+| `npm run ingest:run -- <email> [--limit 5] [--source <id>] [--dry-run]` | Retrieve due sources as an authorised operator                                         |
+| `npm run verify`                                                        | Format check, lint, typecheck, tests and production build                              |
 
 ## Accounts and organisations
 
@@ -159,6 +163,7 @@ docs/                       Product, architecture, data, security, integration, 
 - [Data model](docs/DATA_MODEL.md)
 - [Security and data handling](docs/SECURITY.md)
 - [A.E. integration contract](docs/AE_INTEGRATION_CONTRACT.md)
+- [Ingestion and source provenance](docs/INGESTION.md)
 - [15-prompt roadmap](docs/ROADMAP_15_PROMPTS.md)
 - [Engineering rules](AGENTS.md)
 
@@ -175,11 +180,31 @@ Opportunity records are entered by staff from a verified source:
 5. Submit for review, then approve. Approval is refused while any publication blocker remains.
 6. Withdraw a published record with a reason, or mark passed deadlines as expired.
 
-Providers and sources must already exist in the database; publication is blocked without a source.
-Managing them in the UI arrives with ingestion (milestone 5).
+Publication is blocked without a source, so register the source first.
+
+## Source registry and ingestion
+
+A source is the provenance record behind every opportunity. Nothing reaches the catalogue by being
+generated: a discovered record waits in the review queue until a reviewer imports it as a draft,
+and the draft still needs eligibility, verification and approval before it can be published.
+
+1. Register the source at `/admin/sources`: name, type, exact URL, provider, country and access
+   method (`json_feed`, `rss_feed`, `http_page`, `official_api` or `manual`).
+2. Record a verification with its method and evidence. Only a verified source can be marked official,
+   and changing the source URL invalidates the verification.
+3. Run the source from its page (or on a schedule with `npm run ingest:run`). Retrieval is limited to
+   public http(s) hosts, refuses private and loopback addresses, caps response size and timeout, and
+   records every attempt with its outcome.
+4. Review what was found at `/admin/ingestion`. Each record shows what the source actually stated and
+   which fields were missing. Import it as a draft, merge it into an existing record, or reject it
+   with a reason. The candidate row is kept either way for the audit trail.
+
+Extraction never invents values: unknown amounts, currencies and deadlines stay blank and are listed
+as missing. Duplicate suggestions compare the canonical URL, the provider plus title, and title
+similarity, and are advisory — a reviewer decides.
 
 ## Non-goals at this point
 
-No provider self-service portal, no opportunity ingestion or scraping, no AURIELA chat, no billing,
+No provider self-service portal, no unattended publishing from sources, no AURIELA chat, no billing,
 no payments, no A.E. connection, no seeded opportunities, and no email delivery provider. Those
 arrive in the milestones listed in the roadmap.

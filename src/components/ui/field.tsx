@@ -6,6 +6,8 @@ const INPUT_CLASSES =
 type FieldProps = {
   label: string;
   name: string;
+  /** DOM id, when two forms on one page share a field name. */
+  id?: string;
   type?: 'text' | 'email' | 'password' | 'url' | 'number';
   required?: boolean;
   autoComplete?: string;
@@ -21,6 +23,7 @@ type FieldProps = {
 export function Field({
   label,
   name,
+  id,
   type = 'text',
   required,
   autoComplete,
@@ -32,18 +35,22 @@ export function Field({
   minLength,
   maxLength,
 }: FieldProps) {
-  const describedBy = [hint ? `${name}-hint` : null, errors?.length ? `${name}-error` : null]
+  const fieldId = id ?? name;
+  const describedBy = [hint ? `${fieldId}-hint` : null, errors?.length ? `${fieldId}-error` : null]
     .filter(Boolean)
     .join(' ');
 
   return (
     <div className="space-y-1.5">
-      <label htmlFor={name} className="block text-xs font-semibold tracking-wide text-muted-strong">
+      <label
+        htmlFor={fieldId}
+        className="block text-xs font-semibold tracking-wide text-muted-strong"
+      >
         {label}
         {required ? <span className="text-gold-400"> *</span> : null}
       </label>
       <input
-        id={name}
+        id={fieldId}
         name={name}
         type={type}
         required={required}
@@ -74,6 +81,8 @@ export function Field({
 type TextareaFieldProps = {
   label: string;
   name: string;
+  /** DOM id, when two forms on one page share a field name. */
+  id?: string;
   defaultValue?: string;
   placeholder?: string;
   hint?: string;
@@ -85,6 +94,7 @@ type TextareaFieldProps = {
 export function TextareaField({
   label,
   name,
+  id,
   defaultValue,
   placeholder,
   hint,
@@ -92,13 +102,18 @@ export function TextareaField({
   rows = 4,
   maxLength,
 }: TextareaFieldProps) {
+  const fieldId = id ?? name;
+
   return (
     <div className="space-y-1.5">
-      <label htmlFor={name} className="block text-xs font-semibold tracking-wide text-muted-strong">
+      <label
+        htmlFor={fieldId}
+        className="block text-xs font-semibold tracking-wide text-muted-strong"
+      >
         {label}
       </label>
       <textarea
-        id={name}
+        id={fieldId}
         name={name}
         rows={rows}
         defaultValue={defaultValue}
@@ -116,6 +131,8 @@ export function TextareaField({
 type SelectFieldProps = {
   label: string;
   name: string;
+  /** DOM id, when two forms on one page share a field name. */
+  id?: string;
   options: readonly { value: string; label: string }[];
   defaultValue?: string;
   errors?: string[];
@@ -125,18 +142,24 @@ type SelectFieldProps = {
 export function SelectField({
   label,
   name,
+  id,
   options,
   defaultValue,
   errors,
   hint,
 }: SelectFieldProps) {
+  const fieldId = id ?? name;
+
   return (
     <div className="space-y-1.5">
-      <label htmlFor={name} className="block text-xs font-semibold tracking-wide text-muted-strong">
+      <label
+        htmlFor={fieldId}
+        className="block text-xs font-semibold tracking-wide text-muted-strong"
+      >
         {label}
       </label>
       <select
-        id={name}
+        id={fieldId}
         name={name}
         defaultValue={defaultValue}
         aria-invalid={errors?.length ? true : undefined}

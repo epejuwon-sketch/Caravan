@@ -27,6 +27,7 @@ import {
   geographicScope,
   providerType,
   publicationStatus,
+  sourceAccessMethod,
   sourceKind,
   verificationMethod,
   verificationResult,
@@ -78,14 +79,53 @@ export const opportunitySources = pgTable(
     name: text('name').notNull(),
     kind: sourceKind('kind').notNull(),
     url: text('url').notNull(),
+    description: text('description'),
+    countryCode: char('country_code', { length: 2 }).references(() => countries.code, {
+      onDelete: 'restrict',
+    }),
+    /**
+     * Staff-confirmed statement that this URL is the provider's own channel.
+     * Defaults to false: a source is never official because it looks official.
+     */
+    isOfficial: boolean('is_official').notNull().default(false),
+    /** How the retrieval service is allowed to read this source. */
+    accessMethod: sourceAccessMethod('access_method').notNull().default('manual'),
+    verificationStatus: verificationStatus('verification_status').notNull().default('unverified'),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    verifiedByUserId: uuid('verified_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     isActive: boolean('is_active').notNull().default(true),
     lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+    lastSuccessAt: timestamp('last_success_at', { withTimezone: true }),
+    lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+    /** Redacted failure reason. Never contains headers, credentials or response bodies. */
+    lastError: text('last_error'),
+    lastErrorAt: timestamp('last_error_at', { withTimezone: true }),
+    /** Minimum minutes between two retrieval runs for this source. */
+    minIntervalMinutes: integer('min_interval_minutes').notNull().default(60),
+    /** Conditional-GET validators so an unchanged source is not re-parsed. */
+    httpEtag: text('http_etag'),
+    httpLastModified: text('http_last_modified'),
+    createdByUserId: uuid('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index('opportunity_sources_provider_idx').on(t.providerId),
+    index('opportunity_sources_active_idx').on(t.isActive, t.lastSuccessAt),
     check('opportunity_sources_url_scheme', sql`${t.url} ~* '^https?://'`),
+    check('opportunity_sources_min_interval', sql`${t.minIntervalMinutes} between 5 and 10080`),
+    check(
+      'opportunity_sources_error_length',
+      sql`${t.lastError} is null or length(${t.lastError}) <= 500`,
+    ),
+    check(
+      'opportunity_sources_official_requires_verification',
+      sql`not ${t.isOfficial} or ${t.verificationStatus} = 'verified'`,
+    ),
   ],
 );
 
@@ -150,6 +190,8 @@ export const opportunities = pgTable(
     verificationStatus: verificationStatus('verification_status').notNull().default('unverified'),
     publicationStatus: publicationStatus('publication_status').notNull().default('draft'),
     lastVerifiedAt: timestamp('last_verified_at', { withTimezone: true }),
+    /** When the verification must be re-checked; publishing lapses once it passes. */
+    revalidationDueAt: timestamp('revalidation_due_at', { withTimezone: true }),
     verifiedByUserId: uuid('verified_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),

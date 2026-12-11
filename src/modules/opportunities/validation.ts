@@ -315,6 +315,8 @@ export type PublishCheckInput = {
   amountMin?: string | null;
   amountMax?: string | null;
   amountFixed?: string | null;
+  /** When set and passed, the verification has lapsed and must be repeated. */
+  revalidationDueAt?: Date | null;
   now?: Date;
 };
 
@@ -340,6 +342,15 @@ export function publishBlockers(input: PublishCheckInput): string[] {
 
   if (!input.lastVerifiedAt) {
     blockers.push('Record when the source was last verified.');
+  }
+
+  if (
+    input.revalidationDueAt &&
+    input.revalidationDueAt.getTime() <= (input.now ?? new Date()).getTime()
+  ) {
+    blockers.push(
+      'The source verification is past its revalidation date; verify the record again.',
+    );
   }
 
   if (!input.sourceId) {

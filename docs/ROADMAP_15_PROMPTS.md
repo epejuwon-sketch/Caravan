@@ -74,10 +74,19 @@ Deliberate limits carried forward: saved searches and saved opportunities are mi
 facets do not yet show counts; mid-word matching has no trigram index because PGlite lacks
 `pg_trgm`; providers and sources are still not manageable in the UI (milestone 5/10).
 
-### 5 — Ingestion and verification
+### 5 — Ingestion and source verification (complete)
 
-Source registry, manual and scheduled ingestion, normalisation, duplicate detection, verification
-queue, reviewer sign-off, provenance history, staleness detection.
+Source registry with verification records and an official-designation rule; bounded retrieval
+(public hosts only, pinned DNS, size/time caps, no redirect chasing); JSON feed, RSS/Atom and HTML
+extraction that copies what the source states and names what it does not; advisory duplicate scoring;
+a review queue where a reviewer imports a record as an ordinary draft, merges it into an existing
+record, or rejects it with a reason; per-attempt retrieval history, job queue, audit events, and a
+`npm run ingest:run` CLI for schedulers.
+
+Deliberate limits carried forward: retrieval runs on an operator's schedule because there is no
+background worker; extraction is limited to the documented shapes (no JS rendering, no PDF parsing);
+staleness detection for published records is milestone 12; provider self-service submission is
+milestone 10.
 
 ### 6 — AURIELA
 

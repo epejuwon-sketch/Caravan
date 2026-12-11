@@ -102,6 +102,52 @@ export const sourceKind = pgEnum('source_kind', [
   'manual_submission',
 ]);
 
+/**
+ * How CARAVAN may read a source. Only methods the retrieval service actually
+ * implements are listed; anything else must be onboarded as manual submission.
+ */
+export const sourceAccessMethod = pgEnum('source_access_method', [
+  'manual',
+  'http_page',
+  'json_feed',
+  'rss_feed',
+  'official_api',
+]);
+
+/** Lifecycle of one ingestion run. Partial completion is a real outcome, not a failure. */
+export const ingestionJobStatus = pgEnum('ingestion_job_status', [
+  'queued',
+  'running',
+  'completed',
+  'partially_completed',
+  'failed',
+  'cancelled',
+]);
+
+export const ingestionJobTrigger = pgEnum('ingestion_job_trigger', ['manual', 'scheduled']);
+
+/** A discovered record is a lead for a human, never a published opportunity. */
+export const ingestionCandidateStatus = pgEnum('ingestion_candidate_status', [
+  'pending_review',
+  'promoted',
+  'rejected',
+  'duplicate',
+]);
+
+export const retrievalOutcome = pgEnum('retrieval_outcome', [
+  'succeeded',
+  'not_modified',
+  'failed',
+  'blocked',
+]);
+
+/** How strongly two records look like the same programme. Advisory only. */
+export const duplicateMatchStrength = pgEnum('duplicate_match_strength', [
+  'canonical_url',
+  'provider_and_title',
+  'similar_title',
+]);
+
 export const geographicScope = pgEnum('geographic_scope', [
   'global',
   'regional',

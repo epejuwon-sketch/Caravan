@@ -23,7 +23,8 @@
     "db:seed": "tsx src/server/db/seed.ts",
     "db:verify": "tsx src/server/db/verify-schema.ts",
     "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
-    "auth:bootstrap-owner": "tsx scripts/bootstrap-owner.ts"
+    "auth:bootstrap-owner": "tsx scripts/bootstrap-owner.ts",
+    "ingest:run": "tsx scripts/ingest.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

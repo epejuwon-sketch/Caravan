@@ -23,7 +23,11 @@ export async function SiteHeader() {
   const staffLinks =
     viewer.status === 'authenticated' &&
     canPlatform(viewer.context.user.platformRole, 'platform.review.queue')
-      ? [{ href: '/admin/opportunities', label: 'Review queue' }]
+      ? [
+          { href: '/admin/opportunities', label: 'Review queue' },
+          { href: '/admin/ingestion', label: 'Ingestion' },
+          { href: '/admin/sources', label: 'Sources' },
+        ]
       : [];
 
   const links =

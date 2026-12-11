@@ -12,6 +12,8 @@ const EXPECTED_TABLES = [
   'eligibility_requirements',
   'funding_providers',
   'funding_type_definitions',
+  'ingestion_candidates',
+  'ingestion_jobs',
   'notifications',
   'opportunities',
   'opportunity_categories',
@@ -25,6 +27,7 @@ const EXPECTED_TABLES = [
   'regions',
   'saved_opportunities',
   'sessions',
+  'source_retrievals',
   'source_verifications',
   'subscription_plans',
   'users',
@@ -32,6 +35,8 @@ const EXPECTED_TABLES = [
 
 /** Indexes the catalogue depends on; a missing one silently degrades every search. */
 const EXPECTED_INDEXES = [
+  'ingestion_jobs_active_source_key',
+  'ingestion_candidates_pending_fingerprint_key',
   'opportunities_search_idx',
   'opportunities_public_newest_idx',
   'opportunities_public_deadline_idx',

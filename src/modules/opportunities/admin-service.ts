@@ -43,6 +43,9 @@ import {
   type LifecycleAction,
 } from './lifecycle';
 
+/** How long a verification stays valid before it must be repeated. */
+export const DEFAULT_REVALIDATION_DAYS = 365;
+
 export type OpportunityFailureCode =
   'validation' | 'forbidden' | 'not_found' | 'conflict' | 'blocked' | 'unavailable';
 
@@ -356,6 +359,7 @@ async function blockersFor(
     applicantTypes: row.applicantTypes,
     eligibilityRequirementCount: await requirementCount(db, row.id),
     closesAt: row.closesAt,
+    revalidationDueAt: row.revalidationDueAt,
     currencyCode: row.currencyCode,
     amountMin: row.amountMin,
     amountMax: row.amountMax,
@@ -717,6 +721,8 @@ export async function verifyOpportunity(
     method?: VerificationMethod;
     notes?: string;
     evidenceUrl?: string;
+    /** Defaults to one year after verification; publication lapses once it passes. */
+    revalidationDueAt?: Date;
     now?: Date;
     ipHash?: string | null;
   },
@@ -729,6 +735,8 @@ export async function verifyOpportunity(
   }
 
   const now = input.now ?? new Date();
+  const revalidationDueAt =
+    input.revalidationDueAt ?? new Date(now.getTime() + DEFAULT_REVALIDATION_DAYS * 86_400_000);
 
   await db.insert(sourceVerifications).values({
     opportunityId: existing.id,
@@ -747,6 +755,7 @@ export async function verifyOpportunity(
     .set({
       verificationStatus: 'verified',
       lastVerifiedAt: now,
+      revalidationDueAt,
       verifiedByUserId: input.actor.userId,
       verificationNotes: input.notes ?? existing.verificationNotes,
       updatedAt: now,
@@ -757,8 +766,12 @@ export async function verifyOpportunity(
     opportunityId: existing.id,
     action: 'verified',
     actorUserId: input.actor.userId,
-    changedFields: ['verificationStatus', 'lastVerifiedAt'],
-    snapshot: { verificationStatus: 'verified', lastVerifiedAt: now.toISOString() },
+    changedFields: ['verificationStatus', 'lastVerifiedAt', 'revalidationDueAt'],
+    snapshot: {
+      verificationStatus: 'verified',
+      lastVerifiedAt: now.toISOString(),
+      revalidationDueAt: revalidationDueAt.toISOString(),
+    },
     note: input.notes ?? null,
     now,
   });
@@ -896,6 +909,67 @@ export async function expireDueOpportunities(
   }
 
   return { expired: due.length };
+}
+
+/**
+ * Moves published records whose verification has passed its revalidation date
+ * back into review and marks the verification stale. The database forbids a
+ * published record with a stale verification, so both change together.
+ */
+export async function markOverdueVerificationsStale(
+  db: AppDatabase,
+  options: { now?: Date; limit?: number } = {},
+): Promise<{ invalidated: number }> {
+  const now = options.now ?? new Date();
+  const limit = Math.min(Math.max(options.limit ?? 100, 1), 500);
+
+  const due = await db
+    .select({ id: opportunities.id })
+    .from(opportunities)
+    .where(
+      and(
+        eq(opportunities.publicationStatus, 'published'),
+        eq(opportunities.verificationStatus, 'verified'),
+        isNull(opportunities.deletedAt),
+        sql`${opportunities.revalidationDueAt} is not null and ${opportunities.revalidationDueAt} <= ${now}`,
+      ),
+    )
+    .limit(limit);
+
+  for (const row of due) {
+    await db
+      .update(opportunities)
+      .set({
+        publicationStatus: 'in_review',
+        verificationStatus: 'stale',
+        reviewedAt: null,
+        reviewedByUserId: null,
+        updatedAt: now,
+      })
+      .where(and(eq(opportunities.id, row.id), eq(opportunities.publicationStatus, 'published')));
+
+    await recordOpportunityRevision(db, {
+      opportunityId: row.id,
+      action: 'revalidation_due',
+      actorType: 'system',
+      fromStatus: 'published',
+      toStatus: 'in_review',
+      changedFields: ['verificationStatus', 'publicationStatus'],
+      snapshot: { verificationStatus: 'stale', revalidationDueAt: now.toISOString() },
+      note: 'The verification passed its revalidation date and must be repeated.',
+      now,
+    });
+
+    await recordAuditEvent(db, {
+      actorType: 'system',
+      action: 'opportunity.revalidation_due',
+      entityType: 'opportunity',
+      entityId: row.id,
+      metadata: { reason: 'revalidation_date_passed' },
+    });
+  }
+
+  return { invalidated: due.length };
 }
 
 export async function setEligibilityRequirements(
