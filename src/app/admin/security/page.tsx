@@ -128,6 +128,26 @@ export default async function AdminSecurityPage({
           Last security event ingested: {when(overview.events.lastIngestedAt)} · Page generated{' '}
           {when(overview.generatedAt)}
         </p>
+        <nav aria-label="Security sections" className="flex flex-wrap gap-2 text-xs">
+          <Link
+            href="/admin/security/intelligence"
+            className="rounded-sm border border-line px-3 py-1.5 text-gold-300 underline-offset-4 hover:underline"
+          >
+            Reporting and rule quality
+          </Link>
+          <Link
+            href="/admin/security/rules"
+            className="rounded-sm border border-line px-3 py-1.5 text-gold-300 underline-offset-4 hover:underline"
+          >
+            Detection rules
+          </Link>
+          <Link
+            href="/admin/security/alerts"
+            className="rounded-sm border border-line px-3 py-1.5 text-gold-300 underline-offset-4 hover:underline"
+          >
+            Alerts
+          </Link>
+        </nav>
       </header>
 
       <MetricGrid>

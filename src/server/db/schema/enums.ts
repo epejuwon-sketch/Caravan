@@ -551,6 +551,22 @@ export const riskReviewStatus = pgEnum('risk_review_status', [
   'dismissed',
 ]);
 
+/**
+ * What a reviewer concluded, as distinct from where the finding sits in the
+ * review workflow. `review_status` says whether a finding is open, being read
+ * or closed; this says *why* it was closed. Keeping them apart means a rule's
+ * false-positive rate can be counted without parsing free text, and a finding
+ * that is merely being investigated is not counted as either confirmed or
+ * dismissed.
+ */
+export const riskReviewOutcome = pgEnum('risk_review_outcome', [
+  'confirmed_violation',
+  'benign',
+  'insufficient_evidence',
+  'duplicate',
+  'needs_investigation',
+]);
+
 export const securityPolicyStatus = pgEnum('security_policy_status', [
   'draft',
   'active',
@@ -636,6 +652,7 @@ export type SecurityEventTrust = (typeof securityEventTrust.enumValues)[number];
 export type SecurityProcessingStatus = (typeof securityProcessingStatus.enumValues)[number];
 export type RiskLevel = (typeof riskLevel.enumValues)[number];
 export type RiskReviewStatus = (typeof riskReviewStatus.enumValues)[number];
+export type RiskReviewOutcome = (typeof riskReviewOutcome.enumValues)[number];
 export type SecurityPolicyStatus = (typeof securityPolicyStatus.enumValues)[number];
 export type SecurityCaseStatus = (typeof securityCaseStatus.enumValues)[number];
 

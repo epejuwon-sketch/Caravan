@@ -2,7 +2,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ConfigurationNotice } from '@/components/auth/auth-shell';
-import { FindingReviewForm, OpenCaseForm } from '@/components/admin/security-forms';
+import {
+  FindingOutcomeForm,
+  FindingReviewForm,
+  OpenCaseForm,
+} from '@/components/admin/security-forms';
+import { RelatedFindingsList } from '@/components/admin/security-intelligence';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { FormSection } from '@/components/ui/field';
 import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
@@ -17,6 +22,7 @@ import {
   trustLabel,
 } from '@/modules/olaji/labels';
 import { alertForFinding } from '@/modules/olaji/alert-workflow';
+import { findRelatedFindings } from '@/modules/olaji/coordination';
 import { getFinding, listFindingReviewHistory } from '@/modules/olaji/risk';
 import { getDb } from '@/server/db/client';
 
@@ -61,7 +67,10 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
   if (!detail) notFound();
 
   const { finding, evidence, caseReference } = detail;
-  const history = await listFindingReviewHistory(db, finding.id);
+  const [history, related] = await Promise.all([
+    listFindingReviewHistory(db, finding.id),
+    findRelatedFindings(db, { findingId: finding.id }),
+  ]);
 
   return (
     <div className="container-page space-y-8 py-10">
@@ -178,6 +187,18 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
       </FormSection>
 
       <FormSection
+        title="Outcome"
+        description="Record the conclusion this finding supports. The outcome sets the review state, so the two can never disagree, and it is counted per rule in the security report."
+      >
+        <FindingOutcomeForm
+          csrfToken={csrfToken}
+          findingId={finding.id}
+          currentOutcome={finding.reviewOutcome}
+          closed={finding.reviewStatus === 'confirmed' || finding.reviewStatus === 'dismissed'}
+        />
+      </FormSection>
+
+      <FormSection
         title="Review"
         description="Record what you checked and what you concluded. This is the only way a finding leaves the review queue."
       >
@@ -186,6 +207,13 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
           findingId={finding.id}
           currentStatus={finding.reviewStatus}
         />
+      </FormSection>
+
+      <FormSection
+        title="Related findings"
+        description="Other findings that share an organisation, an integration client or an account with this one in the last 30 days. Shared references only; a relationship is never inferred."
+      >
+        <RelatedFindingsList related={related} />
       </FormSection>
 
       <FormSection

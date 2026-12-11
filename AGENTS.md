@@ -607,13 +607,52 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   - **Maintenance steps run in isolation.** `runMaintenance` records a failing step as `failed`
     with its error and continues; do not reintroduce an unguarded step.
 
+- OLAJI milestone 4 complete (of 8): behavioural baselines, sequences, reviewer conclusions and
+  rule governance. `src/modules/olaji/baselines.ts` (subject's own history), `anomalies.ts` (nine
+  baseline rules + one sequence rule), `coordination.ts` (related findings), `intelligence.ts`
+  (the report), `rules.ts` (registry and pause/resume); migration `0018` adds `risk_review_outcome`,
+  `risk_findings.review_outcome` and `security_rule_settings`. Conventions future work must keep:
+  - **A baseline is one subject's own history.** No population baseline, no cross-subject
+    comparison, no risk score that follows a person between rules. `summariseBaseline` refuses
+    below 14 windows or 10 events; keep those gates rather than lowering them to make a demo fire.
+  - **The band includes the busiest window.** `upperBound = max(median, mean + 2σ, windowMax)` and
+    a finding needs `ratioFloor` above it. Dropping the max term re-introduces false positives for
+    any subject whose activity arrives in regular spikes.
+  - **A baseline rule names what already covers it.** `coveredBy` must reference a shipped
+    threshold rule; the anomaly pass records nothing when that rule already has a finding for the
+    same subject in the same window. A unit test refuses a dangling reference.
+  - **A rule is identified by its policy key**, not its signal type: settings, audit metadata and
+    history are keyed on `olaji.<area>.<name>`. Findings keep `signal_type` for display and
+    `policy_key`/`policy_version` for provenance; do not merge the two ideas.
+  - **Thresholds are not editable at runtime.** `security_rule_settings` stores only
+    `enabled`/`reason`. A threshold or window change is a code change with a policy version bump.
+  - **A conclusion and its state move together.** `OUTCOME_STATUS` is the only mapping, and the
+    `risk_findings_outcome_consistency` check enforces it. A closed decision is a record: refuse to
+    overwrite it with a different conclusion. The conclusion must never feed back into detection.
+  - **Parameterised expressions cannot be repeated in `GROUP BY`.** Postgres compares the parse
+    tree, and a re-rendered `sql` fragment binds new parameters, so group by output position
+    (`.groupBy(subjectColumn, sql`2`)`) or the query fails with "must appear in the GROUP BY
+    clause". This is the bug that cost the first run of the baseline suite.
+  - **The report counts rows, not intentions.** Empty days render zero, a rule with no reviewed
+    findings says so, and per-rule conclusions are withheld below `MIN_AGGREGATE_COHORT` (5).
+    Never add an estimated trend, a score or a sample row.
+  - **Grouping is a reading aid.** `groupFindings` requires one subject and two different rules;
+    it never merges findings, changes access or raises an alert. Related findings cite the
+    reference that links them (`same_organisation`, `same_integration`, `same_account`,
+    `same_application`).
+  - **Exporting the report is audited.** `security.intelligence.exported` records the range and row
+    count; the CSV carries aggregates only, never a subject identifier.
+  - **E2E registration needs a sign-out first.** `/register` and `/sign-in` redirect an
+    authenticated visitor, so a spec that registers two accounts must sign out between them
+    (`signOutIfNeeded` in `tests/e2e/olaji-baselines.spec.ts`).
+
 - Deliberately absent until they are genuinely available: live payments (`LIVE_MODE_SUPPORTED` is
   false), an email provider, an AURIELA provider, a malware scanner, object storage, hosted CI, and
   any A.E. deployment. Report them as absent, never as pending or "coming soon".
 - Deliberately absent until their OLAJI milestones: automated response (suspension, restriction,
-  step-up verification), anomaly detection and baselining, outbound alerting beyond in-app
-  notifications (email, SMS, push, webhook, on-call paging), cross-case linking and SLA timers, and
-  a per-organisation security console.
+  step-up verification), outbound alerting beyond in-app notifications (email, SMS, push, webhook,
+  on-call paging), cross-case linking and SLA timers, a per-organisation security console, and
+  peer or cohort baselines (only a subject's own history is compared).
 - Deliberately absent until their milestones: live payments, an A.E. deployment actually connected,
   outbound webhooks, OAuth client-credentials, refresh tokens.
 

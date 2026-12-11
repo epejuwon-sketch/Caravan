@@ -1,5 +1,6 @@
 import type {
   RiskLevel,
+  RiskReviewOutcome,
   RiskReviewStatus,
   SecurityAlertActivityKind,
   SecurityAlertPriority,
@@ -67,6 +68,18 @@ export const REVIEW_STATUS_LABELS: Record<RiskReviewStatus, string> = {
 
 export function reviewStatusLabel(status: RiskReviewStatus): string {
   return REVIEW_STATUS_LABELS[status] ?? 'Unknown';
+}
+
+export const REVIEW_OUTCOME_LABELS: Record<RiskReviewOutcome, string> = {
+  confirmed_violation: 'Confirmed policy violation',
+  benign: 'Benign activity',
+  insufficient_evidence: 'Insufficient evidence',
+  duplicate: 'Duplicate finding',
+  needs_investigation: 'Needs further investigation',
+};
+
+export function reviewOutcomeLabel(outcome: RiskReviewOutcome): string {
+  return REVIEW_OUTCOME_LABELS[outcome] ?? 'Not recorded';
 }
 
 export const CASE_STATUS_LABELS: Record<SecurityCaseStatus, string> = {
@@ -141,6 +154,16 @@ export function eventTypeLabel(type: string): string {
   const [, ...rest] = type.split('.');
   const words = (rest.length > 0 ? rest.join(' ') : type).replace(/_/g, ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export const RULE_KIND_LABELS: Record<'threshold' | 'baseline' | 'sequence', string> = {
+  threshold: 'Absolute threshold',
+  baseline: 'Baseline deviation',
+  sequence: 'Repeated sequence',
+};
+
+export function ruleKindLabel(kind: 'threshold' | 'baseline' | 'sequence'): string {
+  return RULE_KIND_LABELS[kind] ?? 'Rule';
 }
 
 /** Ordering for sorting findings by seriousness, most serious first. */

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { isKnownEventType } from '@/modules/olaji/catalogue';
 import { AUDIT_EVENT_MAP } from '@/modules/olaji/from-audit';
 import { POLICY_DEFINITIONS, assertPolicyDefinition, evaluatePolicy } from '@/modules/olaji/policy';
+import { ANOMALY_RULES } from '@/modules/olaji/anomalies';
 import { RISK_RULES } from '@/modules/olaji/risk';
 import { CASE_TRANSITIONS, canTransition } from '@/modules/olaji/case-workflow';
 import type { SecurityCaseStatus } from '@/server/db/schema/enums';
@@ -79,13 +80,51 @@ describe('risk rules', () => {
   });
 
   it('points every rule at a shipped policy, and ships no unused policy', () => {
-    const used = new Set(RISK_RULES.map((rule) => rule.policy.key));
-    for (const rule of RISK_RULES) {
+    const used = new Set([
+      ...RISK_RULES.map((rule) => rule.policy.key),
+      ...ANOMALY_RULES.map((rule) => rule.policy.key),
+    ]);
+    for (const rule of [...RISK_RULES, ...ANOMALY_RULES]) {
       expect(POLICY_DEFINITIONS).toContain(rule.policy);
       expect(rule.policy.key.startsWith('olaji.')).toBe(true);
     }
     const unused = POLICY_DEFINITIONS.filter((policy) => !used.has(policy.key)).map((p) => p.key);
     expect(unused).toEqual([]);
+  });
+
+  it('gives each anomaly rule a distinct signal type that no threshold rule reuses', () => {
+    const signals = [...RISK_RULES, ...ANOMALY_RULES].map((rule) => rule.signalType);
+    expect(new Set(signals).size).toBe(signals.length);
+  });
+
+  it('watches only admitted event types from its own anomaly rule', () => {
+    for (const rule of ANOMALY_RULES) {
+      expect(rule.types.length).toBeGreaterThan(0);
+      for (const type of rule.types) {
+        expect(isKnownEventType(rule.category, type), `${rule.signalType}: ${type}`).toBe(true);
+      }
+    }
+  });
+
+  it('only compares against a baseline it could actually build', () => {
+    for (const rule of ANOMALY_RULES) {
+      if (rule.kind !== 'baseline') continue;
+      expect(rule.ratioFloor).toBeGreaterThan(1);
+      expect(rule.baselineDays).toBeGreaterThanOrEqual(7);
+      expect(rule.baselineDays).toBeLessThanOrEqual(90);
+      expect(rule.observationMinutes).toBeGreaterThan(0);
+      expect(rule.observationMinutes).toBeLessThanOrEqual(7 * 24 * 60);
+    }
+  });
+
+  it('defers to an absolute rule rather than reporting one behaviour twice', () => {
+    const absolute = new Set(RISK_RULES.map((rule) => rule.signalType));
+    for (const rule of ANOMALY_RULES) {
+      if (rule.kind !== 'baseline') continue;
+      for (const covered of rule.coveredBy) {
+        expect(absolute.has(covered), `${rule.signalType} -> ${covered}`).toBe(true);
+      }
+    }
   });
 
   it('gives each rule a distinct signal type', () => {

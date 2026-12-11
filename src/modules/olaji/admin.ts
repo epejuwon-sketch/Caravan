@@ -17,6 +17,7 @@ import {
   type AlertOutcome,
   type DeliveryBatchReport,
 } from './alert-workflow';
+import { runAnomalyEvaluation, type AnomalyEvaluationReport } from './anomalies';
 import { openCase, type OpenCaseResult } from './cases';
 import {
   addCaseNote,
@@ -29,11 +30,15 @@ import {
 } from './case-workflow';
 import { syncSecurityEventsFromAudit, type AuditSyncReport } from './from-audit';
 import {
+  recordFindingOutcome,
   reviewFinding,
   runRiskEvaluation,
+  type RecordOutcomeResult,
   type ReviewFindingResult,
   type RiskEvaluationReport,
 } from './risk';
+import { setRuleState, type SetRuleStateResult } from './rules';
+import type { RiskReviewOutcome } from '@/server/db/schema/enums';
 
 /**
  * The authorised OLAJI operations.
@@ -56,6 +61,7 @@ export type ProcessOutcome =
       ok: true;
       audit: AuditSyncReport;
       evaluation: RiskEvaluationReport;
+      anomalies: AnomalyEvaluationReport;
       delivery: DeliveryBatchReport;
     }
   | { ok: false; code: 'rate_limited' | 'unavailable'; message: string };
@@ -87,6 +93,10 @@ export async function processSecurityQueue(
   const audit = await syncSecurityEventsFromAudit(db, { since: input.since, now });
   const evaluation = await runRiskEvaluation(db, { now });
 
+  // Baseline comparisons run after the absolute rules so a baseline finding can
+  // see, and defer to, one those rules just raised for the same behaviour.
+  const anomalies = await runAnomalyEvaluation(db, { now });
+
   // Delivery runs in the same pass so a reviewer sees a new alert immediately.
   // It is bounded, and maintenance repeats it, so a failure here loses nothing.
   const delivery = await deliverReadyAlerts(db, { now });
@@ -104,12 +114,18 @@ export async function processSecurityQueue(
       examined: evaluation.examined,
       findingsCreated: evaluation.findingsCreated,
       failed: evaluation.failed,
+      anomalyRulesEvaluated: anomalies.rulesEvaluated,
+      anomalyRulesPaused: anomalies.rulesPaused,
+      anomalyFindingsCreated: anomalies.findingsCreated,
+      anomalySkippedCovered: anomalies.skippedCovered,
+      anomalySkippedInsufficientBaseline: anomalies.skippedInsufficientBaseline,
+      anomalyFailed: anomalies.failed,
       alertsDelivered: delivery.delivered,
       alertsFailed: delivery.failed,
     },
   });
 
-  return { ok: true, audit, evaluation, delivery };
+  return { ok: true, audit, evaluation, anomalies, delivery };
 }
 
 export async function recordFindingReview(
@@ -333,4 +349,61 @@ export function recordAlertCaseLink(
 ): Promise<AlertOutcome | { ok: false; code: 'rate_limited'; message: string }> {
   const now = input.now ?? new Date();
   return alertWrite(db, input.actor, now, () => linkAlertToCase(db, { ...input, now }));
+}
+
+/** Records a reviewer's conclusion, with the write rate limit applied. */
+export async function recordOutcome(
+  db: AppDatabase,
+  input: {
+    actor: Actor;
+    findingId: string;
+    outcome: RiskReviewOutcome;
+    note: string;
+    now?: Date;
+  },
+): Promise<RecordOutcomeResult | { ok: false; code: 'rate_limited'; message: string }> {
+  assertSecurityManage(input.actor);
+  const now = input.now ?? new Date();
+
+  const limit = await consumeRateLimit(
+    db,
+    RATE_LIMITS.securityAdminWrite,
+    `user:${input.actor.userId}`,
+    { now },
+  );
+  if (!limit.allowed) {
+    return { ok: false, code: 'rate_limited', message: retryAfterMessage(limit) };
+  }
+
+  return recordFindingOutcome(db, { ...input, now });
+}
+
+/**
+ * Pauses or resumes a rule. Pausing is the only runtime rule change, so it is
+ * rate-limited like any other security write and always audited.
+ */
+export async function changeRuleState(
+  db: AppDatabase,
+  input: {
+    actor: Actor;
+    ruleKey: string;
+    enabled: boolean;
+    reason: string;
+    now?: Date;
+  },
+): Promise<SetRuleStateResult | { ok: false; code: 'rate_limited'; message: string }> {
+  assertSecurityManage(input.actor);
+  const now = input.now ?? new Date();
+
+  const limit = await consumeRateLimit(
+    db,
+    RATE_LIMITS.securityAdminWrite,
+    `user:${input.actor.userId}`,
+    { now },
+  );
+  if (!limit.allowed) {
+    return { ok: false, code: 'rate_limited', message: retryAfterMessage(limit) };
+  }
+
+  return setRuleState(db, { ...input, now });
 }

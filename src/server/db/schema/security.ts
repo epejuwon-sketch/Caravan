@@ -15,6 +15,7 @@ import {
 import {
   actorType,
   riskLevel,
+  riskReviewOutcome,
   riskReviewStatus,
   securityAlertActivityKind,
   securityAlertPriority,
@@ -290,6 +291,9 @@ export const riskFindings = pgTable(
     policyVersion: integer('policy_version').notNull(),
     evaluatedAt: timestamp('evaluated_at', { withTimezone: true }).notNull(),
     reviewStatus: riskReviewStatus('review_status').notNull().default('open'),
+    /** Why the review closed, when the reviewer recorded a reason. Nullable so a
+     * finding that is simply being read is neither confirmed nor dismissed. */
+    reviewOutcome: riskReviewOutcome('review_outcome'),
     reviewedByUserId: uuid('reviewed_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
@@ -303,6 +307,7 @@ export const riskFindings = pgTable(
     uniqueIndex('risk_findings_finding_key_key').on(t.findingKey),
     index('risk_findings_level_idx').on(t.level, t.createdAt),
     index('risk_findings_review_idx').on(t.reviewStatus, t.createdAt),
+    index('risk_findings_outcome_idx').on(t.reviewOutcome, t.createdAt),
     index('risk_findings_subject_user_idx').on(t.subjectUserId, t.createdAt),
     index('risk_findings_subject_organisation_idx').on(t.subjectOrganisationId, t.createdAt),
     index('risk_findings_case_idx').on(t.caseId),
@@ -326,6 +331,16 @@ export const riskFindings = pgTable(
     check(
       'risk_findings_review_note_length',
       sql`${t.reviewNote} is null or length(${t.reviewNote}) <= 1000`,
+    ),
+    // An outcome is a conclusion, so it cannot disagree with the workflow state
+    // it was recorded under.
+    check(
+      'risk_findings_outcome_consistency',
+      sql`${t.reviewOutcome} is null
+        or (${t.reviewOutcome} = 'needs_investigation' and ${t.reviewStatus} = 'in_review')
+        or (${t.reviewOutcome} = 'confirmed_violation' and ${t.reviewStatus} = 'confirmed')
+        or (${t.reviewOutcome} in ('benign', 'duplicate', 'insufficient_evidence')
+            and ${t.reviewStatus} = 'dismissed')`,
     ),
     // A finding names one subject. Two subjects would let one review decision
     // apply to a person and an organisation that the evidence never joined.
@@ -557,12 +572,51 @@ export const securityAlertActivity = pgTable(
   ],
 );
 
+/**
+ * Operator overrides for rule state.
+ *
+ * Rules themselves live in code, with their thresholds, windows and evidence
+ * requirements fixed by the release that shipped them. The one runtime change
+ * an administrator may make is to stop a rule from running: pausing a rule that
+ * is producing noise is a safe, reversible act, while editing its thresholds at
+ * runtime would let a change bypass review and the audit trail. Every row keeps
+ * the reason and the person, and every change is also written to the audit
+ * trail with its previous state.
+ *
+ * A key that is absent here is enabled. Absence is the normal case, so the
+ * evaluation path reads one small table rather than a row per rule.
+ */
+export const securityRuleSettings = pgTable(
+  'security_rule_settings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    key: text('key').notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    /** Why the rule was last paused or resumed. Required, and shown to readers. */
+    reason: text('reason').notNull(),
+    updatedByUserId: uuid('updated_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('security_rule_settings_key_key').on(t.key),
+    check(
+      'security_rule_settings_key_format',
+      sql`${t.key} ~ '^[a-z][a-z0-9]*([.][a-z0-9_]+)+$' and length(${t.key}) <= 100`,
+    ),
+    check('security_rule_settings_reason_length', sql`length(${t.reason}) between 10 and 500`),
+  ],
+);
+
 export type SecurityEvent = typeof securityEvents.$inferSelect;
 export type SecurityEventInsert = typeof securityEvents.$inferInsert;
 export type SecurityEventProcessing = typeof securityEventProcessing.$inferSelect;
 export type RiskFinding = typeof riskFindings.$inferSelect;
 export type RiskFindingEvidence = typeof riskFindingEvidence.$inferSelect;
 export type SecurityPolicy = typeof securityPolicies.$inferSelect;
+export type SecurityRuleSetting = typeof securityRuleSettings.$inferSelect;
 export type SecurityCase = typeof securityCases.$inferSelect;
 export type SecurityCaseActivity = typeof securityCaseActivity.$inferSelect;
 export type SecurityAlert = typeof securityAlerts.$inferSelect;

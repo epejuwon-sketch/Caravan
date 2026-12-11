@@ -288,6 +288,16 @@ Decisions that later milestones must keep:
   grants it, and the evaluator requires a grant, named evidence and prior human review.
 - **Authorisation lives in the module.** `access.ts` is called by the services themselves, so a
   future API route or job cannot bypass the check that the page performs.
+- **Detection reads stored rows, never a live system.** `baselines.ts` counts a subject's own
+  events; `anomalies.ts` compares one window against that history; `risk.ts` counts absolute
+  thresholds. All three are pure over the database, so a pass can be repeated and a reviewer can
+  recompute any number by hand.
+- **A rule's identity is its policy key.** `security_rule_settings` stores only `enabled` and the
+  reason, keyed on `olaji.<area>.<name>`; the thresholds stay in code with the policy version that
+  raised each finding.
+- **The report is a read model.** `intelligence.ts` composes counts for `/admin/security/intelligence`
+  and its CSV export. It writes nothing except the export audit event, and it withholds a per-rule
+  breakdown below the aggregate cohort threshold.
 - **Every dashboard figure is a live query.** No aggregate table, no cached score, no placeholder.
 
 ## 5. Rendering and failure strategy

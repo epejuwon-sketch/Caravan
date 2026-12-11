@@ -2,6 +2,7 @@ import { and, count, eq, inArray, lt, lte, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { recordAuditEvent } from '@/modules/audit/audit';
 import { deliverReadyAlerts, escalateDueAlerts } from '@/modules/olaji/alert-workflow';
+import { runAnomalyEvaluation } from '@/modules/olaji/anomalies';
 import { expireProposedActions } from '@/modules/integration/proposed-actions';
 import {
   expireDueOpportunities,
@@ -266,6 +267,17 @@ export async function runMaintenance(
     await step('security.alerts_escalated', async () => {
       const report = await escalateDueAlerts(db, { now, limit, dryRun });
       return report.escalated;
+    }),
+  );
+
+  // Baseline comparison is deterministic over stored rows, so repeating it
+  // changes nothing; it is bounded per rule and skips subjects whose history is
+  // too thin to compare. Running it here means a quiet platform still notices a
+  // deviation without anyone pressing the queue button.
+  steps.push(
+    await step('security.anomalies_evaluated', async () => {
+      if (dryRun) return 0;
+      return (await runAnomalyEvaluation(db, { now, subjectLimit: limit })).findingsCreated;
     }),
   );
 

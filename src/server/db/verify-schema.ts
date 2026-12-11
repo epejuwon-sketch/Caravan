@@ -63,6 +63,7 @@ const EXPECTED_TABLES = [
   'security_event_processing',
   'security_events',
   'security_policies',
+  'security_rule_settings',
   'sessions',
   'source_retrievals',
   'source_verifications',
@@ -105,6 +106,8 @@ const EXPECTED_INDEXES = [
   // OLAJI alerting: the delivery sweep, the escalation sweep and the queue.
   'security_alerts_state_idx',
   'security_alerts_priority_idx',
+  'risk_findings_outcome_idx',
+  'security_rule_settings_key_key',
   'security_alert_activity_alert_idx',
 ];
 

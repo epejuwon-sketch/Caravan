@@ -19,10 +19,12 @@ import {
   openSecurityCaseAction,
   processSecurityQueueAction,
   reviewFindingAction,
+  findingOutcomeAction,
+  ruleStateAction,
 } from '@/app/actions/security-actions';
 import { Field, HiddenInput, SelectField, TextareaField } from '@/components/ui/field';
-import { caseStatusLabel, levelLabel } from '@/modules/olaji/labels';
-import type { RiskLevel, SecurityCaseStatus } from '@/server/db/schema/enums';
+import { caseStatusLabel, levelLabel, reviewOutcomeLabel } from '@/modules/olaji/labels';
+import type { RiskLevel, RiskReviewOutcome, SecurityCaseStatus } from '@/server/db/schema/enums';
 import { FormStatus } from '@/components/ui/form-status';
 import { SubmitButton } from '@/components/ui/submit-button';
 import type { ActionResult } from '@/modules/identity/current-user';
@@ -605,6 +607,115 @@ export function AlertLinkCaseForm({
       <SubmitButton variant="secondary" pendingLabel="Linking…">
         Link to case
       </SubmitButton>
+    </form>
+  );
+}
+
+const OUTCOME_OPTIONS: readonly { value: RiskReviewOutcome; label: string }[] = [
+  'confirmed_violation',
+  'benign',
+  'insufficient_evidence',
+  'duplicate',
+  'needs_investigation',
+].map((value) => ({
+  value: value as RiskReviewOutcome,
+  label: reviewOutcomeLabel(value as RiskReviewOutcome),
+}));
+
+/**
+ * Records a conclusion. The outcome sets the workflow state, so a reviewer
+ * cannot leave the two disagreeing, and the reason is required.
+ */
+export function FindingOutcomeForm({
+  csrfToken,
+  findingId,
+  currentOutcome,
+  closed,
+}: {
+  csrfToken: string;
+  findingId: string;
+  currentOutcome: RiskReviewOutcome | null;
+  closed: boolean;
+}) {
+  const [state, action] = useActionState(findingOutcomeAction, IDLE);
+
+  return (
+    <form action={action} className="space-y-4">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="findingId" value={findingId} />
+      <FormStatus state={state} />
+
+      {closed ? (
+        <p className="rounded-sm border border-line bg-ink-800 px-4 py-3 text-sm text-muted-strong">
+          This finding is closed
+          {currentOutcome ? ` as ${reviewOutcomeLabel(currentOutcome).toLowerCase()}` : ''}. A
+          decision is a record, so it is not overwritten; reopen the finding if the behaviour
+          recurs.
+        </p>
+      ) : (
+        <>
+          <SelectField
+            label="Outcome"
+            name="outcome"
+            options={OUTCOME_OPTIONS}
+            defaultValue={currentOutcome ?? 'needs_investigation'}
+            hint="Confirmed and dismissed outcomes close the finding; needs investigation keeps it open."
+          />
+          <TextareaField
+            id="outcome-note"
+            label="Reason"
+            name="note"
+            rows={3}
+            maxLength={1000}
+            hint="What you checked and why you reached this conclusion. At least 10 characters; stored with the decision and reported per rule."
+            errors={state.fieldErrors?.note}
+          />
+          <SubmitButton pendingLabel="Recording…">Record outcome</SubmitButton>
+        </>
+      )}
+    </form>
+  );
+}
+
+/**
+ * Pauses or resumes a rule. The only runtime rule change the platform allows,
+ * and it needs a written reason that is kept with the change.
+ */
+export function RuleStateForm({
+  csrfToken,
+  ruleKey,
+  enabled,
+  ruleName,
+}: {
+  csrfToken: string;
+  ruleKey: string;
+  enabled: boolean;
+  ruleName: string;
+}) {
+  const [state, action] = useActionState(ruleStateAction, IDLE);
+
+  return (
+    <form action={action} className="space-y-3">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="ruleKey" value={ruleKey} />
+      <HiddenInput name="enabled" value={enabled ? 'false' : 'true'} />
+      <FormStatus state={state} />
+      <TextareaField
+        id={`rule-reason-${ruleKey}`}
+        label="Reason"
+        name="reason"
+        rows={2}
+        maxLength={500}
+        hint={`Why "${ruleName}" should be ${enabled ? 'paused' : 'resumed'}. At least 10 characters; kept with the change and in the audit trail.`}
+        errors={state.fieldErrors?.reason}
+      />
+      <SubmitButton variant={enabled ? 'secondary' : 'primary'} pendingLabel="Saving…">
+        {enabled ? 'Pause rule' : 'Resume rule'}
+      </SubmitButton>
+      <p className="text-xs leading-relaxed text-muted">
+        Pausing stops new findings from this rule. Existing findings, alerts and cases are
+        unchanged, and no threshold can be edited at runtime.
+      </p>
     </form>
   );
 }

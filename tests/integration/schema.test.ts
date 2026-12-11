@@ -38,6 +38,7 @@ const EXPECTED_TABLES = [
   'security_event_processing',
   'security_events',
   'security_policies',
+  'security_rule_settings',
   'source_verifications',
   'subscription_plans',
   'users',

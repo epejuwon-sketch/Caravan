@@ -22,8 +22,10 @@ import {
   recordCaseSeverity,
   recordCaseTransition,
   recordFindingReview,
+  recordOutcome,
+  changeRuleState,
 } from '@/modules/olaji/admin';
-import type { RiskLevel, SecurityCaseStatus } from '@/server/db/schema/enums';
+import type { RiskLevel, RiskReviewOutcome, SecurityCaseStatus } from '@/server/db/schema/enums';
 import { DATABASE_UNAVAILABLE_RESULT, field, guardCsrf, tryGetDb } from './helpers';
 
 /**
@@ -58,16 +60,17 @@ export async function processSecurityQueueAction(
     revalidatePath('/admin/security');
     revalidatePath('/admin/security/cases');
 
-    const { audit, evaluation } = outcome;
+    const { audit, evaluation, anomalies } = outcome;
     return {
       status: 'success',
-      message: `Examined ${evaluation.examined} pending event(s); ${evaluation.findingsCreated} finding(s) created.`,
-      details: [
-        `${audit.scanned} audit record(s) read, ${audit.inserted} new security event(s), ${audit.duplicate} already known.`,
-        evaluation.failed > 0
-          ? `${evaluation.failed} event(s) failed evaluation and are listed below.`
-          : 'No evaluation failures.',
-      ],
+      message: `Examined ${evaluation.examined} pending event(s); ${evaluation.findingsCreated + anomalies.findingsCreated} finding(s) created.`,
+      notice: `Baseline rules: ${anomalies.rulesEvaluated} evaluated, ${anomalies.findingsCreated} finding(s); ${anomalies.skippedCovered} deferred to an absolute rule, ${anomalies.skippedInsufficientBaseline} skipped for thin history. ${audit.scanned} audit record(s) read, ${audit.inserted} new security event(s).`,
+      // Risk-evaluation failures are already recorded against the event they
+      // touched; a baseline rule fails as a whole, so its reason is reported here.
+      details:
+        anomalies.failures.length > 0
+          ? anomalies.failures.map((failure) => `${failure.rule}: ${failure.message}`)
+          : undefined,
     };
   } catch (error) {
     if (error instanceof AuthorisationError) return forbidden();
@@ -567,4 +570,110 @@ export async function alertLinkCaseAction(
     'Alert linked to the case.',
     alertId,
   );
+}
+
+const REVIEW_OUTCOMES: readonly RiskReviewOutcome[] = [
+  'confirmed_violation',
+  'benign',
+  'insufficient_evidence',
+  'duplicate',
+  'needs_investigation',
+];
+
+/**
+ * Records a reviewer's conclusion about a finding. The outcome decides the
+ * workflow state; the reviewer never sets both, so the two cannot disagree.
+ */
+export async function findingOutcomeAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const findingId = field(formData, 'findingId');
+  const rawOutcome = field(formData, 'outcome');
+  const outcome = REVIEW_OUTCOMES.find((value) => value === rawOutcome);
+  if (!outcome) return { status: 'error', message: 'Choose a review outcome.' };
+
+  try {
+    const result = await recordOutcome(db, {
+      actor: viewer.actor,
+      findingId,
+      outcome,
+      note: field(formData, 'note'),
+    });
+
+    if (!result.ok) {
+      return {
+        status: 'error',
+        message: result.message,
+        fieldErrors: result.code === 'invalid' ? { note: ['At least 10 characters.'] } : undefined,
+      };
+    }
+
+    revalidatePath('/admin/security');
+    revalidatePath('/admin/security/intelligence');
+    revalidatePath(`/admin/security/findings/${findingId}`);
+    return {
+      status: 'success',
+      message: 'Outcome recorded. The finding keeps the rule version that raised it.',
+    };
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
+}
+
+/** Pauses or resumes one rule. Requires a written reason. */
+export async function ruleStateAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const ruleKey = field(formData, 'ruleKey');
+  const enabled = field(formData, 'enabled') === 'true';
+  if (!ruleKey) return { status: 'error', message: 'Choose a rule.' };
+
+  try {
+    const result = await changeRuleState(db, {
+      actor: viewer.actor,
+      ruleKey,
+      enabled,
+      reason: field(formData, 'reason'),
+    });
+
+    if (!result.ok) {
+      return {
+        status: 'error',
+        message: result.message,
+        fieldErrors:
+          result.code === 'invalid' ? { reason: ['At least 10 characters.'] } : undefined,
+      };
+    }
+
+    revalidatePath('/admin/security/rules');
+    revalidatePath('/admin/security');
+    return {
+      status: 'success',
+      message: enabled ? 'Rule resumed.' : 'Rule paused. Existing findings are unchanged.',
+    };
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
 }

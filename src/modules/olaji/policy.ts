@@ -384,6 +384,152 @@ export const POLICY_DEFINITIONS: readonly SecurityPolicyDefinition[] = [
     ],
     maxOutcome: 'escalate',
   },
+  // ------------------------------------------------------------------
+  // Baseline rules.
+  //
+  // These compare a subject's recent activity with that subject's own
+  // ordinary pattern rather than with a fixed count, so they can fire on a
+  // small number of events that is unusual for *this* account. Their first
+  // threshold therefore sits below the matching absolute rule's: a quiet
+  // account that suddenly produces three failed sign-ins is worth reading,
+  // while an account that routinely produces four is not. Where an absolute
+  // rule already reported the same window, the baseline rule defers to it
+  // instead of raising a second finding for one behaviour.
+  // ------------------------------------------------------------------
+  {
+    key: 'olaji.baseline.auth_failure_spike',
+    version: 1,
+    name: "Failed sign-ins above this account's normal",
+    description:
+      'More failed sign-ins in an hour than this account usually produces. A person mistyping several times is the ordinary explanation; the point is that the pattern changed.',
+    mayRestrict: false,
+    windowMinutes: 60,
+    thresholds: [
+      { minEvents: 3, level: 'low', severity: 2, confidence: 55 },
+      { minEvents: 8, level: 'medium', severity: 3, confidence: 70 },
+      { minEvents: 15, level: 'high', severity: 4, confidence: 85 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.baseline.recovery_request_spike',
+    version: 1,
+    name: "Recovery requests above this account's normal",
+    description:
+      'More password-reset or address-verification requests in a day than this account usually makes. Being locked out of your own account produces this too.',
+    mayRestrict: false,
+    windowMinutes: 24 * 60,
+    thresholds: [
+      { minEvents: 2, level: 'low', severity: 2, confidence: 55 },
+      { minEvents: 5, level: 'medium', severity: 3, confidence: 70 },
+      { minEvents: 8, level: 'high', severity: 4, confidence: 85 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.baseline.document_replacement_spike',
+    version: 1,
+    name: "Document changes above this account's normal",
+    description:
+      'More document updates or deletions in a day than this account usually makes. A reviewer asking for a clearer scan produces the same count.',
+    mayRestrict: false,
+    windowMinutes: 24 * 60,
+    thresholds: [
+      { minEvents: 3, level: 'low', severity: 2, confidence: 55 },
+      { minEvents: 8, level: 'medium', severity: 3, confidence: 70 },
+      { minEvents: 15, level: 'high', severity: 3, confidence: 80 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.baseline.privilege_change_spike',
+    version: 1,
+    name: "Role changes above this organisation's normal",
+    description:
+      'More membership, role or ownership changes in an organisation in a day than that organisation usually makes. Reorganising a team produces the same pattern.',
+    mayRestrict: false,
+    windowMinutes: 24 * 60,
+    thresholds: [
+      { minEvents: 3, level: 'low', severity: 2, confidence: 55 },
+      { minEvents: 8, level: 'medium', severity: 3, confidence: 70 },
+      { minEvents: 15, level: 'high', severity: 4, confidence: 80 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.baseline.webhook_rejection_spike',
+    version: 1,
+    name: "Rejected webhooks above this organisation's normal",
+    description:
+      'More refused payment webhooks in a day than this organisation usually sees. A rotated secret explains it; so does a forged callback.',
+    mayRestrict: false,
+    windowMinutes: 24 * 60,
+    thresholds: [
+      { minEvents: 2, level: 'low', severity: 2, confidence: 55 },
+      { minEvents: 5, level: 'medium', severity: 3, confidence: 70 },
+      { minEvents: 10, level: 'high', severity: 4, confidence: 85 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.baseline.admin_action_spike',
+    version: 1,
+    name: "Administrative actions above this person's normal",
+    description:
+      'More staff actions that change platform state or read sensitive records in a day than this person usually performs. A busy day is the ordinary explanation; the pattern is what changed.',
+    mayRestrict: false,
+    windowMinutes: 24 * 60,
+    thresholds: [
+      { minEvents: 4, level: 'low', severity: 2, confidence: 55 },
+      { minEvents: 8, level: 'medium', severity: 3, confidence: 70 },
+      { minEvents: 15, level: 'high', severity: 4, confidence: 80 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.baseline.review_transition_spike',
+    version: 1,
+    name: "Review state changes above this reviewer's normal",
+    description:
+      'More application state changes in a day than this reviewer usually makes. Clearing a backlog looks like this; so does rushing decisions.',
+    mayRestrict: false,
+    windowMinutes: 24 * 60,
+    thresholds: [
+      { minEvents: 4, level: 'low', severity: 2, confidence: 55 },
+      { minEvents: 8, level: 'medium', severity: 3, confidence: 70 },
+      { minEvents: 15, level: 'high', severity: 4, confidence: 80 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.baseline.integration_failure_spike',
+    version: 1,
+    name: "Integration action failures above this client's normal",
+    description:
+      'More failed integration actions in an hour than this client usually produces. A client bug or a revoked permission explains most of them.',
+    mayRestrict: false,
+    windowMinutes: 60,
+    thresholds: [
+      { minEvents: 3, level: 'low', severity: 2, confidence: 55 },
+      { minEvents: 8, level: 'medium', severity: 3, confidence: 70 },
+      { minEvents: 15, level: 'high', severity: 4, confidence: 80 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.sequence.repeated_review_reopen',
+    version: 1,
+    name: 'Same application reopened repeatedly',
+    description:
+      'One reviewer reopened the same application more than once in a week. A genuine correction explains a second review; repetition on one record is worth a look.',
+    mayRestrict: false,
+    windowMinutes: 7 * 24 * 60,
+    thresholds: [
+      { minEvents: 2, level: 'low', severity: 2, confidence: 60 },
+      { minEvents: 3, level: 'medium', severity: 3, confidence: 75 },
+    ],
+    maxOutcome: 'escalate',
+  },
   {
     key: 'olaji.integration.payload_tampering',
     version: 1,

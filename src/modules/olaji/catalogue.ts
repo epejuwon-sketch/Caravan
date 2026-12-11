@@ -176,7 +176,11 @@ export const SECURITY_EVENT_CATALOGUE = {
     label: 'Rate-limit and abuse signals',
     description: 'Deterministic pressure signals. Never proof of intent on their own.',
     retentionDays: 180,
-    types: ['abuse.observation_pressure', 'abuse.auriela_rate_limited'],
+    types: [
+      'abuse.observation_pressure',
+      'abuse.behavioural_deviation',
+      'abuse.auriela_rate_limited',
+    ],
   },
 } as const satisfies Record<SecurityEventCategory, CategoryDefinition>;
 

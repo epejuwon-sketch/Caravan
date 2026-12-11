@@ -282,14 +282,17 @@ their processing rows and evidence links. The dashboard reports what is due; it 
 
 ## 10. Surfaces
 
-| Route                           | Purpose                                                                              |
-| ------------------------------- | ------------------------------------------------------------------------------------ |
-| `/admin/security`               | Overview: counts, intake/evaluation control, findings, activity, failures, retention |
-| `/admin/security/findings/[id]` | One finding: explanation, policy, evidence, review, case                             |
-| `/admin/security/cases`         | Queue with status filters, assignee and an unassigned count                          |
-| `/admin/security/cases/[id]`    | One case: findings, status, assignment, severity, notes and the full timeline        |
-| `/admin/security/alerts`        | Alert queue with state, priority, category, owner and time filters and live counts   |
-| `/admin/security/alerts/[id]`   | One alert: routing decision, delivery history, decisions, forms and the timeline     |
+| Route                                 | Purpose                                                                                                            |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `/admin/security`                     | Overview: counts, intake/evaluation control, findings, activity, failures, retention                               |
+| `/admin/security/findings/[id]`       | One finding: explanation, policy, evidence, review, case                                                           |
+| `/admin/security/cases`               | Queue with status filters, assignee and an unassigned count                                                        |
+| `/admin/security/cases/[id]`          | One case: findings, status, assignment, severity, notes and the full timeline                                      |
+| `/admin/security/alerts`              | Alert queue with state, priority, category, owner and time filters and live counts                                 |
+| `/admin/security/alerts/[id]`         | One alert: routing decision, delivery history, decisions, forms and the timeline                                   |
+| `/admin/security/intelligence`        | Report: findings and conclusions, daily volume, rule quality, baseline coverage, related findings, pipeline health |
+| `/admin/security/intelligence/export` | The same report as CSV, authorised per request and written to the audit trail                                      |
+| `/admin/security/rules`               | Rule registry: every shipped rule with its version, evidence requirement, thresholds, state and change history     |
 
 Every figure is a live query. Empty states say what an empty result means; there are no sample
 numbers, sparklines or security scores. Labels come from `src/modules/olaji/labels.ts`, so no raw
@@ -301,7 +304,9 @@ enum key reaches the page.
 - No AURIELA involvement in security decisions, and no AI scoring of people.
 - No automated response and no evidence-request workflow with the subject.
 - No cross-case linking, no bulk case actions and no SLA timers.
-- No anomaly detection, no baselining, no behavioural profiling.
+- No behavioural profiling beyond counting a subject's own stored events. There is no model, no
+  feature vector and no cross-subject comparison: a baseline is this subject's own history, and
+  nothing else.
 - No outbound channel beyond in-app notifications; there is no email, SMS, push or webhook sender
   in CARAVAN, and no on-call paging.
 - No per-organisation security console for organisation admins.
@@ -339,6 +344,24 @@ enum key reaches the page.
 - `tests/e2e/olaji-alerts.spec.ts` — a reviewer takes an alert from raised to resolved in the
   browser, filters the queue by state, follows a finding to its alert, and uses the queue at phone
   width without horizontal overflow.
+- `tests/unit/olaji-baselines.test.ts` — a thin sample never becomes a baseline, an inactive
+  subject has no pattern rather than a zero one, the band never falls below the busiest window
+  seen, the same counts always produce the same numbers, and the window boundaries never overlap
+  the observation.
+- `tests/unit/olaji-coordination.test.ts` — a group needs two different rules and one subject, and
+  never joins two organisations, an organisation with a platform-level finding, or an integration
+  client with an organisation.
+- `tests/integration/olaji-anomalies.test.ts` — a quiet account that bursts is reported; a new
+  account, or one whose burst is inside its own range, is not; a second pass records nothing; a
+  covered behaviour defers to the absolute rule; a paused rule raises nothing and the pause is
+  audited with its reason; an unknown rule key and a missing reason are refused; one reviewer
+  reopening one application is noticed while scattered reopenings are not; a conclusion sets the
+  review state, a closed decision is not overwritten, and "needs investigation" keeps the finding
+  open; the report counts only stored rows, suppresses a single-finding cohort and reports zero on
+  an empty platform.
+- `tests/e2e/olaji-baselines.spec.ts` — the registry is closed to members, a baseline finding is
+  raised from seeded history and reviewed as benign in the browser, and an operator pauses a rule
+  with a written reason that then appears on the rule and its history.
 
 ## 13. Operational alerting, escalation and response coordination
 
@@ -445,3 +468,115 @@ retention for everything else.
 - No bulk operations on alerts.
 - No outbound channels.
 - No AI involvement in routing or escalation.
+
+## 14. Behavioural baselines, sequences and rule governance
+
+Milestone 4 makes detection depend on the subject rather than only on a fixed number.
+
+### A baseline is the subject's own history
+
+`src/modules/olaji/baselines.ts` reads `security_events` for one subject, one category and one set
+of types, splits the baseline window into whole windows, and counts events per window. The
+observation window ends exactly where the baseline begins, so no event is counted twice.
+
+`summariseBaseline` refuses to describe a pattern it cannot support:
+
+| Status                | Meaning                                                              |
+| --------------------- | -------------------------------------------------------------------- |
+| `insufficient_sample` | Fewer than 14 windows or fewer than 10 events. No finding is raised. |
+| `no_activity`         | Enough windows, but the subject has never produced the event.        |
+| `ready`               | Mean, median, standard deviation, busiest window and a band.         |
+
+The ordinary band is `max(median, mean + 2σ, busiest window)`. The busiest window is part of it
+deliberately: a subject whose activity arrives in regular spikes has a small mean and a wide spread,
+so a mean-plus-sigma bound would sit below their normal peak and flag them for doing exactly what
+they always do. A finding therefore needs a window that clears the subject's busiest recorded window
+by `ratioFloor` (1.5×). That is conservative on purpose, and it is why every baseline rule names the
+absolute rules that already cover the same behaviour (`coveredBy`): when one of those has a finding
+for the subject in the same window, the baseline pass records nothing rather than saying it twice.
+
+### Rules that compare, and rules that count
+
+`src/modules/olaji/anomalies.ts` holds nine baseline rules and one sequence rule. Each names its
+event types, its window, its thresholds and a `describe` that states the count and the subject's own
+ordinary level — never an intention. The explanation a reviewer reads is generated from the
+observation, for example:
+
+> 6 failed sign-in events in an hour. Ordinary activity for this subject sits at or below 1 in the
+> same window over the previous 28 days, and this is 6.0× that level.
+
+`repeated_review_reopen` is a sequence rule: one reviewer reopening the same application three times
+in a week. It counts distinct targets, so reopening three different applications is not the same
+behaviour.
+
+### What a baseline can and cannot do
+
+- It can only see stored events. It cannot see a user's documents, messages or credentials.
+- It never compares one person with another. There is no population baseline, no ranking and no
+  score that travels between accounts.
+- It raises a finding, never a restriction. The outcome vocabulary still grants nothing.
+- It is deterministic: the same events, the same window and the same rule produce the same finding
+  key, so a repeated pass inserts nothing.
+
+### Reviewer conclusions
+
+`recordFindingOutcome` stores the reviewer's conclusion next to the workflow state it implies
+(`confirmed_violation` → `confirmed`; `benign`, `duplicate` and `insufficient_evidence` →
+`dismissed`; `needs_investigation` → `in_review`). A database check
+(`risk_findings_outcome_consistency`) ties the two columns together, so no code path can record a
+conclusion that disagrees with the state. A closed decision is not overwritten: recording a
+different conclusion afterwards is refused as a conflict, and the original stays with its note and
+its audit event. The conclusion never feeds back into detection — the rule that raised the finding
+keeps running exactly as shipped.
+
+### Rule governance
+
+`security_rule_settings` holds the one runtime change the platform allows: pausing or resuming a
+rule. A rule is identified by its **policy key** (`olaji.baseline.auth_failure_spike`), not by its
+signal type, because the policy key is what the finding records and what version history attaches
+to. `setRuleState` requires `platform.security.write`, a reason of at least 10 characters, and a key
+the registry actually ships; it writes the setting and an audit event in one transaction. Thresholds
+and windows cannot be edited at runtime at all — they ship with the release, and a change to them is
+a code change with a policy version.
+
+`listRuleRegistry` merges the code registry (rules, versions, thresholds, evidence requirement) with
+stored settings, so `/admin/security/rules` shows what the build can run and what an operator has
+paused, with the reason and the person. A paused rule is stated on the report too: a quiet period
+because nobody paused anything reads differently from a quiet period because three rules are off.
+
+### Reporting
+
+`src/modules/olaji/intelligence.ts` answers the questions a security lead actually asks, from stored
+rows only:
+
+- how many findings were raised, how many a person has read, and what they concluded;
+- findings and events per UTC day, with empty days reported as zero rather than omitted;
+- **rule quality** — findings per rule, how many were reviewed, and what share were benign or
+  duplicate. A rule that is mostly dismissed is a rule worth pausing, and the report says so;
+- baseline coverage — how many subjects have enough history for each baseline rule to say anything;
+- alert timings, delivery failures and case throughput;
+- pipeline health — events waiting, events that failed evaluation, and the oldest one still queued.
+
+Conclusions are only broken down per rule once a rule has at least `MIN_AGGREGATE_COHORT` (5)
+reviewed findings. A single reviewed finding is withheld, so the report cannot be read backwards to
+one case. The CSV export carries the same aggregates, never a subject identifier, and is written to
+the audit trail as `security.intelligence.exported`.
+
+### Coordination
+
+`groupFindings` links findings that share a subject the platform actually records — one organisation
+or one integration client — and requires findings from at least two different rules. A repetition of
+one rule is not a group, and a group never crosses a tenant boundary. On a finding page, the same
+idea is shown as _related findings_: other findings that share an organisation, integration client
+or account in the last 30 days, each with the reference that links them. Grouping is a reading aid.
+It never merges findings, changes access or raises an alert on its own.
+
+### Limits
+
+- Baselines are per subject, per rule, per window. There is no multi-tenant or cohort baseline.
+- No seasonality, no weekday adjustment, no trend fitting: the band is mean, spread and the busiest
+  window.
+- No automatic tuning. A noisy rule is paused by a person with a written reason, not by the system.
+- A sequence rule needs one stored target identifier; where an event carries none, the rule cannot
+  group it and does not guess.
+- No peer comparison, no risk score that follows a person between rules.

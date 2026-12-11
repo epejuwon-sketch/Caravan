@@ -12,6 +12,7 @@ import {
 } from '@/server/db/schema';
 import type {
   RiskLevel,
+  RiskReviewOutcome,
   RiskReviewStatus,
   SecurityEventCategory,
   SecurityEventTrust,
@@ -374,35 +375,93 @@ async function evaluateGroup(db: AppDatabase, group: SubjectGroup, now: Date): P
     windowMinutes: group.rule.policy.windowMinutes,
   });
 
+  const recorded = await recordFinding(
+    db,
+    {
+      findingKey,
+      signalType: group.rule.signalType,
+      category: group.rule.category,
+      level: decision.level,
+      severity: decision.severity,
+      confidence: decision.confidence,
+      explanation,
+      subject: { type: group.rule.subject, id: group.subjectId },
+      policyKey: decision.policyKey,
+      policyVersion: decision.policyVersion,
+      evidence: evidenceRows,
+      derivedEventType: 'abuse.observation_pressure',
+      derivedMetadata: {
+        observedTypes: group.rule.types,
+        observedCount,
+      },
+    },
+    now,
+  );
+
+  return recorded !== null;
+}
+
+/**
+ * Writes a finding, its evidence, its alert and OLAJI's own derived event in
+ * one transaction.
+ *
+ * The four writes belong together: a finding without its evidence is not
+ * reviewable, and a finding nobody was told about is not operationally useful.
+ * If any write fails the transaction rolls back and the caller can retry, which
+ * is safe because the finding key is unique.
+ */
+export type FindingDraft = {
+  findingKey: string;
+  signalType: string;
+  category: SecurityEventCategory;
+  level: RiskLevel;
+  severity: number;
+  confidence: number;
+  explanation: string;
+  subject: { type: RiskSubject; id: string };
+  policyKey: string;
+  policyVersion: number;
+  evidence: readonly { id: string; type: string; occurredAt: Date }[];
+  /** Which derived event records OLAJI's conclusion. */
+  derivedEventType: string;
+  derivedMetadata?: Record<string, unknown>;
+};
+
+/** Returns the new finding id, or null when this key was already recorded. */
+export async function recordFinding(
+  db: AppDatabase,
+  draft: FindingDraft,
+  now: Date,
+): Promise<string | null> {
   return db.transaction(async (tx) => {
     const inserted = await tx
       .insert(riskFindings)
       .values({
-        findingKey,
-        eventId: group.eventIds[0] ?? null,
-        signalType: group.rule.signalType,
-        level: decision.level,
-        severity: decision.severity,
-        confidence: decision.confidence,
-        explanation,
-        subjectUserId: group.rule.subject === 'user' ? group.subjectId : null,
-        subjectOrganisationId: group.rule.subject === 'organisation' ? group.subjectId : null,
-        subjectIntegrationId: group.rule.subject === 'integration' ? group.subjectId : null,
-        policyKey: decision.policyKey,
-        policyVersion: decision.policyVersion,
+        findingKey: draft.findingKey,
+        eventId: draft.evidence[0]?.id ?? null,
+        signalType: draft.signalType,
+        level: draft.level,
+        severity: draft.severity,
+        confidence: draft.confidence,
+        explanation: draft.explanation,
+        subjectUserId: draft.subject.type === 'user' ? draft.subject.id : null,
+        subjectOrganisationId: draft.subject.type === 'organisation' ? draft.subject.id : null,
+        subjectIntegrationId: draft.subject.type === 'integration' ? draft.subject.id : null,
+        policyKey: draft.policyKey,
+        policyVersion: draft.policyVersion,
         evaluatedAt: now,
       })
       .onConflictDoNothing({ target: riskFindings.findingKey })
       .returning({ id: riskFindings.id });
 
-    if (inserted.length === 0) return false;
+    if (inserted.length === 0) return null;
     const findingId = inserted[0]!.id;
 
-    if (evidenceRows.length > 0) {
+    if (draft.evidence.length > 0) {
       await tx
         .insert(riskFindingEvidence)
         .values(
-          evidenceRows.map((row) => ({
+          draft.evidence.map((row) => ({
             findingId,
             eventId: row.id,
             note: `${row.type} observed at ${row.occurredAt.toISOString()}`,
@@ -411,51 +470,44 @@ async function evaluateGroup(db: AppDatabase, group: SubjectGroup, now: Date): P
         .onConflictDoNothing();
     }
 
-    // The alert is raised in this transaction on purpose. If it cannot be
-    // written, the finding rolls back too and the events stay pending, so the
-    // next pass retries both rather than leaving a finding nobody was told
-    // about. Creation is idempotent on `finding_id`.
     await raiseAlertForFinding(tx, {
       findingId,
-      signalType: group.rule.signalType,
-      category: group.rule.category,
-      level: decision.level,
-      severity: decision.severity,
-      confidence: decision.confidence,
-      subjectUserId: group.rule.subject === 'user' ? group.subjectId : null,
+      signalType: draft.signalType,
+      category: draft.category,
+      level: draft.level,
+      severity: draft.severity,
+      confidence: draft.confidence,
+      subjectUserId: draft.subject.type === 'user' ? draft.subject.id : null,
       caseOpen: false,
       now,
     });
 
-    // OLAJI's own conclusion is stored as a derived event, so a later reviewer
-    // can see what the system thought and when, separately from the facts.
     await insertSecurityEvent(
       tx,
       {
-        eventKey: `derived:${findingKey}`,
+        eventKey: `derived:${draft.findingKey}`,
         category: 'abuse',
-        type: 'abuse.observation_pressure',
+        type: draft.derivedEventType,
         occurredAt: now,
         actorType: 'system',
-        actorUserId: group.rule.subject === 'user' ? group.subjectId : null,
-        actorIntegrationId: group.rule.subject === 'integration' ? group.subjectId : null,
-        organisationId: group.rule.subject === 'organisation' ? group.subjectId : null,
+        actorUserId: draft.subject.type === 'user' ? draft.subject.id : null,
+        actorIntegrationId: draft.subject.type === 'integration' ? draft.subject.id : null,
+        organisationId: draft.subject.type === 'organisation' ? draft.subject.id : null,
         sourceModule: 'olaji.risk',
         trust: 'derived',
         metadata: {
-          signalType: group.rule.signalType,
-          observedTypes: group.rule.types,
-          observedCount,
-          level: decision.level,
-          policyKey: decision.policyKey,
-          policyVersion: decision.policyVersion,
+          signalType: draft.signalType,
+          level: draft.level,
+          policyKey: draft.policyKey,
+          policyVersion: draft.policyVersion,
           findingId,
+          ...draft.derivedMetadata,
         },
       },
       { now },
     );
 
-    return true;
+    return findingId;
   });
 }
 
@@ -529,6 +581,9 @@ export async function reviewFinding(
       .update(riskFindings)
       .set({
         reviewStatus: parsed.data.status,
+        // The status-only path records no outcome; leaving a stale one behind
+        // would contradict the new state.
+        reviewOutcome: null,
         reviewedByUserId: input.actor.userId,
         reviewedAt: now,
         reviewNote: parsed.data.note,
@@ -549,6 +604,136 @@ export async function reviewFinding(
   return { ok: true, status: parsed.data.status };
 }
 
+/* --------------------------------------------------------------- outcomes */
+
+export const REVIEW_OUTCOME_VALUES = [
+  'confirmed_violation',
+  'benign',
+  'insufficient_evidence',
+  'duplicate',
+  'needs_investigation',
+] as const;
+
+/**
+ * The workflow state each conclusion belongs to. A conclusion is a reason; the
+ * status is the state of the review. Keeping the mapping in one place means the
+ * database check and the service can never disagree about which pairs are legal.
+ */
+const OUTCOME_STATUS: Record<RiskReviewOutcome, 'in_review' | 'confirmed' | 'dismissed'> = {
+  confirmed_violation: 'confirmed',
+  benign: 'dismissed',
+  duplicate: 'dismissed',
+  insufficient_evidence: 'dismissed',
+  needs_investigation: 'in_review',
+};
+
+export const findingOutcomeSchema = z.object({
+  findingId: z.string().uuid(),
+  outcome: z.enum(REVIEW_OUTCOME_VALUES),
+  note: z.string().trim().min(10).max(1000),
+});
+
+export type RecordOutcomeResult =
+  | { ok: true; status: 'in_review' | 'confirmed' | 'dismissed'; outcome: RiskReviewOutcome }
+  | { ok: false; code: 'not_found' | 'invalid' | 'conflict'; message: string };
+
+/**
+ * Records a reviewer's conclusion.
+ *
+ * The outcome is stored next to the workflow state it implies, with the policy
+ * and version that produced the finding, so rule quality can be reported
+ * without reading free text. Recording an outcome never changes access, never
+ * modifies a rule, and never feeds back into detection: the rule that produced
+ * the finding keeps running exactly as shipped.
+ */
+export async function recordFindingOutcome(
+  db: AppDatabase,
+  input: {
+    actor: Actor;
+    findingId: string;
+    outcome: RiskReviewOutcome;
+    note: string;
+    now?: Date;
+  },
+): Promise<RecordOutcomeResult> {
+  assertSecurityManage(input.actor);
+
+  const parsed = findingOutcomeSchema.safeParse({
+    findingId: input.findingId,
+    outcome: input.outcome,
+    note: input.note,
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      code: 'invalid',
+      message: 'Choose an outcome and give a reason of at least 10 characters.',
+    };
+  }
+
+  const now = input.now ?? new Date();
+  const [finding] = await db
+    .select({
+      id: riskFindings.id,
+      status: riskFindings.reviewStatus,
+      outcome: riskFindings.reviewOutcome,
+      level: riskFindings.level,
+      policyKey: riskFindings.policyKey,
+      policyVersion: riskFindings.policyVersion,
+    })
+    .from(riskFindings)
+    .where(eq(riskFindings.id, parsed.data.findingId))
+    .limit(1);
+
+  if (!finding) {
+    return { ok: false, code: 'not_found', message: 'That finding does not exist.' };
+  }
+
+  const status = OUTCOME_STATUS[parsed.data.outcome];
+  const closed = finding.status === 'confirmed' || finding.status === 'dismissed';
+  if (closed && finding.status !== status) {
+    return {
+      ok: false,
+      code: 'conflict',
+      message:
+        'This finding is already closed with a different conclusion. Reopen it deliberately rather than overwriting a decision.',
+    };
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(riskFindings)
+      .set({
+        reviewStatus: status,
+        reviewOutcome: parsed.data.outcome,
+        reviewedByUserId: input.actor.userId,
+        reviewedAt: now,
+        reviewNote: parsed.data.note,
+        updatedAt: now,
+      })
+      .where(eq(riskFindings.id, parsed.data.findingId));
+
+    await recordAuditEvent(tx, {
+      actorType: 'user',
+      actorUserId: input.actor.userId,
+      action: 'security.finding.outcome_recorded',
+      entityType: 'risk_finding',
+      entityId: parsed.data.findingId,
+      metadata: {
+        previousStatus: finding.status,
+        previousOutcome: finding.outcome,
+        outcome: parsed.data.outcome,
+        status,
+        level: finding.level,
+        policyKey: finding.policyKey,
+        policyVersion: finding.policyVersion,
+      },
+    });
+  });
+
+  return { ok: true, status, outcome: parsed.data.outcome };
+}
+
 /* ------------------------------------------------------------------ reads */
 
 export type FindingSummary = {
@@ -558,6 +743,8 @@ export type FindingSummary = {
   confidence: number;
   severity: number;
   reviewStatus: RiskReviewStatus;
+  /** The reviewer's recorded conclusion, when one was given. */
+  reviewOutcome: RiskReviewOutcome | null;
   explanation: string;
   policyKey: string;
   policyVersion: number;
@@ -575,6 +762,7 @@ const FINDING_COLUMNS = {
   confidence: riskFindings.confidence,
   severity: riskFindings.severity,
   reviewStatus: riskFindings.reviewStatus,
+  reviewOutcome: riskFindings.reviewOutcome,
   explanation: riskFindings.explanation,
   policyKey: riskFindings.policyKey,
   policyVersion: riskFindings.policyVersion,
