@@ -191,6 +191,34 @@ test.describe('billing', () => {
     await close();
   });
 
+  test('reports the caller’s own usage and refuses an organisation they do not belong to', async ({
+    browser,
+  }) => {
+    const anonymous = await browser.newContext();
+    const anonymousPage = await anonymous.newPage();
+    expect((await anonymousPage.request.get('/api/account/usage')).status()).toBe(401);
+    await anonymous.close();
+
+    const { page, close } = await existingSession(browser, payerEmail);
+
+    const own = await page.request.get('/api/account/usage');
+    expect(own.status()).toBe(200);
+    const body = (await own.json()) as {
+      scope: { type: string };
+      items: Array<{ metric: string; used: number; limit: number | null }>;
+    };
+    expect(body.scope.type).toBe('user');
+    expect(body.items.map((item) => item.metric)).toContain('saved_opportunities');
+
+    // A well-formed id that names someone else's organisation must not widen access.
+    const foreign = await page.request.get(
+      `/api/account/usage?organisationId=11111111-1111-4111-8111-111111111111`,
+    );
+    expect(foreign.status()).toBe(404);
+
+    await close();
+  });
+
   test('does not let one person open another person’s invoice', async ({ browser }) => {
     const { page, close } = await newSession(
       browser,
