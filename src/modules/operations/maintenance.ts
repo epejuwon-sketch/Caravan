@@ -13,6 +13,9 @@ import {
   countOverdueContainments,
 } from '@/modules/olaji/response/containment';
 import { processResponseQueue } from '@/modules/olaji/response/queue';
+import { ensureSlaClock, listCasesWithoutClock } from '@/modules/olaji/sla/clock';
+import { processSlaEscalations } from '@/modules/olaji/sla/escalation';
+import { runCorrelationPass } from '@/modules/olaji/correlation';
 import { expireProposedActions } from '@/modules/integration/proposed-actions';
 import {
   expireDueOpportunities,
@@ -409,6 +412,42 @@ export async function runMaintenance(
         return overdue;
       }
       return openTasks;
+    }),
+  );
+
+  // Cross-case correlation. Bounded: a fixed number of open cases per pass, each
+  // with its own bounded query. Suggestions are inert until a person confirms
+  // them, so a pass that finds nothing changes nothing.
+  steps.push(
+    await step('security.correlations_suggested', async () => {
+      const report = await runCorrelationPass(db, { now, limit, dryRun });
+      return report.inserted;
+    }),
+  );
+
+  // SLA backfill: a case that predates this milestone has no clock, and a case
+  // with no clock has no deadline. Reconstructed from the case's own opened_at.
+  steps.push(
+    await step('security.sla_clocks_backfilled', async () => {
+      if (dryRun) {
+        const pending = await listCasesWithoutClock(db, { limit });
+        return pending.length;
+      }
+      const pending = await listCasesWithoutClock(db, { limit });
+      let created = 0;
+      for (const row of pending) {
+        if (await ensureSlaClock(db, { caseId: row.id, now })) created += 1;
+      }
+      return created;
+    }),
+  );
+
+  // SLA evaluation and escalation. Idempotent per (clock, kind, target): a
+  // breach that has already been raised is not raised again.
+  steps.push(
+    await step('security.sla_escalations_raised', async () => {
+      const report = await processSlaEscalations(db, { now, limit, dryRun });
+      return report.raised;
     }),
   );
 

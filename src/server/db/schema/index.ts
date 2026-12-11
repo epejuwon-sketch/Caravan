@@ -13,3 +13,4 @@ export * from './billing';
 export * from './integration';
 export * from './security';
 export * from './response';
+export * from './investigation';

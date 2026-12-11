@@ -34,6 +34,9 @@ export const NOTIFICATION_TYPES = {
   // planned separately by src/modules/olaji/channels and never reported here.
   securityAlertRaised: 'security.alert_raised',
   securityAlertEscalated: 'security.alert_escalated',
+  // Milestone 7: an investigation deadline is close or has passed. In-app only;
+  // outbound delivery belongs to alert records and is not claimed here.
+  securityCaseSlaEscalated: 'security.case_sla_escalated',
 } as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];

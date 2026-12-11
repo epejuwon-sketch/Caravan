@@ -750,12 +750,51 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
     deliberately not re-ingested as OLAJI events, so a response can never trigger detection about
     itself.
 
+- OLAJI milestone 7 complete (of 8): cross-case intelligence, investigation SLA and escalation.
+  `src/modules/olaji/relationships.ts` (link lifecycle and claim verification),
+  `src/modules/olaji/correlation.ts` (deterministic suggestions), `src/modules/olaji/sla/`
+  (`policy.ts`, `clock.ts`, `escalation.ts`) and `src/modules/olaji/investigations.ts` (dashboard
+  reads); migration `0021_investigation_intelligence` adds `security_case_relationships`,
+  `security_case_sla_clocks`, `security_case_sla_events` and `security_case_escalations` plus eight
+  enums. Pages: `/admin/security/investigations` and the SLA/escalation section on
+  `/admin/security/cases/[id]`. Conventions future work must keep:
+  - **A link is a suggestion until a person confirms it.** `createRelationship` stores `suggested`,
+    `confirmRelationship` is the only path to `confirmed`, and a withdrawn link is never revived.
+    Correlation never confirms anything, and nothing in the UI treats a suggestion as a fact.
+  - **Claims are verified against stored references.** `verifyRelationshipClaim` re-reads both
+    cases' findings before a typed link is accepted and refuses with a reason when the evidence does
+    not support the type. Only `operator_defined` is exempt, because it is explicitly a judgement.
+  - **The pair is canonical.** `canonicalPair` sorts the two ids, so the same cases cannot be linked
+    twice in either direction, and the unique index enforces it.
+  - **Correlation reads structured references only.** Account, organisation, integration principal,
+    source event and signal type — no model, no similarity score, no identity inference. Every pass
+    is bounded (90 days, 50 cases, 25 candidates, 200 findings) and inserts nothing on a re-run.
+  - **The SLA is policy in code, and the clock is a row.** `SLA_POLICY` (v1, `olaji.investigation.sla`)
+    holds every window; `judgeClock` is pure and takes case facts plus the stored clock. Business
+    minutes run in Africa/Lagos wall clock with a fixed +60 offset. Never compute a deadline in a
+    page or an action, and never trust a stored state without re-judging it.
+  - **Refresh inside the workflow.** `refreshSlaClock` is called from `case-workflow` after every
+    change, so a deadline cannot drift from the record it describes. `startSlaClock`,
+    `restartSlaClock`, `pauseSlaClock` and `resumeSlaClock` are the only other writers, and each
+    writes a `security_case_sla_events` row.
+  - **A pause costs time, not the deadline.** Paused seconds are added to every target, a pause
+    needs a reason and an actor, and a breached clock stays breached — closing a case late does not
+    erase the miss.
+  - **Escalations are unique and honest.** One row per clock, target and kind (unique index), so a
+    re-run raises nothing twice. `processSlaEscalations` counts what it did and never claims a
+    delivery; the in-app notification is the only channel, and outbound delivery stays with alerts.
+  - **No merge, no bulk action, no cross-organisation read.** A `duplicate` suggestion is a prompt
+    for a person. Reading any of this needs `platform.security.read`; every write needs
+    `platform.security.manage`, checked in the service.
+  - **The dashboard counts rows.** `/admin/security/investigations` reports stored counts and says
+    so; do not add a trend, a projection or an estimate.
+
 - Deliberately absent until they are genuinely available: live payments (`LIVE_MODE_SUPPORTED` is
   false), an email provider, an AURIELA provider, a malware scanner, object storage, hosted CI, and
   any A.E. deployment. Report them as absent, never as pending or "coming soon".
 - Deliberately absent until their OLAJI milestones: account suspension or restriction, step-up
   verification, Web Push notifications, outbound webhooks and generic integrations, inbound
-  replies to email or SMS, cross-case linking and SLA timers, a per-organisation security console,
+  replies to email or SMS, case merging and bulk case actions, a per-organisation security console,
   and peer or cohort baselines (only a subject's own history is compared).
 - Deliberately absent until their milestones: live payments, an A.E. deployment actually connected,
   outbound webhooks, OAuth client-credentials, refresh tokens.

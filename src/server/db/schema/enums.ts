@@ -595,6 +595,14 @@ export const securityCaseActivityKind = pgEnum('security_case_activity_kind', [
   'finding_linked',
   'finding_unlinked',
   'resolution',
+  // Milestone 7: acknowledgement, relationship changes and SLA governance are
+  // timeline events of their own, so the case history shows who did what.
+  'acknowledged',
+  'relationship_linked',
+  'relationship_withdrawn',
+  'sla_paused',
+  'sla_resumed',
+  'sla_escalated',
 ]);
 
 export type SecurityCaseActivityKind = (typeof securityCaseActivityKind.enumValues)[number];
@@ -796,3 +804,92 @@ export type SecurityResponseActivityKind = (typeof securityResponseActivityKind.
 export type SecurityResponseRecoveryState =
   (typeof securityResponseRecoveryState.enumValues)[number];
 export type SecurityRecoveryTaskStatus = (typeof securityRecoveryTaskStatus.enumValues)[number];
+
+/* ------------------------------------------------------------------ */
+/* Cross-case intelligence and SLA governance (OLAJI milestone 7)      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The closed set of ways two investigation cases may be related. Each value
+ * says only what the evidence supports: `same_subject` is a shared subject
+ * reference, never a conclusion that two people are one person.
+ */
+export const securityCaseRelationshipType = pgEnum('security_case_relationship_type', [
+  'same_subject',
+  'shared_integration',
+  'shared_finding',
+  'related_pattern',
+  'duplicate',
+  'follow_on',
+  'operator_defined',
+]);
+
+/**
+ * `suggested` is inert — a rule proposed the link and nothing has been decided.
+ * Only a person moves a row to `confirmed`, and only a person withdraws one.
+ */
+export const securityCaseRelationshipStatus = pgEnum('security_case_relationship_status', [
+  'suggested',
+  'confirmed',
+  'withdrawn',
+]);
+
+/** SLA priority, derived from the case severity at clock start and then fixed. */
+export const securitySlaPriority = pgEnum('security_sla_priority', [
+  'urgent',
+  'high',
+  'normal',
+  'low',
+]);
+
+/** The deadlines a clock tracks. One case can breach at most one of each. */
+export const securitySlaTarget = pgEnum('security_sla_target', [
+  'acknowledgement',
+  'assignment',
+  'first_update',
+  'review',
+  'escalation',
+  'resolution',
+]);
+
+/**
+ * `running` is the normal state, `paused` freezes the remaining time, `met`
+ * means every required target was reached inside its deadline, and `breached`
+ * means at least one deadline passed unreached.
+ */
+export const securitySlaState = pgEnum('security_sla_state', [
+  'running',
+  'paused',
+  'met',
+  'breached',
+]);
+
+export const securitySlaEventKind = pgEnum('security_sla_event_kind', [
+  'started',
+  'paused',
+  'resumed',
+  'breached',
+  'met',
+  'restarted',
+]);
+
+export const securityCaseEscalationKind = pgEnum('security_case_escalation_kind', [
+  'approaching_deadline',
+  'breach',
+]);
+
+export const securityCaseEscalationState = pgEnum('security_case_escalation_state', [
+  'open',
+  'acknowledged',
+  'resolved',
+]);
+
+export type SecurityCaseRelationshipType = (typeof securityCaseRelationshipType.enumValues)[number];
+export type SecurityCaseRelationshipStatus =
+  (typeof securityCaseRelationshipStatus.enumValues)[number];
+export type SecuritySlaPriority = (typeof securitySlaPriority.enumValues)[number];
+export type SecuritySlaTarget = (typeof securitySlaTarget.enumValues)[number];
+export type SecuritySlaState = (typeof securitySlaState.enumValues)[number];
+export type SecuritySlaEventKind = (typeof securitySlaEventKind.enumValues)[number];
+export type SecurityCaseEscalationKind = (typeof securityCaseEscalationKind.enumValues)[number];
+export type SecurityCaseEscalationState = (typeof securityCaseEscalationState.enumValues)[number];

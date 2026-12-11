@@ -7,6 +7,7 @@ import type { RiskLevel, SecurityCaseStatus } from '@/server/db/schema/enums';
 import type { AppDatabase } from '@/server/db/types';
 import type { Actor } from '@/modules/identity/permissions';
 import { assertSecurityManage } from './access';
+import { startSlaClock } from './sla/clock';
 import { linkAlertsToCase } from './alert-workflow';
 
 /**
@@ -133,6 +134,16 @@ export async function openCase(
         actorUserId: input.actor.userId,
         note: parsed.data.summary ?? null,
         metadata: { findings: findingIds.length, severity },
+      });
+
+      // The SLA clock starts from the case's own `opened_at`, inside the same
+      // transaction: a case that exists without a clock would be a deadline
+      // nobody could see.
+      await startSlaClock(tx, {
+        caseId,
+        severity,
+        openedAt: now,
+        now,
       });
 
       await recordAuditEvent(tx, {

@@ -1,7 +1,13 @@
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { recordAuditEvent } from '@/modules/audit/audit';
-import { riskFindings, securityCaseActivity, securityCases, users } from '@/server/db/schema';
+import {
+  riskFindings,
+  securityCaseActivity,
+  securityCaseSlaClocks,
+  securityCases,
+  users,
+} from '@/server/db/schema';
 import type {
   RiskLevel,
   RiskReviewStatus,
@@ -12,6 +18,7 @@ import type { AppDatabase } from '@/server/db/types';
 import { canPlatform, type Actor } from '@/modules/identity/permissions';
 import { assertSecurityManage } from './access';
 import { linkAlertsToCase } from './alert-workflow';
+import { refreshSlaClock, restartSlaClock } from './sla/clock';
 
 /**
  * Investigation workflow.
@@ -184,6 +191,10 @@ export async function assignCase(
     });
   });
 
+  // Assignment is an SLA event, so the clock records it at once rather than
+  // waiting for the next maintenance pass to notice.
+  await refreshSlaClock(db, { caseId: input.caseId, now });
+
   return { ok: true, status: existing.status };
 }
 
@@ -254,7 +265,25 @@ export async function transitionCase(
       entityId: input.caseId,
       metadata: { reference: existing.reference, from: existing.status, to: input.to },
     });
+
+    // A reopened case starts a fresh SLA cycle. Holding it to the deadline it
+    // already missed would be a deadline nobody could meet, and the previous
+    // outcome is preserved in the clock's event history.
+    if (CLOSING.includes(existing.status) && !closing) {
+      await restartSlaClock(tx, {
+        caseId: input.caseId,
+        severity: existing.severity,
+        now,
+      });
+    }
   });
+
+  // Closing a case is the moment its clock can be judged: every required step
+  // either happened or it did not. Refreshing here means the queue and the case
+  // page agree the moment the decision is recorded.
+  if (closing) {
+    await refreshSlaClock(db, { caseId: input.caseId, now });
+  }
 
   return { ok: true, status: input.to };
 }
@@ -470,6 +499,74 @@ export async function addCaseNote(
       entityType: 'security_case',
       entityId: input.caseId,
       metadata: { reference: existing.reference, length: parsed.data.length },
+    });
+  });
+
+  // A note is the first-investigation-update event, so the clock learns about
+  // it now rather than at the next maintenance pass.
+  await refreshSlaClock(db, { caseId: input.caseId, now });
+
+  return { ok: true, status: existing.status };
+}
+
+/* ----------------------------------------------------------- acknowledgement */
+
+/**
+ * Records that a person has picked the case up. This is the SLA acknowledgement
+ * event: a status change alone does not say anybody saw it, and a note is an
+ * update rather than a claim of ownership of the next step.
+ */
+export async function acknowledgeCase(
+  db: AppDatabase,
+  input: { actor: Actor; caseId: string; note?: string; now?: Date },
+): Promise<CaseOutcome> {
+  assertSecurityManage(input.actor);
+  const now = input.now ?? new Date();
+
+  const existing = await loadCase(db, input.caseId);
+  if (!existing) return { ok: false, code: 'not_found', message: 'That case does not exist.' };
+  if (CLOSING.includes(existing.status)) {
+    return {
+      ok: false,
+      code: 'conflict',
+      message: 'A resolved or closed case cannot be acknowledged.',
+    };
+  }
+
+  const note = input.note?.trim() ? input.note.trim() : null;
+  if (note && (note.length < 10 || note.length > 4000)) {
+    return {
+      ok: false,
+      code: 'invalid',
+      message: 'An acknowledgement note must be between 10 and 4000 characters.',
+    };
+  }
+
+  await db.transaction(async (tx) => {
+    await appendActivity(tx, {
+      caseId: input.caseId,
+      kind: 'acknowledged',
+      actorUserId: input.actor.userId,
+      note,
+    });
+
+    await tx
+      .update(securityCaseSlaClocks)
+      .set({ acknowledgedAt: now, lastEvaluatedAt: now, updatedAt: now })
+      .where(
+        and(
+          eq(securityCaseSlaClocks.caseId, input.caseId),
+          isNull(securityCaseSlaClocks.acknowledgedAt),
+        ),
+      );
+
+    await recordAuditEvent(tx, {
+      actorType: 'user',
+      actorUserId: input.actor.userId,
+      action: 'security.case.acknowledged',
+      entityType: 'security_case',
+      entityId: input.caseId,
+      metadata: { reference: existing.reference },
     });
   });
 

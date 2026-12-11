@@ -853,3 +853,151 @@ Two new steps, each bounded, isolated and dry-run aware:
   principal. A scheduler is not a person, so a recovery task is opened instead.
 - No bulk response, no response from an alert or a finding alone, and no scheduled response.
 - No response may touch money, membership or publication, by construction.
+
+## 17. Cross-case intelligence, investigation SLA and escalation
+
+Milestone 7 answers two questions that single-case work cannot: whether two investigations are about
+the same thing, and whether the team is keeping the promises it made about how fast it investigates.
+Both are stored records with an owner and a time, never a score.
+
+### Relationships are suggestions until a person confirms them
+
+`src/modules/olaji/relationships.ts` owns the link between two cases. A row carries the pair, the
+type, the evidence the claim rests on, who suggested it, who confirmed it and why.
+
+```
+suggested → confirmed
+          ↘ withdrawn
+```
+
+- A **suggestion** is inert. It changes no case, no finding and no access.
+- **Confirmation** is a person's act. `confirmRelationship` requires `platform.security.manage`,
+  accepts only `suggested` rows, and records the actor and the time.
+- **Withdrawal** keeps the row and requires a written reason. A withdrawn link is not revived; a new
+  claim is recorded instead, so the history of who believed what stays readable.
+- The pair is canonical (`canonicalPair` sorts the two ids), so the same two cases cannot be linked
+  twice in either direction, whatever the type.
+
+`verifyRelationshipClaim` re-reads both cases' structured references before a link is accepted. A
+typed claim that the stored findings do not support is refused with the reason, so a mislabelled
+`duplicate` cannot enter the record. `operator_defined` is the one type that needs no evidence, and it
+is the only one that is purely a judgement.
+
+### Correlation reads references, not similarities
+
+`src/modules/olaji/correlation.ts` proposes candidates from shared structured references only: the
+subject account, the subject organisation, the integration principal, the source event and the
+signal type. There is no model, no similarity score and no inference of identity — a shared account
+reference is a shared reference, and the rationale says so.
+
+| Shared reference                            | Type                 | Rule                                       |
+| ------------------------------------------- | -------------------- | ------------------------------------------ |
+| Account + same signal, opened within 7 days | `duplicate`          | Possible duplicate; a person decides       |
+| Account, opened after the other case closed | `follow_on`          | Recurrence after closure                   |
+| Account                                     | `same_subject`       | Shared reference only, never "same person" |
+| Integration principal                       | `shared_integration` | One client reached CARAVAN                 |
+| Signal type + organisation                  | `related_pattern`    | A pattern is not proof; a person decides   |
+
+Every pass is bounded: a 90-day window, 50 cases, 25 candidates per case and 200 findings per case.
+The pass inserts `suggested` rows and duplicates nothing on a second run. It is available from the
+investigations page and from the maintenance runner (`security.correlations_suggested`).
+
+### The investigation SLA is policy in code
+
+`src/modules/olaji/sla/policy.ts` holds `SLA_POLICY` (v1, key `olaji.investigation.sla`). Deadlines
+are computed in Africa/Lagos wall clock (fixed +60 minutes, so no DST ambiguity) and stored as UTC.
+
+| Priority | Acknowledgement | Assignment   | First update  | Review        | Resolution    |
+| -------- | --------------- | ------------ | ------------- | ------------- | ------------- |
+| urgent   | 30 min          | 60 min       | 120 min       | 240 min       | 480 min       |
+| high     | 60 min          | 120 min      | 240 min       | 480 min       | 960 min       |
+| normal   | 240 business    | 480 business | 960 business  | 1440 business | 2880 business |
+| low      | 480 business    | 960 business | 1920 business | 2880 business | 5760 business |
+
+Business minutes run 08:00–18:00, Monday to Friday, in that same wall clock. A warning is raised once
+75% of a window has elapsed.
+
+The clock (`src/modules/olaji/sla/clock.ts`) is a stored row per case with a deadline per target, a
+`paused_seconds` total and a state:
+
+```
+running ⇄ paused → met
+        ↘ breached
+```
+
+- `judgeClock` is a pure function of the case facts and the stored clock, so the same facts always
+  produce the same answer and the unit tests exercise it without a database.
+- `refreshSlaClock` runs inside the case workflow after every state change, so a deadline cannot
+  drift from the record it describes. `startSlaClock`, `restartSlaClock`, `pauseSlaClock` and
+  `resumeSlaClock` are the only other ways the row moves, and each writes an event.
+- A pause requires a reason and an actor. Paused time is added to every deadline, so pausing cannot
+  quietly buy a breach.
+- `ensureSlaClock` backfills a clock for a case opened before this milestone; the maintenance step
+  `security.sla_clocks_backfilled` calls it and reports how many it added.
+- Breach is recorded once, with the first target that passed, and a clock that has breached stays
+  breached: closing the case late does not erase the miss.
+
+### Escalation is a record, not a message
+
+`src/modules/olaji/sla/escalation.ts` raises one row per clock, target and kind, unique on that
+triple, so a re-run cannot raise the same escalation twice:
+
+```
+open → acknowledged → resolved
+```
+
+- `approaching_deadline` fires once a window is 75% elapsed; `breach` fires when it passes.
+- `processSlaEscalations` is the maintenance step `security.sla_escalations_raised`. It is bounded,
+  dry-run aware and reports counts rather than claiming anything was delivered.
+- An escalation also writes an in-app notification (`security.case_sla_escalated`) to the case
+  assignee or, with no assignee, to staff who can read security. Outbound delivery belongs to alert
+  records; this milestone does not claim to have sent an email or a page.
+- Acknowledging or resolving an escalation requires a written reason and is audited.
+
+### Surfaces
+
+- `/admin/security/investigations` — the cross-case view: open cases with their SLA state, cases
+  without a clock, overdue work, the escalation queue, and the relationship summary by type and
+  status. Every number is a count of stored rows and the page says so.
+- `/admin/security/cases/[id]` — an "Investigation SLA" section with each target, its deadline, its
+  state and the pause/resume controls, plus the escalation list for that case and the controls the
+  viewer's permissions allow.
+- The findings page and the investigations page offer the same relationship actions: suggest, confirm
+  and withdraw, each with a reason.
+
+### Permissions
+
+| Permission                 | Owner | Admin | Reviewer | Member |
+| -------------------------- | ----- | ----- | -------- | ------ |
+| `platform.security.read`   | yes   | yes   | yes      | no     |
+| `platform.security.manage` | yes   | yes   | no       | no     |
+
+Reading the dashboard, the SLA section and the relationships needs `platform.security.read`.
+Confirming, withdrawing, pausing and acknowledging need `platform.security.manage`; the services
+check it, so a hidden button is never the only control.
+
+### Limits
+
+- No merging of cases. A `duplicate` suggestion is a prompt for a person, and there is no bulk action.
+- No automatic confirmation, ever. Correlation proposes and stops.
+- No model, no similarity scoring and no identity inference. A shared reference is not a conclusion.
+- No cross-organisation read: a relationship links cases, and the case page still requires the
+  security permission.
+- No SLA breach that changes access. A missed deadline is recorded and escalated; it never suspends,
+  restricts or notifies a subject.
+- No outbound channel. Escalations are in-app notifications; the delivery pipeline remains the
+  alerting milestone's.
+
+### Verification
+
+- `tests/unit/olaji-sla-policy.test.ts` — business-minute arithmetic across weekends and outside
+  hours, every priority's windows, the 75% warning boundary, pause arithmetic, breach ordering, and
+  that the labels name deadlines rather than reusing case vocabulary.
+- `tests/integration/olaji-investigations.test.ts` — a suggestion is inert until confirmed; a second
+  correlation pass inserts nothing; a claim the findings do not support is refused; a member cannot
+  confirm; the clock starts with the case, follows assignment and resolution, pauses with a reason,
+  and records one breach; escalations are unique per clock, target and kind and are acknowledged
+  with a reason; the dashboard counts only stored rows.
+- `tests/e2e/olaji-investigations.spec.ts` — a suggestion is proposed, confirmed in the browser, and
+  the database agrees; a member without the permission is told so and sees nothing; the dashboard
+  does not overflow a phone-width screen.
