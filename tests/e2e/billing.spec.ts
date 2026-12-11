@@ -155,6 +155,20 @@ test.describe('billing', () => {
     await expect(page.getByRole('button', { name: 'Continue to payment' })).toHaveCount(0);
   });
 
+  test('publishes the approved prices on the public pricing page', async ({ page }) => {
+    await page.goto('/pricing');
+    await expect(
+      page.getByRole('heading', { name: 'Fund the work. Not the guesswork.' }),
+    ).toBeVisible();
+    await expect(page.getByText('₦3,500.00').first()).toBeVisible();
+    await expect(page.getByText('₦9,500.00').first()).toBeVisible();
+    await expect(page.getByText('₦25,000.00').first()).toBeVisible();
+    // Signed-out visitors are sent to sign in; nothing on this page starts a payment.
+    await expect(page.getByRole('link', { name: 'Sign in to subscribe' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue to payment' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Contact sales' })).toBeVisible();
+  });
+
   test('tells a signed-in user that payments are not enabled', async ({ browser }) => {
     const { page, close } = await newSession(browser, 'Billing Viewer', strangerEmail);
 
@@ -163,7 +177,8 @@ test.describe('billing', () => {
     await expect(page.getByText('Payments are not enabled in this environment')).toBeVisible();
     await expect(page.getByText('No subscription is in force')).toBeVisible();
     // Usage ceilings are read by people, so raw plan keys must never appear.
-    await expect(page.getByText('Saved opportunities', { exact: true })).toBeVisible();
+    const usage = page.getByRole('region', { name: 'Usage this period' });
+    await expect(usage.getByText('Saved opportunities', { exact: true })).toBeVisible();
     await expect(page.locator('body')).not.toContainText('savedOpportunities');
     await expect(page.locator('body')).not.toContainText('aurielaMessagesPerMonth');
 
