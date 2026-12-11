@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button-link';
 import { formatMinorUnits } from '@/lib/money';
 import { selfBillingScope } from '@/modules/billing/access';
+import { advertisedButNotOperational } from '@/modules/billing/gates';
 import { entitlementLabel, formatLimit, limitLabel } from '@/modules/billing/labels';
 import { loadBillingOverview, loadPlanViews } from '@/modules/billing/overview';
 import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
@@ -20,6 +21,9 @@ export default async function PlansPage() {
 
   const db = getDb();
   const plans = await loadPlanViews(db);
+  // Advertised but not yet built. Marked in place, so nobody buys Pro expecting
+  // advanced matching this week.
+  const planned = new Set(advertisedButNotOperational().map((row) => row.entitlement));
 
   const signedIn = viewer.status === 'authenticated';
   const csrfToken = signedIn ? await getCsrfToken() : '';
@@ -99,7 +103,14 @@ export default async function PlansPage() {
               </dl>
 
               <p className="mt-4 text-[0.6875rem] text-muted">
-                Includes: {plan.entitlements.map(entitlementLabel).join(' · ')}
+                Includes:{' '}
+                {plan.entitlements.map((entitlement, index) => (
+                  <span key={entitlement}>
+                    {index > 0 ? ' · ' : ''}
+                    {entitlementLabel(entitlement)}
+                    {planned.has(entitlement) ? ' (planned)' : ''}
+                  </span>
+                ))}
               </p>
 
               <div className="mt-auto pt-5">
@@ -113,6 +124,14 @@ export default async function PlansPage() {
           );
         })}
       </div>
+
+      {planned.size > 0 ? (
+        <p className="text-xs text-muted">
+          Items marked <span className="text-muted-strong">(planned)</span> are part of a plan’s
+          published scope but are not available yet. They are listed so the catalogue is complete;
+          each one is announced when it ships, and none of them is the reason to subscribe today.
+        </p>
+      ) : null}
 
       <section aria-label="Checkout" className="rounded-sm border border-line bg-ink-900/60 p-6">
         <h2 className="font-display text-xl text-cream">Start a subscription</h2>

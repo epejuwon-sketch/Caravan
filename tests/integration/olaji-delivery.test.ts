@@ -72,6 +72,18 @@ const ENV = {
 
 const SAVED_ENV = { ...process.env };
 
+/**
+ * The suite passes one explicit instant to every call that reads a clock.
+ * Alert routing defers non-urgent messages during Lagos quiet hours
+ * (22:00–06:00), so a test written against `new Date()` passed in the afternoon
+ * and failed after 22:00 local time. 12:00 UTC is 13:00 in Lagos.
+ */
+const NOON_UTC = new Date('2026-03-02T12:00:00Z');
+
+function at(minutes = 0): Date {
+  return new Date(NOON_UTC.getTime() + minutes * 60 * 1000);
+}
+
 function key(label = 'event'): string {
   counter += 1;
   return `test:${label}:${counter}`;
@@ -174,7 +186,7 @@ async function raise(input: {
     confidence: 70,
     subjectUserId: input.subjectUserId ?? null,
     caseOpen: false,
-    now: input.now,
+    now: input.now ?? at(),
   });
 
   return { id: raised!.id, reference: raised!.reference };
@@ -230,7 +242,7 @@ describe('planning outbound messages', () => {
     });
 
     const alert = await raise({ level: 'high' });
-    const outcome = await deliverAlert(db, { alertId: alert.id });
+    const outcome = await deliverAlert(db, { alertId: alert.id, now: at() });
 
     expect(outcome).toEqual({ status: 'delivered', recipients: 1, outbound: 0 });
     expect(await db.select().from(securityDeliveries)).toHaveLength(0);
@@ -245,7 +257,7 @@ describe('planning outbound messages', () => {
     const destination = await verifiedDestination(reviewer, 'email');
 
     const alert = await raise({ level: 'high' });
-    const outcome = await deliverAlert(db, { alertId: alert.id });
+    const outcome = await deliverAlert(db, { alertId: alert.id, now: at() });
 
     expect(outcome).toMatchObject({ status: 'delivered', outbound: 1 });
 
@@ -265,7 +277,7 @@ describe('planning outbound messages', () => {
     await verifiedDestination(reviewer, 'email');
 
     const alert = await raise({ level: 'high', subjectUserId: subject });
-    const outcome = await deliverAlert(db, { alertId: alert.id });
+    const outcome = await deliverAlert(db, { alertId: alert.id, now: at() });
 
     expect(outcome).toMatchObject({ status: 'delivered', outbound: 1 });
 
@@ -280,8 +292,8 @@ describe('planning outbound messages', () => {
     await verifiedDestination(reviewer, 'email');
 
     const alert = await raise({ level: 'high' });
-    await deliverAlert(db, { alertId: alert.id });
-    await deliverAlert(db, { alertId: alert.id });
+    await deliverAlert(db, { alertId: alert.id, now: at() });
+    await deliverAlert(db, { alertId: alert.id, now: at() });
 
     expect(await db.select().from(securityDeliveries)).toHaveLength(1);
   });
@@ -305,9 +317,9 @@ describe('sending', () => {
     await verifiedDestination(reviewer, 'email');
 
     const alert = await raise({ level: 'high' });
-    await deliverAlert(db, { alertId: alert.id });
+    await deliverAlert(db, { alertId: alert.id, now: at() });
 
-    const report = await sendDueDeliveries(db, { now: new Date() });
+    const report = await sendDueDeliveries(db, { now: at() });
     expect(report.accepted).toBe(1);
 
     const [row] = await db.select().from(securityDeliveries);
@@ -332,10 +344,10 @@ describe('sending', () => {
     await verifiedDestination(reviewer, 'email');
 
     const alert = await raise({ level: 'high' });
-    await deliverAlert(db, { alertId: alert.id });
+    await deliverAlert(db, { alertId: alert.id, now: at() });
 
-    await sendDueDeliveries(db, { now: new Date() });
-    const second = await sendDueDeliveries(db, { now: new Date() });
+    await sendDueDeliveries(db, { now: at() });
+    const second = await sendDueDeliveries(db, { now: at() });
     expect(second.examined).toBe(0);
 
     const [row] = await db.select().from(securityDeliveries);
@@ -348,14 +360,14 @@ describe('sending', () => {
     await verifiedDestination(reviewer, 'email');
 
     const alert = await raise({ level: 'high' });
-    await deliverAlert(db, { alertId: alert.id });
+    await deliverAlert(db, { alertId: alert.id, now: at() });
 
     await db
       .update(securityChannels)
       .set({ lastVerifiedAt: null })
       .where(eq(securityChannels.channel, 'email'));
 
-    const report = await sendDueDeliveries(db, { now: new Date() });
+    const report = await sendDueDeliveries(db, { now: at() });
     expect(report.unavailable).toBe(1);
     expect(report.accepted).toBe(0);
 
@@ -370,9 +382,9 @@ describe('sending', () => {
     await verifiedDestination(reviewer, 'email');
 
     const alert = await raise({ level: 'high' });
-    await deliverAlert(db, { alertId: alert.id });
+    await deliverAlert(db, { alertId: alert.id, now: at() });
 
-    const now = new Date();
+    const now = at();
     // Simulate a retryable failure that happened a moment ago.
     await db
       .update(securityDeliveries)
@@ -394,18 +406,18 @@ describe('sending', () => {
     await verifiedDestination(reviewer, 'email');
 
     const alert = await raise({ level: 'high' });
-    await deliverAlert(db, { alertId: alert.id });
+    await deliverAlert(db, { alertId: alert.id, now: at() });
 
     await db
       .update(securityDeliveries)
       .set({
         state: 'claimed',
         attempts: 1,
-        updatedAt: new Date(Date.now() - 30 * 60 * 1000),
+        updatedAt: new Date(at().getTime() - 30 * 60 * 1000),
       })
       .where(eq(securityDeliveries.alertId, alert.id));
 
-    const recovered = await recoverStaleClaims(db, { now: new Date() });
+    const recovered = await recoverStaleClaims(db, { now: at() });
     expect(recovered).toEqual({ requeued: 1, dead: 0 });
 
     const [row] = await db.select().from(securityDeliveries);
@@ -419,7 +431,7 @@ describe('sending', () => {
     await verifiedDestination(reviewer, 'email');
 
     const alert = await raise({ level: 'high' });
-    await deliverAlert(db, { alertId: alert.id });
+    await deliverAlert(db, { alertId: alert.id, now: at() });
 
     const result = await acknowledgeAlert(db, {
       actor: adminActor(reviewer),
@@ -432,7 +444,7 @@ describe('sending', () => {
     expect(row?.state).toBe('cancelled');
     expect(row?.outcomeNote).toContain('acknowledged');
 
-    const report = await sendDueDeliveries(db, { now: new Date() });
+    const report = await sendDueDeliveries(db, { now: at() });
     expect(report.examined).toBe(0);
   });
 
@@ -442,7 +454,7 @@ describe('sending', () => {
     await verifiedDestination(reviewer, 'email');
 
     const alert = await raise({ level: 'high' });
-    await deliverAlert(db, { alertId: alert.id });
+    await deliverAlert(db, { alertId: alert.id, now: at() });
 
     const cancelled = await cancelPendingDeliveries(db, {
       alertId: alert.id,
@@ -450,7 +462,7 @@ describe('sending', () => {
     });
     expect(cancelled).toBe(1);
 
-    const report = await sendDueDeliveries(db, { now: new Date() });
+    const report = await sendDueDeliveries(db, { now: at() });
     expect(report.examined).toBe(0);
   });
 });
@@ -462,8 +474,8 @@ describe('receipts', () => {
     await verifiedDestination(reviewer, 'email');
 
     const alert = await raise({ level: 'high' });
-    await deliverAlert(db, { alertId: alert.id });
-    await sendDueDeliveries(db, { now: new Date() });
+    await deliverAlert(db, { alertId: alert.id, now: at() });
+    await sendDueDeliveries(db, { now: at() });
 
     const [sent] = await db.select().from(securityDeliveries);
     expect(sent?.state).toBe('accepted');
@@ -493,8 +505,8 @@ describe('receipts', () => {
     await verifiedDestination(reviewer, 'email');
 
     const alert = await raise({ level: 'high' });
-    await deliverAlert(db, { alertId: alert.id });
-    await sendDueDeliveries(db, { now: new Date() });
+    await deliverAlert(db, { alertId: alert.id, now: at() });
+    await sendDueDeliveries(db, { now: at() });
     const [sent] = await db.select().from(securityDeliveries);
 
     const receipt = {
@@ -694,7 +706,7 @@ describe('on-call', () => {
     });
 
     const alert = await raise({ level: 'high' });
-    await deliverAlert(db, { alertId: alert.id });
+    await deliverAlert(db, { alertId: alert.id, now: at() });
 
     const escalated = await escalateAlert(db, {
       actor: adminActor(onCall),
@@ -715,7 +727,7 @@ describe('on-call', () => {
     await verifiedDestination(reviewer, 'email');
 
     const alert = await raise({ level: 'critical' });
-    await deliverAlert(db, { alertId: alert.id });
+    await deliverAlert(db, { alertId: alert.id, now: at() });
 
     const escalations = await listCurrentEscalations(db);
     expect(escalations.map((entry) => entry.reference)).toContain(alert.reference);
@@ -866,5 +878,47 @@ describe('quiet hours', () => {
     // The in-app notification was still written at the time it happened.
     const inApp = await db.select().from(notifications).where(eq(notifications.entityId, alert.id));
     expect(inApp.length).toBeGreaterThan(0);
+  });
+
+  it('sends the deferred message when the quiet window closes', async () => {
+    const reviewer = await makeUser('reviewer');
+    await verifiedEmailChannel();
+    await verifiedDestination(reviewer, 'email');
+
+    const quietNow = new Date('2026-03-10T22:30:00Z');
+    const alert = await raise({ level: 'high', now: quietNow });
+    await deliverAlert(db, { alertId: alert.id, now: quietNow });
+
+    // Deferred, not dropped: nothing is due while the window is open.
+    const during = await sendDueDeliveries(db, { now: quietNow });
+    expect(during.examined).toBe(0);
+
+    const [deferred] = await db.select().from(securityDeliveries);
+    expect(deferred?.state).toBe('queued');
+    expect(deferred?.attempts).toBe(0);
+
+    // The moment it comes due, it is sent — the retry budget was untouched.
+    const morning = await sendDueDeliveries(db, { now: deferred!.nextAttemptAt! });
+    expect(morning.accepted).toBe(1);
+
+    const [sent] = await db.select().from(securityDeliveries);
+    expect(sent?.state).toBe('accepted');
+    expect(sent?.attempts).toBe(1);
+  });
+
+  it('never defers an urgent alert', async () => {
+    const reviewer = await makeUser('reviewer');
+    await verifiedEmailChannel();
+    await verifiedDestination(reviewer, 'email');
+
+    const quietNow = new Date('2026-03-10T22:30:00Z');
+    const alert = await raise({ level: 'critical', now: quietNow });
+    await deliverAlert(db, { alertId: alert.id, now: quietNow });
+
+    const [row] = await db.select().from(securityDeliveries);
+    expect(row?.nextAttemptAt).toBeNull();
+
+    const report = await sendDueDeliveries(db, { now: quietNow });
+    expect(report.accepted).toBe(1);
   });
 });

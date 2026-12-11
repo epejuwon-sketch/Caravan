@@ -251,6 +251,18 @@ export function advertisedButNotOperational(): CapabilityCoverage[] {
   return CAPABILITY_COVERAGE.filter((row) => !row.operational);
 }
 
+/**
+ * The labels of a plan's entitlements that are advertised but not yet
+ * available, for the customer-facing catalogues. Derived from the coverage map
+ * so a price list cannot quietly promise something nobody has built.
+ */
+export function plannedCapabilityLabels(entitlements: readonly string[]): string[] {
+  return entitlements
+    .map((entitlement) => coverageFor(entitlement))
+    .filter((row): row is CapabilityCoverage => row !== undefined && !row.operational)
+    .map((row) => row.label);
+}
+
 export class EntitlementRequiredError extends Error {
   constructor(
     readonly entitlement: string,

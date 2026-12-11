@@ -16,6 +16,7 @@ import {
   listSalesStaff,
   loadEnquiry,
   notifySalesStaff,
+  retrySalesEnquiryNotifications,
   submitSalesEnquiry,
 } from '@/modules/billing/enquiries';
 import {
@@ -192,6 +193,147 @@ describe('public submission', () => {
       .from(notifications)
       .where(eq(notifications.entityId, outcome.id));
     expect(after.length).toBe(before);
+  });
+});
+
+describe('notification reliability', () => {
+  /** An enquiry written straight to the table, as if the process died before notifying. */
+  async function unannouncedEnquiry(input: {
+    email: string;
+    message?: string;
+    createdAt: Date;
+  }): Promise<string> {
+    const [row] = await db
+      .insert(salesEnquiries)
+      .values({
+        name: 'Silent Enquiry',
+        email: input.email,
+        organisationName: 'Silent Health',
+        planInterest: 'pro',
+        message: input.message ?? 'Our finance team needs a single workspace.',
+        source: 'pricing',
+        createdAt: input.createdAt,
+        updatedAt: input.createdAt,
+      })
+      .returning({ id: salesEnquiries.id });
+    await db.insert(salesEnquiryEvents).values({
+      enquiryId: row!.id,
+      kind: 'created',
+      toStatus: 'new',
+      createdAt: input.createdAt,
+    });
+    return row!.id;
+  }
+
+  it('reports the rows it wrote, not the recipients it considered', async () => {
+    await createUser('Count Owner', { platformRole: 'owner' });
+    const enquiryId = await unannouncedEnquiry({ email: 'count@example.test', createdAt: NOW });
+
+    const first = await notifySalesStaff(db, {
+      enquiryId,
+      planInterest: 'business',
+      organisationName: 'Ada Health',
+      now: NOW,
+    });
+    expect(first).toBeGreaterThan(0);
+
+    // The uniqueness rule absorbs the repeat, and the count says so.
+    const second = await notifySalesStaff(db, {
+      enquiryId,
+      planInterest: 'business',
+      organisationName: 'Ada Health',
+      now: NOW,
+    });
+    expect(second).toBe(0);
+  });
+
+  it('re-attempts the notification for an enquiry that never got one', async () => {
+    const ownerId = await createUser('Sweep Owner', { platformRole: 'owner' });
+    const enquiryId = await unannouncedEnquiry({
+      email: 'silent@example.test',
+      createdAt: new Date(NOW.getTime() - 60 * 60 * 1000),
+    });
+
+    const first = await retrySalesEnquiryNotifications(db, { now: NOW });
+    expect(first.examined).toBeGreaterThanOrEqual(1);
+    expect(first.notified).toBeGreaterThanOrEqual(1);
+
+    const rows = await db
+      .select({ userId: notifications.userId })
+      .from(notifications)
+      .where(eq(notifications.entityId, enquiryId));
+    expect(rows.map((row) => row.userId)).toContain(ownerId);
+
+    // The sweep is idempotent: a second pass has nothing left to do.
+    const second = await retrySalesEnquiryNotifications(db, { now: NOW });
+    const stillPending = await db
+      .select({ id: notifications.id })
+      .from(notifications)
+      .where(eq(notifications.entityId, enquiryId));
+    expect(stillPending).toHaveLength(rows.length);
+    expect(second.notified).toBeLessThanOrEqual(first.notified);
+  });
+
+  it('leaves an enquiry somebody has already worked alone', async () => {
+    const ownerId = await createUser('Quiet Owner', { platformRole: 'owner' });
+    const enquiryId = await unannouncedEnquiry({
+      email: 'worked@example.test',
+      createdAt: new Date(NOW.getTime() - 60 * 60 * 1000),
+    });
+    await db.insert(salesEnquiryEvents).values({
+      enquiryId,
+      kind: 'status_changed',
+      fromStatus: 'new',
+      toStatus: 'contacted',
+      actorUserId: ownerId,
+      createdAt: new Date(NOW.getTime() - 30 * 60 * 1000),
+    });
+
+    await retrySalesEnquiryNotifications(db, { now: NOW });
+
+    const rows = await db
+      .select({ id: notifications.id })
+      .from(notifications)
+      .where(eq(notifications.entityId, enquiryId));
+    expect(rows).toHaveLength(0);
+  });
+
+  it('waits out the grace period before retrying', async () => {
+    await createUser('Patient Owner', { platformRole: 'owner' });
+    const enquiryId = await unannouncedEnquiry({
+      email: 'fresh@example.test',
+      createdAt: new Date(NOW.getTime() - 60 * 1000),
+    });
+
+    await retrySalesEnquiryNotifications(db, { now: NOW });
+
+    const rows = await db
+      .select({ id: notifications.id })
+      .from(notifications)
+      .where(eq(notifications.entityId, enquiryId));
+    expect(rows).toHaveLength(0);
+  });
+
+  it('never copies the enquiry message or address into the notification', async () => {
+    await createUser('Privacy Owner', { platformRole: 'owner' });
+    const message = 'Reach me on 0803 000 0000 about the Lagos pilot.';
+    const enquiryId = await unannouncedEnquiry({
+      email: 'private.sender@example.test',
+      message,
+      createdAt: new Date(NOW.getTime() - 60 * 60 * 1000),
+    });
+
+    await retrySalesEnquiryNotifications(db, { now: NOW });
+
+    const [row] = await db
+      .select({ title: notifications.title, body: notifications.body })
+      .from(notifications)
+      .where(eq(notifications.entityId, enquiryId))
+      .limit(1);
+    expect(row?.title).toContain('Silent Health');
+    expect(row?.body).toContain('pro');
+    expect(row?.body ?? '').not.toContain(message);
+    expect(row?.body ?? '').not.toContain('private.sender@example.test');
   });
 });
 

@@ -15,6 +15,8 @@ export type PricingPlan = {
   currencyCode: string | null;
   annualSavingMinor: number | null;
   requiresOrganisation: boolean;
+  /** Advertised in the plan's scope but not built yet. Shown, and labelled. */
+  planned?: string[];
 };
 
 type Interval = 'month' | 'year';
@@ -122,6 +124,12 @@ export function PricingTable({
                   </li>
                 ))}
               </ul>
+
+              {plan.planned && plan.planned.length > 0 ? (
+                <p className="mt-3 text-xs text-muted">
+                  Planned, not available yet: {plan.planned.join(' · ')}
+                </p>
+              ) : null}
 
               <div className="mt-5">
                 {plan.monthlyPriceMinor === null ? (

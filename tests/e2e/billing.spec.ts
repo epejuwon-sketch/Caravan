@@ -153,6 +153,12 @@ test.describe('billing', () => {
     await expect(page.getByRole('region', { name: 'Custom plan' })).toContainText('Quoted');
     await expect(page.getByRole('link', { name: 'Sign in to subscribe' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue to payment' })).toHaveCount(0);
+
+    // A plan may not sell what nobody has built: the gap is labelled, in place.
+    const pro = page.getByRole('region', { name: 'Pro plan' });
+    await expect(pro).toContainText('Advanced matching and filters (planned)');
+    await expect(pro).toContainText('Advanced deadline reminders (planned)');
+    await expect(page.getByText(/Items marked \(planned\)/)).toBeVisible();
   });
 
   test('publishes the approved prices on the public pricing page', async ({ page }) => {
@@ -167,6 +173,13 @@ test.describe('billing', () => {
     await expect(page.getByRole('link', { name: 'Sign in to subscribe' }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue to payment' })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Contact sales' })).toBeVisible();
+
+    // The marketing catalogue carries the same honest label.
+    const pro = page
+      .locator('li')
+      .filter({ has: page.getByRole('heading', { name: 'Pro', exact: true }) });
+    await expect(pro).toContainText('Planned, not available yet');
+    await expect(pro).toContainText('Advanced matching and filters');
   });
 
   test('tells a signed-in user that payments are not enabled', async ({ browser }) => {

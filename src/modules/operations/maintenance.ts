@@ -17,6 +17,7 @@ import { ensureSlaClock, listCasesWithoutClock } from '@/modules/olaji/sla/clock
 import { processSlaEscalations } from '@/modules/olaji/sla/escalation';
 import { runCorrelationPass } from '@/modules/olaji/correlation';
 import { expireProposedActions } from '@/modules/integration/proposed-actions';
+import { retrySalesEnquiryNotifications } from '@/modules/billing/enquiries';
 import { rolloverUsagePeriods } from '@/modules/billing/usage';
 import {
   expireDueOpportunities,
@@ -27,6 +28,7 @@ import {
   opportunities,
   passwordResetTokens,
   rateLimitBuckets,
+  salesEnquiries,
   securityAlerts,
   securityDeliveries,
   securityEvents,
@@ -242,6 +244,30 @@ export async function runMaintenance(
       }
       const rolled = await rolloverUsagePeriods(db, { now, limit });
       return rolled.closed;
+    }),
+  );
+
+  // An enquiry is stored before staff are told about it, so a crash in between
+  // would leave one nobody saw. The enquiry row is the record of intent; this
+  // re-attempts the notification for any enquiry still without one. The insert
+  // is unique per (person, enquiry), so an overlapping run writes nothing twice.
+  steps.push(
+    await step('sales.enquiry_notifications_retried', async () => {
+      if (dryRun) {
+        return countRows(
+          db,
+          salesEnquiries,
+          sql`${salesEnquiries.createdAt} <= ${new Date(now.getTime() - 15 * 60 * 1000)}
+            and not exists (
+              select 1 from notifications
+              where notifications.entity_type = 'sales_enquiry'
+                and notifications.entity_id = ${salesEnquiries.id}
+                and notifications.type = 'sales.enquiry_received'
+            )`,
+        );
+      }
+      const retried = await retrySalesEnquiryNotifications(db, { now, limit });
+      return retried.notified;
     }),
   );
 

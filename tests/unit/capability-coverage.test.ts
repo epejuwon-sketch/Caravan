@@ -4,6 +4,7 @@ import {
   advertisedButNotOperational,
   coverageFor,
   lowestPlanGranting,
+  plannedCapabilityLabels,
 } from '@/modules/billing/gates';
 import { PLAN_CATALOGUE } from '@/modules/billing/plans';
 
@@ -58,6 +59,24 @@ describe('capability coverage', () => {
     for (const row of advertisedButNotOperational()) {
       expect(row.notes.length).toBeGreaterThan(20);
       expect(row.enforcedAt).toHaveLength(0);
+    }
+  });
+
+  it('labels the promised-but-missing parts of a plan, and only those', () => {
+    expect(plannedCapabilityLabels(['reminders.advanced', 'opportunity.discovery'])).toEqual([
+      'Advanced reminders',
+    ]);
+    // Nothing built is ever labelled as planned.
+    expect(plannedCapabilityLabels(['opportunity.discovery', 'audit.export'])).toEqual([]);
+    // An unknown key is not a promise, so it is not labelled either.
+    expect(plannedCapabilityLabels(['not.a.capability'])).toEqual([]);
+
+    // Every paid plan that carries a missing capability must show it.
+    for (const plan of PLAN_CATALOGUE) {
+      const promised = plan.entitlements.filter(
+        (entitlement) => coverageFor(entitlement)?.operational === false,
+      );
+      expect(plannedCapabilityLabels(plan.entitlements)).toHaveLength(promised.length);
     }
   });
 

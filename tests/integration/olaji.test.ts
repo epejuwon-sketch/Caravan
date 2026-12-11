@@ -14,7 +14,12 @@ import type { AppDatabase } from '@/server/db/types';
 import type { Actor } from '@/modules/identity/permissions';
 import { canPlatform } from '@/modules/identity/permissions';
 import { recordAuditEvent } from '@/modules/audit/audit';
-import { recordSecurityEvent, recordSecurityEvents, pendingEvents } from '@/modules/olaji/events';
+import {
+  insertSecurityEvent,
+  recordSecurityEvent,
+  recordSecurityEvents,
+  pendingEvents,
+} from '@/modules/olaji/events';
 import {
   AUDIT_EVENT_MAP,
   auditEventKey,
@@ -153,6 +158,56 @@ describe('event intake', () => {
     });
     expect(badKey.ok).toBe(false);
     if (!badKey.ok) expect(badKey.code).toBe('invalid_event');
+  });
+
+  it('drops a reference to an account deleted between reading the trail and writing it', async () => {
+    const userId = await makeUser(`vanishing-${Date.now()}@example.test`);
+    await recordAuditEvent(db, {
+      actorType: 'user',
+      actorUserId: userId,
+      action: 'identity.sign_in.failed',
+      entityType: 'user',
+      entityId: userId,
+    });
+
+    // The race the queue used to lose: the audit row is read, the account is
+    // deleted, and the write still carries the id it saw.
+    const [audit] = await db.select().from(auditEvents).limit(1);
+    await db.delete(users).where(eq(users.id, userId));
+
+    const result = await insertSecurityEvent(db, {
+      eventKey: key('ghost-actor'),
+      category: 'identity',
+      type: 'identity.sign_in_failed',
+      occurredAt: new Date(),
+      sourceModule: 'audit',
+      actorType: 'user',
+      actorUserId: audit!.actorUserId,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const [stored] = await db.select().from(securityEvents).where(eq(securityEvents.id, result.id));
+    expect(stored?.actorUserId).toBeNull();
+    // The event itself is kept: what happened is evidence, the account is not.
+    expect(stored?.type).toBe('identity.sign_in_failed');
+  });
+
+  it('ingests a batch that names an unknown account without throwing', async () => {
+    const report = await recordSecurityEvents(db, [
+      {
+        eventKey: key('ghost-batch'),
+        category: 'identity',
+        type: 'identity.sign_in_failed',
+        occurredAt: new Date(),
+        sourceModule: 'audit',
+        actorUserId: '00000000-0000-4000-8000-000000000000',
+      },
+    ]);
+
+    expect(report.inserted).toBe(1);
+    expect(report.rejected).toHaveLength(0);
   });
 
   it('refuses an event dated in the future or older than retention', async () => {

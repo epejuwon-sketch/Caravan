@@ -1,7 +1,15 @@
 import { z } from 'zod';
-import { and, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
+import type { PgColumn } from 'drizzle-orm/pg-core';
 import { sanitizeAuditMetadata } from '@/modules/audit/audit';
-import { securityEventProcessing, securityEvents, type SecurityEvent } from '@/server/db/schema';
+import {
+  integrationClients,
+  organisations,
+  securityEventProcessing,
+  securityEvents,
+  users,
+  type SecurityEvent,
+} from '@/server/db/schema';
 import type {
   ActorType,
   SecurityEventCategory,
@@ -88,7 +96,7 @@ export type SecurityEventInput = z.input<typeof securityEventInputSchema>;
 
 export type IntakeRejection = {
   ok: false;
-  code: 'invalid_event' | 'unknown_type' | 'metadata_too_large';
+  code: 'invalid_event' | 'unknown_type' | 'metadata_too_large' | 'dangling_reference';
   message: string;
   fieldErrors?: Record<string, string[]>;
 };
@@ -121,6 +129,27 @@ export function normaliseMetadata(
  * diverge; `insertSecurityEvent` exists for callers already inside one.
  */
 export type SecurityWriter = Pick<AppDatabase, 'insert' | 'select' | 'update'>;
+
+/**
+ * A nullable foreign key, resolved in the insert statement itself: the id when
+ * the row still exists, otherwise null. Doing it in SQL closes the gap between
+ * checking a reference and writing it.
+ */
+function existingReference(column: PgColumn, id: string | null | undefined): SQL | null {
+  if (!id) return null;
+  return sql`(select ${column} from ${column.table} where ${column} = ${id})`;
+}
+
+/** Drizzle wraps driver errors, so the Postgres code can be on the cause. */
+function isForeignKeyViolation(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current; depth += 1) {
+    if (typeof current === 'object' && (current as { code?: unknown }).code === '23503')
+      return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
 
 export async function recordSecurityEvent(
   db: AppDatabase,
@@ -184,28 +213,46 @@ export async function insertSecurityEvent(
 
   const retainUntil = new Date(event.occurredAt.getTime() + retentionDays * DAY_MS);
 
-  const inserted = await db
-    .insert(securityEvents)
-    .values({
-      eventKey: event.eventKey,
-      category: event.category as SecurityEventCategory,
-      type: event.type,
-      occurredAt: event.occurredAt,
-      actorType: event.actorType as ActorType,
-      actorUserId: event.actorUserId ?? null,
-      actorIntegrationId: event.actorIntegrationId ?? null,
-      targetType: event.targetType ?? null,
-      targetId: event.targetId ?? null,
-      organisationId: event.organisationId ?? null,
-      sourceModule: event.sourceModule,
-      requestId: event.requestId ?? null,
-      ipHash: event.ipHash ?? null,
-      trust: event.trust as SecurityEventTrust,
-      metadata: metadata.value,
-      retainUntil,
-    })
-    .onConflictDoNothing({ target: securityEvents.eventKey })
-    .returning({ id: securityEvents.id });
+  // A reference to a row that no longer exists is dropped, not fatal. The audit
+  // trail outlives the account it names, and an operator pressing "process the
+  // queue" must not get an error page because another request deleted a user a
+  // moment earlier. The columns are declared `on delete set null`, so a null
+  // reference is the same state the schema already produces for a deleted row.
+  const values = {
+    eventKey: event.eventKey,
+    category: event.category as SecurityEventCategory,
+    type: event.type,
+    occurredAt: event.occurredAt,
+    actorType: event.actorType as ActorType,
+    actorUserId: existingReference(users.id, event.actorUserId),
+    actorIntegrationId: existingReference(integrationClients.id, event.actorIntegrationId),
+    targetType: event.targetType ?? null,
+    targetId: event.targetId ?? null,
+    organisationId: existingReference(organisations.id, event.organisationId),
+    sourceModule: event.sourceModule,
+    requestId: event.requestId ?? null,
+    ipHash: event.ipHash ?? null,
+    trust: event.trust as SecurityEventTrust,
+    metadata: metadata.value,
+    retainUntil,
+  };
+
+  let inserted: { id: string }[];
+  try {
+    inserted = await db
+      .insert(securityEvents)
+      .values(values)
+      .onConflictDoNothing({ target: securityEvents.eventKey })
+      .returning({ id: securityEvents.id });
+  } catch (error) {
+    if (!isForeignKeyViolation(error)) throw error;
+    // The subqueries above make this unreachable for the three references they
+    // cover; anything else that breaks a constraint is reported, not thrown.
+    return reject(
+      'dangling_reference',
+      'That event names a record that no longer exists, so it was not stored.',
+    );
+  }
 
   if (inserted.length === 0) {
     const [existing] = await db

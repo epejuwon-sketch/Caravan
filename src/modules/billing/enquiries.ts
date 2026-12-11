@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AppDatabase } from '@/server/db/types';
 import { salesEnquiries, salesEnquiryEvents, salesEnquiryNotes, users } from '@/server/db/schema';
@@ -250,7 +250,9 @@ export async function notifySalesStaff(
   if (recipients.length === 0) return 0;
 
   const who = input.organisationName ? ` from ${input.organisationName}` : '';
-  await notifyMany(db, recipients, {
+  // Rows actually written, not recipients considered: a repeat is absorbed by
+  // the uniqueness rule and must not be reported as a fresh notification.
+  return notifyMany(db, recipients, {
     type: NOTIFICATION_TYPES.salesEnquiryReceived,
     title: `New sales enquiry${who}`,
     body: `Plan interest: ${input.planInterest}. Open the sales inbox to review it.`,
@@ -258,8 +260,101 @@ export async function notifySalesStaff(
     entityId: input.enquiryId,
     now: input.now,
   });
+}
 
-  return recipients.length;
+/** How long an unnotified enquiry is still worth telling staff about. */
+export const SALES_NOTIFICATION_RETRY_DAYS = 7;
+/** A notification is only retried once the original attempt has had its chance. */
+export const SALES_NOTIFICATION_GRACE_MINUTES = 15;
+
+export type SalesNotificationRetryReport = {
+  /** Enquiries examined because no staff notification exists for them. */
+  examined: number;
+  /** Enquiries that gained at least one notification in this pass. */
+  notified: number;
+  /** Enquiries where the retry wrote nothing, or failed. */
+  failed: number;
+};
+
+/**
+ * Re-attempts the staff notification for an enquiry that has none.
+ *
+ * The enquiry row is the durable record of intent: if the process stopped
+ * between storing the enquiry and telling staff, the enquiry is still there and
+ * this sweep closes the gap. Nothing is invented — an enquiry with no
+ * notification gets one, and the insert is unique per (person, enquiry) so a
+ * run that overlaps another writes nothing twice.
+ *
+ * An enquiry somebody has already worked (any event beyond `created`) is left
+ * alone: the inbox is the authoritative record and a late notification about
+ * work already done is noise.
+ */
+export async function retrySalesEnquiryNotifications(
+  db: AppDatabase,
+  options: { now?: Date; limit?: number; graceMinutes?: number } = {},
+): Promise<SalesNotificationRetryReport> {
+  const now = options.now ?? new Date();
+  const limit = Math.min(Math.max(options.limit ?? 25, 1), 100);
+  const graceMinutes = options.graceMinutes ?? SALES_NOTIFICATION_GRACE_MINUTES;
+  const cutoff = new Date(now.getTime() - graceMinutes * 60 * 1000);
+  const oldest = new Date(now.getTime() - SALES_NOTIFICATION_RETRY_DAYS * 24 * 60 * 60 * 1000);
+
+  const pending = await db
+    .select({
+      id: salesEnquiries.id,
+      planInterest: salesEnquiries.planInterest,
+      organisationName: salesEnquiries.organisationName,
+    })
+    .from(salesEnquiries)
+    .where(
+      and(
+        lte(salesEnquiries.createdAt, cutoff),
+        gte(salesEnquiries.createdAt, oldest),
+        sql`not exists (
+          select 1 from notifications
+          where notifications.entity_type = 'sales_enquiry'
+            and notifications.entity_id = ${salesEnquiries.id}
+            and notifications.type = ${NOTIFICATION_TYPES.salesEnquiryReceived}
+        )`,
+        sql`not exists (
+          select 1 from sales_enquiry_events
+          where sales_enquiry_events.enquiry_id = ${salesEnquiries.id}
+            and sales_enquiry_events.kind <> 'created'
+        )`,
+      ),
+    )
+    .orderBy(asc(salesEnquiries.createdAt))
+    .limit(limit);
+
+  const report: SalesNotificationRetryReport = {
+    examined: pending.length,
+    notified: 0,
+    failed: 0,
+  };
+
+  for (const enquiry of pending) {
+    try {
+      const written = await notifySalesStaff(db, {
+        enquiryId: enquiry.id,
+        planInterest: enquiry.planInterest,
+        organisationName: enquiry.organisationName,
+        now,
+      });
+      if (written > 0) report.notified += 1;
+      else report.failed += 1;
+    } catch {
+      report.failed += 1;
+      await recordAuditEvent(db, {
+        actorType: 'system',
+        action: 'sales.enquiry.notification_failed',
+        entityType: 'sales_enquiry',
+        entityId: enquiry.id,
+        metadata: { reason: 'notification_retry_failed' },
+      });
+    }
+  }
+
+  return report;
 }
 
 // ---------------------------------------------------------------------------

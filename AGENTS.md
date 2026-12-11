@@ -100,8 +100,15 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   exception and never a silent truncation.
 - Public pricing must stay honest: no invented metric, no fake "most popular" claim that is not a
   product decision, no CTA that implies checkout works when payments are disabled.
+- A plan may not sell what nobody has built. Any entitlement marked `operational: false` in
+  `CAPABILITY_COVERAGE` is labelled in both catalogues — "(planned)" on `/billing/plans`, "Planned,
+  not yet available" on `/pricing` — through `plannedCapabilityLabels()`. When a capability ships,
+  flip `operational` to `true` and the labels disappear by themselves. Never delete the marker to
+  make a page look complete.
 - Anything a public form writes (`sales_enquiries`) is validated, rate limited and audited, and
-  creates no subscription, invoice or charge.
+  creates no subscription, invoice or charge. Storing it and telling staff are separate steps: the
+  notification reports the rows it wrote, and `sales.enquiry_notifications_retried` closes the gap
+  if the second step was lost.
 
 ## 5. Security rules
 
@@ -204,6 +211,26 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
 - **Data-backed E2E needs a migrated, seeded database.** Run `npm run db:migrate` then
   `npm run db:seed` (countries are a foreign key for providers) and export `E2E_DATABASE_URL`.
   Without it the suites skip, which is the honest state — do not "fix" a skip by faking data.
+- **Never let a test read the wall clock where the code under test reads one.** Alert routing
+  defers non-urgent deliveries during Lagos quiet hours (22:00–06:00), so a suite that called
+  `new Date()` passed all afternoon and failed all night. Pass one explicit instant
+  (`tests/integration/olaji-delivery.test.ts` uses `at()` around `NOON_UTC`) to `raise`,
+  `deliverAlert`, `sendDueDeliveries` and `recoverStaleClaims`. If a test must sit inside the
+  quiet window, say so in a comment and assert the deferral, not the send.
+- **A foreign key to a row another spec deletes will break a parallel run, not a serial one.**
+  `security_events` references `users`, and specs delete their fixture users; the queue read the
+  audit row first and inserted second, so the reference was valid when read and gone when written.
+  Resolve nullable references inside the insert (`existingReference` in
+  `src/modules/olaji/events.ts`) so a deleted account stores `null` — the state `on delete set
+null` already produces — instead of aborting a whole queue pass. Never widen a timeout for this.
+- **A queue action must not fail because one row is unrepresentable.** Isolate per row (see
+  `runRiskEvaluation`) and report the rejection in the report, so the operator sees a number, not
+  an error page.
+- **Durable work needs a sweep, not a promise.** The sales enquiry is stored before staff are
+  notified; if the process dies in between, `sales.enquiry_notifications_retried` in
+  `runMaintenance` re-attempts it from the enquiry row. Any new "store then notify" path needs the
+  same shape: idempotent insert, a grace period, and a bounded lookback so ancient rows cannot
+  starve the scan.
 
 ## 8. Style
 

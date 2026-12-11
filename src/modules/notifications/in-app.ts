@@ -91,17 +91,22 @@ export async function notify(db: NotificationWriter, input: NotifyInput): Promis
     .onConflictDoNothing();
 }
 
+/**
+ * Writes one in-app notification per recipient. Returns how many rows were
+ * actually written, so a caller can report "nobody was told" instead of
+ * "everybody was told" when a uniqueness rule absorbed the insert.
+ */
 export async function notifyMany(
   db: Pick<AppDatabase, 'insert'>,
   userIds: readonly string[],
   input: Omit<NotifyInput, 'userId'> & { excludeUserId?: string },
-): Promise<void> {
+): Promise<number> {
   const unique = [...new Set(userIds)].filter(
     (userId) => userId !== input.excludeUserId && userId.length > 0,
   );
-  if (unique.length === 0) return;
+  if (unique.length === 0) return 0;
 
-  await db
+  const written = await db
     .insert(notifications)
     .values(
       unique.map((userId) => ({
@@ -117,7 +122,10 @@ export async function notifyMany(
     )
     // A type with a uniqueness rule (sales enquiries) absorbs a repeat quietly;
     // every other type has no such rule and inserts normally.
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: notifications.id });
+
+  return written.length;
 }
 
 /** The viewer's own notifications, newest first. Ownership is part of the query. */

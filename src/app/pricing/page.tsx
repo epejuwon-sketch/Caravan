@@ -10,6 +10,7 @@ import {
   comparisonValue,
   type ComparisonRow,
 } from '@/modules/billing/capabilities';
+import { plannedCapabilityLabels } from '@/modules/billing/gates';
 import { loadPlanViews } from '@/modules/billing/overview';
 import { annualSavingMinor, PLAN_CATALOGUE } from '@/modules/billing/plans';
 import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
@@ -59,6 +60,7 @@ const FAQ = [
 type PricingPlanWithAccess = PricingPlan & {
   entitlements: string[];
   limits: Record<string, number | null>;
+  planned: string[];
 };
 
 function pricingPlansFromCatalogue(): PricingPlanWithAccess[] {
@@ -74,6 +76,7 @@ function pricingPlansFromCatalogue(): PricingPlanWithAccess[] {
     requiresOrganisation: plan.requiresOrganisation,
     entitlements: [...plan.entitlements],
     limits: { ...plan.limits },
+    planned: plannedCapabilityLabels(plan.entitlements),
   }));
 }
 
@@ -98,6 +101,7 @@ async function loadPricingPlans(): Promise<{
         requiresOrganisation: plan.requiresOrganisation,
         entitlements: plan.entitlements,
         limits: plan.limits,
+        planned: plannedCapabilityLabels(plan.entitlements),
       })),
     };
   } catch (error) {
@@ -183,6 +187,7 @@ export default async function PricingPage() {
             currencyCode: plan.currencyCode,
             annualSavingMinor: plan.annualSavingMinor,
             requiresOrganisation: plan.requiresOrganisation,
+            planned: plannedCapabilityLabels(plan.entitlements),
           }))}
         />
         {source === 'catalogue' ? (
