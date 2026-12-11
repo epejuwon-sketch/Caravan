@@ -226,7 +226,14 @@ export const notifications = pgTable(
     readAt: timestamp('read_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('notifications_user_idx').on(t.userId, t.readAt, t.createdAt)],
+  (t) => [
+    index('notifications_user_idx').on(t.userId, t.readAt, t.createdAt),
+    // One "new sales enquiry" notification per staff member per enquiry, enforced
+    // by the database so a retried submission cannot notify twice.
+    uniqueIndex('notifications_sales_enquiry_key')
+      .on(t.userId, t.entityId)
+      .where(sql`${t.type} = 'sales.enquiry_received'`),
+  ],
 );
 
 /**

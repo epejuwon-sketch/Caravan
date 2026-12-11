@@ -169,6 +169,13 @@
       "when": 1797019724178,
       "tag": "0023_pricing_entitlements",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797022696815,
+      "tag": "0024_sales_inbox_usage_archives",
+      "breakpoints": true
     }
   ]
 }

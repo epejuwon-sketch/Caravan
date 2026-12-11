@@ -40,6 +40,7 @@ async function cleanup(): Promise<void> {
     await client.query(`delete from security_events where organisation_id = $1`, [id]);
     await client.query(`delete from risk_findings where subject_organisation_id = $1`, [id]);
     await client.query(`delete from audit_events where organisation_id = $1`, [id]);
+    await client.query(`delete from subscriptions where organisation_id = $1`, [id]);
     await client.query(`delete from organisations where id = $1`, [id]);
   }
   await client.query(`delete from users where email like $1`, [`%${runId}${EMAIL_DOMAIN}`]);
@@ -216,7 +217,23 @@ test.describe('organisation security console', () => {
       ),
     ).toBeVisible();
 
-    // Export: this organisation's aggregates only.
+    // Export is the paid capability: an organisation with no subscription is
+    // refused, and the refusal is honest rather than a generic error.
+    const refused = await ownerPage.request.get(`/organisations/${orgSlug}/security/export`);
+    expect(refused.status()).toBe(402);
+
+    // With an Enterprise subscription in force, the same request returns this
+    // organisation's aggregates only.
+    await client.query(
+      `insert into subscriptions
+         (scope, organisation_id, plan_id, status, interval, currency_code, price_minor,
+          current_period_start, current_period_end, created_at, updated_at)
+       select 'organisation', $1, id, 'active', 'month', 'NGN', 7500000,
+              now() - interval '1 day', now() + interval '29 days', now(), now()
+       from subscription_plans where code = 'enterprise'`,
+      [organisationId],
+    );
+
     const csv = await ownerPage.request.get(`/organisations/${orgSlug}/security/export`);
     expect(csv.status()).toBe(200);
     expect(csv.headers()['content-type']).toContain('text/csv');

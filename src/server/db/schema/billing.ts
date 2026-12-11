@@ -23,6 +23,7 @@ import {
   paymentAttemptStatus,
   paymentTransactionStatus,
   refundStatus,
+  salesEnquiryEventKind,
   salesEnquiryStatus,
   subscriptionStatus,
   usageMetric,
@@ -385,6 +386,46 @@ export const usageEvents = pgTable(
 );
 
 /**
+ * A closed metered period, kept after the counter stops changing.
+ *
+ * `usage_counters` is keyed by period start, so a new period gets a new row and
+ * the old one is never rewritten. This table records that the period was
+ * reconciled against its events and is now historical evidence; the unique key
+ * makes rollover idempotent and safe to run concurrently.
+ */
+export const usagePeriodArchives = pgTable(
+  'usage_period_archives',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    subjectType: usageSubject('subject_type').notNull(),
+    subjectId: uuid('subject_id').notNull(),
+    metric: usageMetric('metric').notNull(),
+    periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
+    periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
+    /** The counter's final figure, as read inside the rollover transaction. */
+    usedFinal: integer('used_final').notNull(),
+    /** Rows and summed quantity in `usage_events` for this period. */
+    eventsTotal: integer('events_total').notNull(),
+    eventQuantity: integer('event_quantity').notNull(),
+    /** False when the counter and the event log disagreed; the rows are kept either way. */
+    reconciled: boolean('reconciled').notNull(),
+    closedAt: timestamp('closed_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('usage_period_archives_key').on(
+      t.subjectType,
+      t.subjectId,
+      t.metric,
+      t.periodStart,
+    ),
+    index('usage_period_archives_subject_idx').on(t.subjectType, t.subjectId, t.periodStart),
+    check('usage_period_archives_used_non_negative', sql`${t.usedFinal} >= 0`),
+    check('usage_period_archives_period_order', sql`${t.periodEnd} > ${t.periodStart}`),
+  ],
+);
+
+/**
  * A Contact Sales enquiry for a negotiated plan. Stored so a person can be
  * followed up; nothing is sent anywhere automatically, and no price is implied.
  */
@@ -406,6 +447,10 @@ export const salesEnquiries = pgTable(
     createdByUserId: uuid('created_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
+    /** The staff member who owns the follow-up. Null means unassigned. */
+    assignedToUserId: uuid('assigned_to_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     ipHash: text('ip_hash'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -413,7 +458,57 @@ export const salesEnquiries = pgTable(
   (t) => [
     index('sales_enquiries_status_idx').on(t.status, t.createdAt),
     index('sales_enquiries_email_idx').on(t.email),
+    index('sales_enquiries_assignee_idx').on(t.assignedToUserId, t.status),
     check('sales_enquiries_email_present', sql`length(${t.email}) between 5 and 320`),
     check('sales_enquiries_seats_positive', sql`${t.seats} is null or ${t.seats} > 0`),
+  ],
+);
+
+/**
+ * Internal notes on an enquiry. Staff-only: no customer-facing query reads this
+ * table, and the API that serves an enquiry's own record never joins it.
+ */
+export const salesEnquiryNotes = pgTable(
+  'sales_enquiry_notes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    enquiryId: uuid('enquiry_id')
+      .notNull()
+      .references(() => salesEnquiries.id, { onDelete: 'cascade' }),
+    authorUserId: uuid('author_user_id').references(() => users.id, { onDelete: 'set null' }),
+    body: text('body').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('sales_enquiry_notes_enquiry_idx').on(t.enquiryId, t.createdAt),
+    check('sales_enquiry_notes_body_present', sql`length(${t.body}) between 1 and 4000`),
+  ],
+);
+
+/** Append-only history of what happened to an enquiry and who did it. */
+export const salesEnquiryEvents = pgTable(
+  'sales_enquiry_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    enquiryId: uuid('enquiry_id')
+      .notNull()
+      .references(() => salesEnquiries.id, { onDelete: 'cascade' }),
+    kind: salesEnquiryEventKind('kind').notNull(),
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    fromStatus: salesEnquiryStatus('from_status'),
+    toStatus: salesEnquiryStatus('to_status'),
+    noteId: uuid('note_id').references(() => salesEnquiryNotes.id, { onDelete: 'set null' }),
+    metadata: jsonb('metadata')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('sales_enquiry_events_enquiry_idx').on(t.enquiryId, t.createdAt),
+    check(
+      'sales_enquiry_events_status_pair',
+      sql`(${t.kind} <> 'status_changed') or (${t.fromStatus} is not null and ${t.toStatus} is not null)`,
+    ),
   ],
 );

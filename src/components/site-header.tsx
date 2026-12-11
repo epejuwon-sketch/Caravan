@@ -46,6 +46,14 @@ export async function SiteHeader() {
         ]
       : [];
 
+  // The sales inbox exposes members of the public's contact details, so the
+  // link follows its own permission rather than the review-queue role.
+  const salesLinks =
+    viewer.status === 'authenticated' &&
+    canPlatform(viewer.context.user.platformRole, 'platform.sales.manage')
+      ? [{ href: '/admin/billing/enquiries', label: 'Sales inbox' }]
+      : [];
+
   // Security intelligence reads other people's records, so the link follows the
   // permission rather than the review-queue role.
   const securityLinks =
@@ -96,6 +104,7 @@ export async function SiteHeader() {
           ...SIGNED_IN_LINKS,
           ...accountLinks,
           ...staffLinks,
+          ...salesLinks,
           ...securityLinks,
           ...oversightLinks,
           ...integrationLinks,

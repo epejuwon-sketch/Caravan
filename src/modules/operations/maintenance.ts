@@ -17,6 +17,7 @@ import { ensureSlaClock, listCasesWithoutClock } from '@/modules/olaji/sla/clock
 import { processSlaEscalations } from '@/modules/olaji/sla/escalation';
 import { runCorrelationPass } from '@/modules/olaji/correlation';
 import { expireProposedActions } from '@/modules/integration/proposed-actions';
+import { rolloverUsagePeriods } from '@/modules/billing/usage';
 import {
   expireDueOpportunities,
   markOverdueVerificationsStale,
@@ -30,6 +31,7 @@ import {
   securityDeliveries,
   securityEvents,
   sessions,
+  usageCounters,
 } from '@/server/db/schema';
 import {
   integrationIdempotency,
@@ -226,6 +228,23 @@ export async function runMaintenance(
       ),
     ),
   );
+  // Metered usage periods are closed once they end, with the counter's final
+  // figure reconciled against its event log. Each period commits on its own, so
+  // an interrupted run resumes exactly where it stopped.
+  steps.push(
+    await step('billing.usage_periods_closed', async () => {
+      if (dryRun) {
+        const [row] = await db
+          .select({ total: count() })
+          .from(usageCounters)
+          .where(lte(usageCounters.periodEnd, now));
+        return Number(row?.total ?? 0);
+      }
+      const rolled = await rolloverUsagePeriods(db, { now, limit });
+      return rolled.closed;
+    }),
+  );
+
   steps.push(
     await step('rate_limit.buckets_purged', () =>
       purgeRows(

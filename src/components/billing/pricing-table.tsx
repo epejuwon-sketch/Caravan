@@ -19,6 +19,15 @@ export type PricingPlan = {
 
 type Interval = 'month' | 'year';
 
+/**
+ * The chosen plan and interval travel to the billing area in the URL. The
+ * review page re-reads the price from the catalogue, so a hand-edited link
+ * cannot change what is charged.
+ */
+function upgradeHref(code: string, interval: Interval): string {
+  return `/billing/upgrade?plan=${encodeURIComponent(code)}&interval=${interval}`;
+}
+
 function priceLine(plan: PricingPlan, interval: Interval): { amount: string; period: string } {
   const minor = interval === 'month' ? plan.monthlyPriceMinor : plan.yearlyPriceMinor;
   if (minor === null || !plan.currencyCode) return { amount: 'Quoted', period: 'by our team' };
@@ -130,8 +139,8 @@ export function PricingTable({
                           ? '/workspace'
                           : '/register'
                         : signedIn
-                          ? `/billing?plan=${plan.code}`
-                          : `/sign-in?next=${encodeURIComponent(`/billing?plan=${plan.code}`)}`
+                          ? upgradeHref(plan.code, interval)
+                          : `/sign-in?next=${encodeURIComponent(upgradeHref(plan.code, interval))}`
                     }
                     className={`inline-flex w-full items-center justify-center rounded-sm px-4 py-2 text-sm font-semibold ${
                       popular

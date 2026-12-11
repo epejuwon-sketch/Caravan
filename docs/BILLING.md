@@ -188,6 +188,75 @@ an exception, so each surface can explain the ceiling in its own words.
 - "Contact sales" writes a `sales_enquiries` row (`submitSalesEnquiry`): validated, rate limited to
   three per address per hour, stored, and audited. It creates no subscription, no invoice and no
   charge, and the interface says so.
+- The confirmation is honest about delivery: it reports whether staff were notified, or that the
+  enquiry is stored but no notification was delivered. It never promises a reply nobody can send.
+
+### The sales inbox
+
+Enquiries are worked in `/admin/billing/enquiries`, behind `platform.sales.manage` (owners and
+admins). The nav link follows that permission, not the review-queue role, because the inbox holds
+members of the public's contact details.
+
+| Concern    | Rule                                                                                                       |
+| ---------- | ---------------------------------------------------------------------------------------------------------- |
+| Statuses   | `new → reviewing → contacted → qualified → converted` or `declined`, from any open status                  |
+| Moves      | `allowedTransitions()` is the single definition; anything else is refused (`conflict`)                     |
+| Assignment | Only a user who holds `platform.sales.manage`; clearing it is its own event                                |
+| Notes      | Staff-only, 1–4,000 characters; the body is never copied into the audit log                                |
+| History    | `sales_enquiry_events` is append-only: `created`, `assigned`, `unassigned`, `status_changed`, `note_added` |
+| Audit      | Every action writes an `audit_events` row; opening an enquiry records `sales.enquiry.viewed`               |
+| Search     | The term is escaped before it reaches `ILIKE`, so `%` and `_` are data, not patterns                       |
+| Pagination | Capped at 50 rows per page                                                                                 |
+
+Staff notification is an in-app notification per enquiry per staff member, made idempotent by the
+partial unique index `notifications_sales_enquiry_key` on `(user_id, entity_id)`. A retried or
+duplicated submission cannot produce a second notification.
+
+### Choosing a plan
+
+`/pricing` carries the plan and the interval into `/billing/upgrade?plan=…&interval=…`. That page is
+a review step, not a checkout:
+
+- The price, the current subscription and every refusal come from the database through
+  `previewUpgrade()`. Editing the URL cannot change what is charged.
+- An organisation plan asks which organisation the viewer owns; it never guesses. The slug is a
+  lookup key, and `organisationBillingScope` re-authorises it, so changing it cannot reach somebody
+  else's organisation.
+- The blockers it reports are the same ones `startCheckout` enforces: `downgrade`,
+  `already_on_plan`, `pending_checkout`, `organisation_required`, `organisation_not_allowed`,
+  `unpaid_invoice`. A downgrade names the current plan as the alternative.
+- `nextStep` is one of `checkout_ready`, `payment_unavailable`, `contact_sales` or `blocked`. With
+  no provider configured the button is disabled and the page says nothing will be charged.
+- A blocked change carries no subscription to replace, so a confirm form cannot submit something
+  the review screen already refused.
+
+`startCheckout` refuses a second checkout while one is pending (`pending_checkout`), so a double
+submit cannot create two invoices for the same intent.
+
+### Usage period archives
+
+`rolloverUsagePeriods()` (called from `runMaintenance`) closes every counter whose period has
+ended: it writes a `usage_period_archives` row with the final figure, the number of events, and
+whether the two agree (`reconciled`). A mismatch is recorded, not hidden. The archive insert is
+`on conflict do nothing` on `(subject, metric, period_start)`, so an interrupted run resumes and a
+repeated run closes nothing twice. `loadUsageHistory()` reads the archive newest first.
+
+### Capability coverage
+
+`CAPABILITY_COVERAGE` in `src/modules/billing/gates.ts` states, for every entitlement in the
+catalogue, the lowest plan that grants it, where it is enforced, and whether it is operational.
+`advertisedButNotOperational()` lists the entitlements a plan advertises that no code enforces
+today; `tests/unit/capability-coverage.test.ts` fails if that list drifts from the catalogue.
+
+Paid exports are enforced at the route, not the button:
+
+| Export                                  | Capability               | Lowest plan |
+| --------------------------------------- | ------------------------ | ----------- |
+| `/organisations/[slug]/security/export` | `audit.export`           | enterprise  |
+| `/analytics/export/[report]`            | `organisation.reporting` | business    |
+
+A refusal is `402` with `{ error, entitlement, planCode, upgradeTo }`, so the caller is told what
+would unlock it.
 
 ## 5. Invoices and payment attempts
 
@@ -304,12 +373,43 @@ scheduled, webhook rejected. The audit writer accepts the transaction handle
   sales-enquiry form including its rate limit.
 - `tests/e2e/billing.spec.ts` — public catalogue prices, honest disabled-payment state, invoice
   isolation between users, organisation billing closed to members, owner-only platform console.
+- `tests/integration/sales-enquiries.test.ts` — public submission, field errors, per-address rate
+  limit, staff notification idempotency, inbox authorisation, filtering, wildcard escaping,
+  page-size cap, status transitions (accepted, refused, unauthorised), assignment rules, note
+  storage without audit leakage, history order.
+- `tests/integration/entitlement-gates.test.ts` — free plan refusal with the plan that unlocks it,
+  Business granting reporting but not audit export, Enterprise granting both, an expired
+  subscription granting nothing, and isolation between two organisations.
+- `tests/integration/upgrade-preview.test.ts` — unknown plan, price read from the catalogue,
+  organisation requirement, personal-plan refusal on an organisation scope, scope authorisation,
+  downgrade blocker with alternative, upgrade supersede, pending-checkout blocker, honest payment
+  state, and an unpriced plan treated as a conversation.
+- `tests/integration/usage-rollover.test.ts` — archiving a closed period, leaving a live one alone,
+  idempotency, resuming an interrupted run, recording a counter/event mismatch, bounded history,
+  and the maintenance step.
+- `tests/unit/capability-coverage.test.ts` — every catalogue entitlement documented, the required
+  plan matching the catalogue, no enforcement claimed for a missing capability, and the
+  advertised-but-missing list held explicit.
+- `tests/e2e/billing-upgrade.spec.ts` — plan and interval surviving sign-in, the catalogue price on
+  the review page, the honest disabled-payment state, the organisation question, and an unknown
+  plan refused plainly.
+- `tests/e2e/sales-inbox.spec.ts` — public submission to staff follow-up: the confirmation, a member
+  refused, and staff assigning, moving, noting and reading the history.
+- `tests/e2e/billing.spec.ts` — public catalogue prices, honest disabled-payment state, invoice
+  isolation between users, organisation billing closed to members, owner-only platform console.
 
 ## 12. Known limitations
 
 1. No live payments are possible in this build; live mode is refused by code.
 2. No refunds, no proration credits, no tax calculation, no multi-currency pricing per plan.
 3. Dunning is recorded (`past_due`) but not automated: nothing retries a failed charge.
-4. Usage is metered per period and enforced, but overage is not invoiced. A period that rolls over
-   keeps its counters; nothing aggregates them into a bill.
+4. Usage is metered per period and enforced, but overage is not invoiced. A closed period is
+   archived with its final figure; nothing turns the archive into a bill.
 5. The sandbox adapter is not a provider; it proves the pipeline, not a commercial integration.
+6. Sales enquiries have no email delivery. Staff are notified in-app only, and the confirmation
+   says so rather than promising a reply.
+7. The sales inbox has no bulk actions, no owner-queue routing rules and no SLA timer.
+8. Six advertised capabilities still have no implementation (`matching.advanced`,
+   `organisation.administration.advanced`, `organisation.reporting.advanced`,
+   `reminders.advanced`, `institution.configuration`, `support.dedicated`). The catalogue and the
+   coverage table both say so.

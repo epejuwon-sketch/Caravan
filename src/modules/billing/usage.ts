@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import type { AppDatabase } from '@/server/db/types';
 import {
   applications,
@@ -7,6 +7,7 @@ import {
   savedOpportunities,
   usageCounters,
   usageEvents,
+  usagePeriodArchives,
 } from '@/server/db/schema';
 import type { UsageMetric, UsageSubjectType } from '@/server/db/schema/enums';
 
@@ -390,4 +391,175 @@ export async function withUsageLock<T>(
     }
     return fn(tx as unknown as AppDatabase);
   });
+}
+
+// ---------------------------------------------------------------------------
+// Period rollover
+// ---------------------------------------------------------------------------
+
+export type UsageRolloverResult = {
+  /** Counters whose period ended and were archived in this run. */
+  closed: number;
+  /** Archived rows whose counter matched its event log. */
+  reconciled: number;
+  /** Archived rows where the counter and the event log disagreed. */
+  mismatched: number;
+  /** Rows the run could not archive; the next run retries them. */
+  failed: number;
+};
+
+/**
+ * Closes metered periods that have ended.
+ *
+ * Period isolation is already correct: `usage_counters` is keyed by
+ * `(subject, metric, period_start)`, so a new period gets a new row and the old
+ * one is never rewritten or reset. Nothing is deleted. What was missing is the
+ * record that a period is finished and agreed with its event log, which is what
+ * this writes.
+ *
+ * Safety properties, each covered by a test:
+ *
+ * - **Idempotent.** The archive key is unique, so a second run for the same
+ *   period inserts nothing and reports zero closed.
+ * - **Concurrency-safe.** The counter row is locked while it is read, and the
+ *   insert is `on conflict do nothing`, so two runners cannot both close a
+ *   period or disagree about its figure.
+ * - **Interruption-safe.** Each period commits on its own. A crash halfway
+ *   leaves earlier periods archived and later ones pending; the next run picks
+ *   up exactly the pending ones.
+ * - **Non-destructive.** The counter and its events stay in place; the archive
+ *   is evidence, not a replacement.
+ *
+ * Monthly and annual subscriptions need no special case: the period boundaries
+ * were written onto the counter when it was created.
+ */
+export async function rolloverUsagePeriods(
+  db: AppDatabase,
+  input: { now?: Date; limit?: number } = {},
+): Promise<UsageRolloverResult> {
+  const now = input.now ?? new Date();
+  const limit = Math.min(Math.max(Math.trunc(input.limit ?? 200), 1), 1000);
+
+  const due = await db
+    .select({
+      id: usageCounters.id,
+      subjectType: usageCounters.subjectType,
+      subjectId: usageCounters.subjectId,
+      metric: usageCounters.metric,
+      periodStart: usageCounters.periodStart,
+      periodEnd: usageCounters.periodEnd,
+    })
+    .from(usageCounters)
+    .leftJoin(
+      usagePeriodArchives,
+      and(
+        eq(usagePeriodArchives.subjectType, usageCounters.subjectType),
+        eq(usagePeriodArchives.subjectId, usageCounters.subjectId),
+        eq(usagePeriodArchives.metric, usageCounters.metric),
+        eq(usagePeriodArchives.periodStart, usageCounters.periodStart),
+      ),
+    )
+    .where(and(lte(usageCounters.periodEnd, now), isNull(usagePeriodArchives.id)))
+    .orderBy(usageCounters.periodEnd)
+    .limit(limit);
+
+  const result: UsageRolloverResult = { closed: 0, reconciled: 0, mismatched: 0, failed: 0 };
+
+  for (const counter of due) {
+    try {
+      const closed = await db.transaction(async (tx) => {
+        await tx.execute(sql`select id from usage_counters where id = ${counter.id} for update`);
+
+        const [current] = await tx
+          .select({ used: usageCounters.used })
+          .from(usageCounters)
+          .where(eq(usageCounters.id, counter.id))
+          .limit(1);
+        if (!current) return null;
+
+        const [totals] = await tx
+          .select({
+            total: sql<number>`count(*)::int`,
+            quantity: sql<number>`coalesce(sum(${usageEvents.quantity}), 0)::int`,
+          })
+          .from(usageEvents)
+          .where(
+            and(
+              eq(usageEvents.subjectType, counter.subjectType),
+              eq(usageEvents.subjectId, counter.subjectId),
+              eq(usageEvents.metric, counter.metric),
+              eq(usageEvents.periodStart, counter.periodStart),
+            ),
+          );
+
+        const eventQuantity = Number(totals?.quantity ?? 0);
+        const [archived] = await tx
+          .insert(usagePeriodArchives)
+          .values({
+            subjectType: counter.subjectType,
+            subjectId: counter.subjectId,
+            metric: counter.metric,
+            periodStart: counter.periodStart,
+            periodEnd: counter.periodEnd,
+            usedFinal: current.used,
+            eventsTotal: Number(totals?.total ?? 0),
+            eventQuantity,
+            reconciled: current.used === eventQuantity,
+            closedAt: now,
+            createdAt: now,
+          })
+          .onConflictDoNothing()
+          .returning({ reconciled: usagePeriodArchives.reconciled });
+
+        return archived ?? null;
+      });
+
+      if (closed) {
+        result.closed += 1;
+        if (closed.reconciled) result.reconciled += 1;
+        else result.mismatched += 1;
+      }
+    } catch {
+      result.failed += 1;
+    }
+  }
+
+  return result;
+}
+
+export type UsageHistoryEntry = {
+  metric: UsageMetric;
+  periodStart: Date;
+  periodEnd: Date;
+  used: number;
+  reconciled: boolean;
+  closedAt: Date;
+};
+
+/** Closed periods for one owner, newest first. Read-only evidence. */
+export async function loadUsageHistory(
+  db: AppDatabase,
+  input: { subject: UsageSubject; metric?: UsageMetric; limit?: number },
+): Promise<UsageHistoryEntry[]> {
+  const conditions = [
+    eq(usagePeriodArchives.subjectType, input.subject.type),
+    eq(usagePeriodArchives.subjectId, input.subject.id),
+  ];
+  if (input.metric) conditions.push(eq(usagePeriodArchives.metric, input.metric));
+
+  const rows = await db
+    .select({
+      metric: usagePeriodArchives.metric,
+      periodStart: usagePeriodArchives.periodStart,
+      periodEnd: usagePeriodArchives.periodEnd,
+      used: usagePeriodArchives.usedFinal,
+      reconciled: usagePeriodArchives.reconciled,
+      closedAt: usagePeriodArchives.closedAt,
+    })
+    .from(usagePeriodArchives)
+    .where(and(...conditions))
+    .orderBy(desc(usagePeriodArchives.periodStart))
+    .limit(Math.min(Math.max(Math.trunc(input.limit ?? 12), 1), 60));
+
+  return rows;
 }

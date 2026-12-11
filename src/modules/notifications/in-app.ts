@@ -40,6 +40,9 @@ export const NOTIFICATION_TYPES = {
   // Milestone 8: a finding names this organisation. In-app only, and only when
   // the organisation has chosen a security contact and left notifications on.
   organisationSecurityFinding: 'security.organisation_finding',
+  // Commercial launch: a public Contact Sales enquiry arrived. Sent to staff who
+  // may work the inbox; unique per (person, enquiry) so a retry cannot duplicate.
+  salesEnquiryReceived: 'sales.enquiry_received',
 } as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
@@ -73,16 +76,19 @@ export type NotificationWriter = Pick<AppDatabase, 'insert'>;
  * action, and never invents a delivery that did not happen.
  */
 export async function notify(db: NotificationWriter, input: NotifyInput): Promise<void> {
-  await db.insert(notifications).values({
-    userId: input.userId,
-    channel: 'in_app',
-    type: input.type,
-    title: input.title.slice(0, 200),
-    body: input.body?.slice(0, 1_000) ?? null,
-    entityType: input.entityType ?? null,
-    entityId: input.entityId ?? null,
-    createdAt: input.now ?? new Date(),
-  });
+  await db
+    .insert(notifications)
+    .values({
+      userId: input.userId,
+      channel: 'in_app',
+      type: input.type,
+      title: input.title.slice(0, 200),
+      body: input.body?.slice(0, 1_000) ?? null,
+      entityType: input.entityType ?? null,
+      entityId: input.entityId ?? null,
+      createdAt: input.now ?? new Date(),
+    })
+    .onConflictDoNothing();
 }
 
 export async function notifyMany(
@@ -95,18 +101,23 @@ export async function notifyMany(
   );
   if (unique.length === 0) return;
 
-  await db.insert(notifications).values(
-    unique.map((userId) => ({
-      userId,
-      channel: 'in_app' as const,
-      type: input.type,
-      title: input.title.slice(0, 200),
-      body: input.body?.slice(0, 1_000) ?? null,
-      entityType: input.entityType ?? null,
-      entityId: input.entityId ?? null,
-      createdAt: input.now ?? new Date(),
-    })),
-  );
+  await db
+    .insert(notifications)
+    .values(
+      unique.map((userId) => ({
+        userId,
+        channel: 'in_app' as const,
+        type: input.type,
+        title: input.title.slice(0, 200),
+        body: input.body?.slice(0, 1_000) ?? null,
+        entityType: input.entityType ?? null,
+        entityId: input.entityId ?? null,
+        createdAt: input.now ?? new Date(),
+      })),
+    )
+    // A type with a uniqueness rule (sales enquiries) absorbs a repeat quietly;
+    // every other type has no such rule and inserts normally.
+    .onConflictDoNothing();
 }
 
 /** The viewer's own notifications, newest first. Ownership is part of the query. */

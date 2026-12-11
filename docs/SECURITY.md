@@ -131,6 +131,26 @@ with the database-loaded actor, and integration tests assert cross-organisation 
   no key appears in a log line.
 - Live charging is refused by code in this build, so a misconfiguration cannot move real money.
 
+### 3c-i. Sales inbox and plan review (commercial launch milestone 2)
+
+- `platform.sales.manage` (owner, admin) gates the inbox pages, the three server actions, the nav
+  link and the assignee list. The permission is checked in the service, not in the page, so a
+  crafted POST is refused exactly like a crafted GET.
+- An enquiry id from the URL is only ever used inside a query scoped to that record; a missing
+  record answers 404 and an unauthorised viewer gets one sentence that does not confirm existence.
+- The assignee must hold `platform.sales.manage`. Assigning a member is refused, so the inbox cannot
+  be used to give an ordinary account sight of a member of the public's contact details.
+- Notes are staff-only and their body is never written into `audit_events`; the audit row records
+  the note id and length. Reading an enquiry writes `sales.enquiry.viewed`.
+- Search terms are escaped before `ILIKE`, so a submitted `%` or `_` cannot widen a query.
+- `/billing/upgrade` treats `plan`, `interval` and `organisation` as lookup keys only. Price and
+  every blocker come from the database, and the organisation slug is re-authorised through
+  `organisationBillingScope`, so editing either cannot reach another organisation or another price.
+- A blocked change is rendered without a submit path and `startCheckout` refuses it again; the
+  pending-checkout guard runs before any invoice is written.
+- Paid exports are refused at the route with `402` and `{ entitlement, planCode, upgradeTo }`. The
+  refusal names the plan that would unlock it and nothing about the records behind it.
+
 ## 4. Input validation
 
 - Zod schemas define every accepted shape (`opportunityInputSchema`, catalogue search parsing).

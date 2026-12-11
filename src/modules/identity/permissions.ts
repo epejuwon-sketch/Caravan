@@ -51,6 +51,9 @@ export const PERMISSIONS = [
   // `manage`: whoever may propose an action must not also be the only person
   // who can authorise it.
   'platform.security.approve',
+  // The Contact Sales inbox. Reading an enquiry exposes a member of the public's
+  // name and email, so it is staff-only and never granted at organisation scope.
+  'platform.sales.manage',
 
   // Organisation administration
   'org.read',
@@ -127,6 +130,7 @@ export const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly Permission
     'platform.security.read',
     'platform.security.manage',
     'platform.security.approve',
+    'platform.sales.manage',
   ],
   reviewer: [
     ...SELF_SERVICE,

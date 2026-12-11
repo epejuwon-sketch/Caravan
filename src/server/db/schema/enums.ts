@@ -396,12 +396,25 @@ export const usageMetric = pgEnum('usage_metric', [
 /** Whose allowance a usage record consumes. */
 export const usageSubject = pgEnum('usage_subject', ['user', 'organisation']);
 
+/** Sales inbox lifecycle. `reviewing`/`declined`/`converted` extend the original five. */
 export const salesEnquiryStatus = pgEnum('sales_enquiry_status', [
   'new',
+  'reviewing',
   'contacted',
   'qualified',
+  'converted',
+  'declined',
   'closed',
   'spam',
+]);
+
+/** What happened to a sales enquiry. Every mutation writes one of these. */
+export const salesEnquiryEventKind = pgEnum('sales_enquiry_event_kind', [
+  'created',
+  'assigned',
+  'unassigned',
+  'status_changed',
+  'note_added',
 ]);
 
 export const subscriptionTier = pgEnum('subscription_tier', [
@@ -512,6 +525,7 @@ export type WebhookEventStatus = (typeof webhookEventStatus.enumValues)[number];
 export type UsageMetric = (typeof usageMetric.enumValues)[number];
 export type UsageSubjectType = (typeof usageSubject.enumValues)[number];
 export type SalesEnquiryStatus = (typeof salesEnquiryStatus.enumValues)[number];
+export type SalesEnquiryEventKind = (typeof salesEnquiryEventKind.enumValues)[number];
 export type IntegrationClientStatus = (typeof integrationClientStatus.enumValues)[number];
 export type ProposedActionStatus = (typeof proposedActionStatus.enumValues)[number];
 

@@ -20,7 +20,8 @@ export type BillingFailureCode =
   | 'payments_unavailable'
   | 'provider_error'
   | 'invalid_state'
-  | 'payment_required';
+  | 'payment_required'
+  | 'pending_checkout';
 
 export type CheckoutResult =
   | {
@@ -147,6 +148,16 @@ export async function startCheckout(
       return failure(
         'already_subscribed',
         'This account already has a subscription. Change or cancel it first.',
+      );
+    }
+
+    // A subscription still waiting for its first payment must not collect a
+    // second invoice. The UI passes `supersedesSubscriptionId`, so this is the
+    // path a double click or a reopened tab would otherwise take.
+    if (existing.subscription.status === 'pending') {
+      return failure(
+        'pending_checkout',
+        'A checkout for this account is already waiting for payment. Complete or abandon it before starting another.',
       );
     }
 

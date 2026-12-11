@@ -254,11 +254,14 @@ gets a 404.
 
 ### Allowances, usage and enquiries (commercial launch)
 
-| Table             | Purpose                                             | Key rules                                                                                                                                                  |
-| ----------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `usage_counters`  | A consumed count per owner, metric and period       | Unique `(subject_type, subject_id, metric, period_start)`; the ceiling is enforced by the guarded `UPDATE`, and `limit_snapshot` records what was enforced |
-| `usage_events`    | One row per consumed unit, with its idempotency key | Unique `idempotency_key`; releasing a unit deletes the row and decrements the counter                                                                      |
-| `sales_enquiries` | A public Contact Sales request                      | Validated and rate limited before insert; creates no subscription, invoice or charge                                                                       |
+| Table                   | Purpose                                             | Key rules                                                                                                                                                         |
+| ----------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `usage_counters`        | A consumed count per owner, metric and period       | Unique `(subject_type, subject_id, metric, period_start)`; the ceiling is enforced by the guarded `UPDATE`, and `limit_snapshot` records what was enforced        |
+| `usage_events`          | One row per consumed unit, with its idempotency key | Unique `idempotency_key`; releasing a unit deletes the row and decrements the counter                                                                             |
+| `sales_enquiries`       | A public Contact Sales request                      | Validated and rate limited before insert; creates no subscription, invoice or charge. `assigned_to_user_id` must name a user who holds `platform.sales.manage`    |
+| `sales_enquiry_events`  | Append-only history of one enquiry                  | `created`, `assigned`, `unassigned`, `status_changed`, `note_added`; a `status_changed` row must carry both statuses (check constraint); never updated or deleted |
+| `sales_enquiry_notes`   | Staff-only internal notes                           | 1–4,000 characters (check constraint); the body is not copied into `audit_events`                                                                                 |
+| `usage_period_archives` | A closed usage period, with its reconciliation      | Unique `(subject_type, subject_id, metric, period_start)`; `reconciled` is false when the counter disagreed with the event log                                    |
 
 Stocks (`saved_opportunities`, `active_applications`, `organisation_seats`) are not stored in these
 tables: they are counted live from the records themselves, so a counter can never disagree with the

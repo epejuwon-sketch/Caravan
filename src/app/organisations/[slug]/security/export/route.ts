@@ -1,4 +1,5 @@
 import { recordAuditEvent } from '@/modules/audit/audit';
+import { EntitlementRequiredError, requireOrganisationEntitlement } from '@/modules/billing/gates';
 import { getRequestMeta, loadViewer } from '@/modules/identity/current-user';
 import { getOrganisationForActor } from '@/modules/organisations/service';
 import { buildOrganisationSecurityReport } from '@/modules/olaji/organisation/console';
@@ -31,6 +32,24 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   if (!organisation) {
     // Same answer for "no such organisation" and "not a member".
     return new Response('Not found.', { status: 404 });
+  }
+
+  // Viewing the console stays free to members; downloading the report is the
+  // paid capability on Enterprise and above.
+  try {
+    await requireOrganisationEntitlement(db, {
+      actor: viewer.context.actor,
+      organisationId: organisation.id,
+      entitlement: 'audit.export',
+    });
+  } catch (error) {
+    if (error instanceof EntitlementRequiredError) {
+      return new Response(
+        'Downloading this report is included from the Enterprise plan. Viewing the security console is unaffected.',
+        { status: 402, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
+    throw error;
   }
 
   const report = await buildOrganisationSecurityReport(db, {

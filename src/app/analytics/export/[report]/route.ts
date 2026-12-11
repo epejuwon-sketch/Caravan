@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { buildExport, parseExportReport } from '@/modules/analytics/exports';
 import { parseAnalyticsRange } from '@/modules/analytics/range';
+import { EntitlementRequiredError, requireOrganisationEntitlement } from '@/modules/billing/gates';
 import { loadViewer } from '@/modules/identity/current-user';
+import { findOrganisationBySlug } from '@/modules/organisations/service';
 import { getDb } from '@/server/db/client';
 
 export const dynamic = 'force-dynamic';
@@ -40,11 +42,40 @@ export async function GET(
     return NextResponse.json({ error }, { status: 400 });
   }
 
-  const result = await buildExport(getDb(), {
+  const db = getDb();
+  const organisationSlug = url.searchParams.get('organisation');
+
+  // Bulk export of an organisation's own data is the paid capability. Reading
+  // the same figures on the analytics page stays free to members.
+  if (organisationSlug) {
+    const organisation = await findOrganisationBySlug(db, organisationSlug);
+    if (organisation) {
+      try {
+        await requireOrganisationEntitlement(db, {
+          actor: viewer.context.actor,
+          organisationId: organisation.id,
+          entitlement: 'organisation.reporting',
+        });
+      } catch (error) {
+        if (error instanceof EntitlementRequiredError) {
+          return NextResponse.json(
+            {
+              error: 'Organisation reporting exports are included from the Business plan.',
+              upgradeTo: error.upgradeTo,
+            },
+            { status: 402 },
+          );
+        }
+        throw error;
+      }
+    }
+  }
+
+  const result = await buildExport(db, {
     actor: viewer.context.actor,
     report,
     range,
-    organisationSlug: url.searchParams.get('organisation'),
+    organisationSlug,
   });
 
   if (!result.ok) {

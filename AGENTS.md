@@ -852,6 +852,34 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   `GET /api/account/usage` reports both stocks and flows; the Contact Sales form writes
   `sales_enquiries` behind a rate limit. `drizzle/0023_pricing_entitlements.sql` updates existing
   databases, so a deployed instance must run `npm run db:migrate` to see the new prices.
+- Commercial launch, milestone 2 (sales operations, entitlement coverage, subscription hardening)
+  complete. Conventions future work must keep:
+  - **A sales enquiry is worked, never silently edited.** Status moves go through
+    `allowedTransitions()` in `src/modules/billing/enquiries.ts`; anything else is refused with
+    `conflict`. Assignment, status and notes each write a `sales_enquiry_events` row and an audit
+    row. Never add a path that rewrites history.
+  - **Notes are staff-only and stay out of the audit log.** `sales.enquiry.note_added` records the
+    note id and length, never the body. Do not widen the audit metadata.
+  - **The inbox follows its own permission.** `platform.sales.manage` (owner, admin) gates the
+    pages, the actions, the nav link and the assignee list. It is not the review-queue role; the
+    inbox holds members of the public's contact details.
+  - **Public confirmation states what happened.** `submitSalesEnquiry` returns `staffNotified` and
+    `notificationFailed`; the form reports those instead of promising a reply. Keep it that way
+    until an email provider exists.
+  - **Paid exports are gated at the route.** `requireOrganisationEntitlement` runs before the report
+    is built, and a refusal is `402` with `{ error, entitlement, planCode, upgradeTo }`. Never gate
+    an export with a hidden button only.
+  - **Coverage is declared, not assumed.** Add a row to `CAPABILITY_COVERAGE` when you ship an
+    entitlement, or when you advertise one you have not shipped. `advertisedButNotOperational()`
+    must keep telling the truth; the unit test fails if it drifts.
+  - **The review page reads the catalogue, never the URL.** `/billing/upgrade` takes only a plan
+    code, an interval and an organisation slug; price, blockers and the subscription to replace all
+    come from `previewUpgrade()`. A blocked change carries no `supersedesSubscriptionId`.
+  - **One checkout at a time.** `startCheckout` refuses a second pending checkout
+    (`pending_checkout`) before it writes an invoice. Do not remove that guard to make a test pass.
+  - **A closed usage period is archived with its reconciliation result.** `rolloverUsagePeriods()`
+    is idempotent (`on conflict do nothing`) and records `reconciled: false` on a mismatch rather
+    than hiding it. It runs from `runMaintenance`, not from a page.
 - Deliberately absent until they are genuinely available: live payments (`LIVE_MODE_SUPPORTED` is
   false), an email provider, an AURIELA provider, a malware scanner, object storage, hosted CI, and
   any A.E. deployment. Report them as absent, never as pending or "coming soon".

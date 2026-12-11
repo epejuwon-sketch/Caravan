@@ -323,7 +323,11 @@ export async function submitSalesEnquiryAction(
 
   return {
     status: 'success',
-    message: 'Thank you. Your enquiry is recorded and someone will reply by email.',
-    notice: 'No plan is active and no charge has been made.',
+    message: 'Thank you. Your enquiry is recorded.',
+    notice: outcome.notificationFailed
+      ? 'The enquiry is stored, but our team could not be notified automatically. It is visible to administrators.'
+      : outcome.staffNotified > 0
+        ? 'Our team has been notified. No plan is active and no charge has been made.'
+        : 'No staff notification was sent. The enquiry is stored and visible to administrators.',
   };
 }
