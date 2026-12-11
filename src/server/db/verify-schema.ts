@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { getDb, isDatabaseConfigured } from './client';
 
 const EXPECTED_TABLES = [
+  'applicant_profiles',
   'applications',
   'auriela_conversations',
   'auriela_messages',
@@ -9,6 +10,7 @@ const EXPECTED_TABLES = [
   'countries',
   'currencies',
   'dev_email_outbox',
+  'eligibility_evaluations',
   'documents',
   'email_verification_tokens',
   'eligibility_requirements',

@@ -7,9 +7,14 @@ import {
   getAurielaAvailability,
   type AurielaProviderFailureCode,
   type FundingIntelligenceProvider,
+  type MatchContext,
 } from './contract';
 import { readAurielaConfig } from './config';
-import { retrieveOpportunities, type RetrievalOutcome } from './retrieval';
+import {
+  retrieveOpportunities,
+  retrieveOpportunityRecord,
+  type RetrievalOutcome,
+} from './retrieval';
 import {
   appendAssistantMessage,
   appendUserMessage,
@@ -55,6 +60,12 @@ export type AnswerQuestionInput = {
   provider?: FundingIntelligenceProvider;
   /** Set when the caller already established availability (page render). */
   availability?: ReturnType<typeof getAurielaAvailability>;
+  /**
+   * Set when explaining a deterministic evaluation. The record is loaded by id
+   * rather than by free text, so the explanation cannot drift to another
+   * programme, and the evaluation is passed to the model as authoritative.
+   */
+  matchContext?: MatchContext | null;
 };
 
 function failure(
@@ -152,7 +163,9 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
 
   await appendUserMessage(input.db, { conversationId, content: question, now });
 
-  const retrieval = await retrieveOpportunities(input.db, question, { now });
+  const retrieval = input.matchContext
+    ? await retrieveForMatch(input.db, input.matchContext, now)
+    : await retrieveOpportunities(input.db, question, { now });
 
   const result = await activeProvider.answer(
     {
@@ -165,6 +178,7 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
       history,
       records: retrieval.records,
       noMatches: !retrieval.matched,
+      matchContext: input.matchContext ?? null,
     },
   );
 
@@ -225,6 +239,21 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
   });
 
   return { ok: true, conversationId, message, retrieval };
+}
+
+/** A match explanation is grounded in exactly the record being evaluated. */
+async function retrieveForMatch(
+  db: AppDatabase,
+  matchContext: MatchContext,
+  now: Date,
+): Promise<RetrievalOutcome> {
+  const record = await retrieveOpportunityRecord(db, matchContext.opportunityId, { now });
+  return {
+    records: record ? [record] : [],
+    matched: record !== null,
+    intent: { terms: [], countryCodes: [], fundingTypes: [], applicantTypes: [] },
+    strategy: record ? 'filters_only' : 'no_match',
+  };
 }
 
 export function unavailableMessage(

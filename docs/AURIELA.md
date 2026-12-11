@@ -26,6 +26,16 @@ types. The query starts from `publicVisibilityConditions` — the same predicate
 so a draft, unverified, deleted or expired record can never be cited. If the term query returns
 nothing the filters-only query runs; if that also returns nothing, the answer says so.
 
+## Match explanations (milestone 7)
+
+When an applicant asks AURIELA to explain a match, the deterministic evaluation is computed first
+and passed as `GroundedRequest.matchContext`: outcome, score, every verdict with its stated reason,
+and the profile fields that would resolve the unknowns. The prompt renders it inside an
+`EVALUATION` block and instructs the model not to recalculate, contradict or override it — the
+model explains, the engine decides. Retrieval is by record id, so the explanation cannot drift to a
+different programme, and `validateAnswer` still checks the answer against that single record.
+`sanitizeUntrustedText` also strips frame markers, so record text cannot pretend a block ended.
+
 ## Answer shape
 
 `AurielaAnswer` has five separately labelled blocks: `answer` (generated prose), `facts` (statements

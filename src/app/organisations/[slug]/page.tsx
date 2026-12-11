@@ -123,6 +123,9 @@ export default async function OrganisationPage({
               Organisation settings
             </ButtonLink>
           ) : null}
+          <ButtonLink href={`/organisations/${organisation.slug}/profile`} variant="secondary">
+            Applicant profile
+          </ButtonLink>
           <ButtonLink href="/organisations" variant="quiet">
             All organisations
           </ButtonLink>

@@ -138,6 +138,36 @@ test.describe('AURIELA with a configured provider', () => {
     ).toBeVisible();
   });
 
+  test('explains a stored eligibility evaluation without changing it', async ({ page }) => {
+    await register(page, 'AURIELA Match', email('auriela-match'));
+
+    await page.goto('/profile');
+    await page.getByLabel('Applicant type').selectOption('sme');
+    await page.getByLabel('Country').selectOption('NG');
+    await page.getByRole('button', { name: 'Create profile' }).click();
+    await expect(page.getByText('Profile saved.')).toBeVisible();
+
+    await page.goto(`/matches/${SLUG}`);
+    await expect(page.getByRole('heading', { name: 'E2E Solar Grant for SMEs' })).toBeVisible();
+    await page.getByRole('button', { name: 'Ask AURIELA to explain' }).click();
+
+    await expect(page).toHaveURL(/\/auriela\/[0-9a-f-]{36}/);
+    await expect(page.getByRole('heading', { name: 'Verified on CARAVAN' })).toBeVisible();
+    await expect(
+      page.getByText('One CARAVAN record matches: E2E Solar Grant for SMEs.'),
+    ).toBeVisible();
+
+    // The provider received the deterministic evaluation, not a free-text guess.
+    const stubPort = process.env.STUB_GEMINI_PORT ?? '3999';
+    const captured = await page.request.get(`http://127.0.0.1:${stubPort}/last-prompt`);
+    const { prompt } = (await captured.json()) as { prompt: string };
+    expect(prompt).toContain('ELIGIBILITY EVALUATION');
+    expect(prompt).toContain('"outcome": "meets"');
+    expect(prompt).toContain('do not recalculate, contradict or override it');
+    // The credential never travels to the browser or into the prompt.
+    expect(prompt).not.toContain('e2e-stub-key');
+  });
+
   test('deletes a conversation and its messages', async ({ page }) => {
     await register(page, 'AURIELA Delete', email('auriela-delete'));
 

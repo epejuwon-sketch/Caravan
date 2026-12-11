@@ -95,10 +95,20 @@ milestone 10.
 conversation and message persistence with audit rows, per-user rate limits and honest unavailability.
 See `docs/AURIELA.md`.
 
-### 7 — Eligibility matching
+### 7 — Eligibility matching and personalised recommendations (complete)
 
-Profile and organisation eligibility data, rule evaluation against structured requirements,
-explainable match scores, gap analysis, saved recommendations.
+Applicant profiles for people and organisations, each private to its scope and switchable for
+matching. A pure evaluation engine that compares a profile against the structured requirements of
+published, verified, non-expired records and returns one verdict per requirement — `met`, `not_met`,
+`unknown` or `needs_review` — each with a stated reason. An outcome (`meets`, `unknown`,
+`needs_review`, `conflicts`) and a coverage score that never penalises an unstated field. Ranked
+matches, requirement-by-requirement explanations, what is still open, an opt-in view of records the
+profile does not meet, saved matches, and an AURIELA explanation grounded in the stored evaluation
+rather than in the model's own judgement. See `docs/ELIGIBILITY.md`.
+
+Deliberate limits carried forward: no relevance learning or free-text matching, no cross-currency
+comparison (there is still no FX layer), document requirements are always reported as unverifiable,
+and saved searches plus deadline reminders remain milestone 8.
 
 ### 8 — Application workspace
 

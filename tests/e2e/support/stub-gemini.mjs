@@ -44,7 +44,16 @@ function recordsFromPrompt(text) {
   }
 }
 
+/** The last prompt received, so a spec can prove what the adapter actually sent. */
+let lastPrompt = '';
+
 const server = createServer(async (request, response) => {
+  if (request.method === 'GET' && request.url === '/last-prompt') {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ prompt: lastPrompt }));
+    return;
+  }
+
   if (request.method === 'GET' && request.url === '/health') {
     response.writeHead(200, { 'content-type': 'application/json' });
     response.end(JSON.stringify({ status: 'ok' }));
@@ -64,7 +73,8 @@ const server = createServer(async (request, response) => {
   }
 
   const body = await readBody(request);
-  const records = recordsFromPrompt(promptText(body));
+  lastPrompt = promptText(body);
+  const records = recordsFromPrompt(lastPrompt);
   const chosen = records.find((record) => /E2E/i.test(String(record.title ?? ''))) ?? records[0];
 
   const payload = chosen

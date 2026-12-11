@@ -184,6 +184,49 @@ Decisions worth knowing:
   requirements or document list says so in a "Not stated in this record" panel instead of leaving
   blank fields that look like zero or "not applicable".
 
+## 4d. Matching architecture (milestone 7)
+
+```
+src/app/profile/page.tsx                     personal applicant profile
+src/app/organisations/[slug]/profile/page.tsx  organisation applicant profile
+src/app/matches/page.tsx                     ranked recommendations + filters
+src/app/matches/[slug]/page.tsx              requirement-by-requirement explanation
+src/app/actions/eligibility-actions.ts       CSRF → authorise → service → revalidate
+src/modules/profiles/
+  validation.ts   form coercion: strings in, typed optional values out
+  service.ts      load/save/delete a profile, scoped to the user or the organisation
+  reference.ts    country and region lookups
+src/modules/eligibility/
+  evaluate.ts     pure rules: one verdict per requirement, plus outcome and score
+  labels.ts       applicant types, business stages, verdicts, outcomes
+  recommend.ts    rank published records for a profile (no writes)
+  service.ts      saveMatch / explainMatch / matchForOpportunity (writes + audit)
+src/modules/workspace/
+  saved.ts        saved opportunities (shortlist)
+src/modules/auriela/
+  contract.ts     MatchContext travels with GroundedRequest
+  prompt.ts       authoritative EVALUATION block + "do not recalculate" instruction
+```
+
+Decisions worth knowing:
+
+- **Evaluation is pure and total.** `evaluateOpportunity(opportunity, requirements, profile)` takes
+  plain data and returns plain data; it never reads the database, never throws and never writes.
+  Services fetch, call it, then decide whether to persist.
+- **The engine can only answer from stated facts.** Every rule returns `unknown` when the profile
+  lacks the field, and `needs_review` when the comparison itself is unsafe (free text, another
+  currency, an unrankable qualification). A missing field is never a failure and never a zero score.
+- **Derived rules fill silence, they do not override statements.** Applicant type and country are
+  evaluated from the record's own columns only when no explicit requirement of that kind exists.
+  An empty `applicant_types` array means "not stated", so nothing is assumed.
+- **Ranking is deterministic.** Outcome order first (meets, unknown, needs review, conflicts), then
+  score, then the soonest deadline. No learned ranking, no hidden signals.
+- **Pages never write.** Persisting an evaluation requires an explicit save or explain action, both
+  rate-limited and audited. Rendering `/matches` is a read.
+- **AURIELA explains, it does not decide.** The stored verdicts travel as a `MatchContext` inside an
+  authoritative block; the prompt forbids recalculating or contradicting them, and the answer is
+  still validated against the one record it explains.
+
 ## 5. Rendering and failure strategy
 
 - The catalogue and home status panel are `dynamic = 'force-dynamic'`: they must reflect live

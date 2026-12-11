@@ -75,6 +75,20 @@ authority.
 Status: guards implemented and unit tested; every organisation service in milestone 2 calls them
 with the database-loaded actor, and integration tests assert cross-organisation denial.
 
+## 3a. Applicant profiles and match data (milestone 7)
+
+- A personal profile belongs to exactly one user and is never readable by anyone else, including
+  platform staff acting outside a support action.
+- An organisation profile is readable by active members and writable only by roles holding
+  `org.update`. Services re-authorise the actor from the database-loaded membership on every call;
+  an organisation id in a request is never authority.
+- Evaluations inherit their profile's readers. They are written only by the owner's explicit save or
+  explain action — never by rendering a page — and deleted with the profile.
+- Audit events for profiles record field names and outcomes only. Revenue, age, certifications and
+  free text are never written to `audit_events`.
+- The AURIELA prompt receives verdicts and reasons, not raw profile values, so an explanation cannot
+  leak figures the applicant did not choose to share with the assistant.
+
 ## 4. Input validation
 
 - Zod schemas define every accepted shape (`opportunityInputSchema`, catalogue search parsing).

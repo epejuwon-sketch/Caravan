@@ -28,6 +28,9 @@ export const RATE_LIMITS = {
   sensitiveChange: { name: 'auth.sensitive', limit: 10, windowMs: 60 * MINUTE },
   // AURIELA costs money per call, so the budget is per user, not per IP.
   aurielaMessage: { name: 'auriela.message', limit: 20, windowMs: 15 * MINUTE },
+  // Profile writes are cheap but audited; the limit exists to bound abuse.
+  profileUpdate: { name: 'profile.update', limit: 30, windowMs: 60 * MINUTE },
+  eligibilityRefresh: { name: 'eligibility.refresh', limit: 20, windowMs: 60 * MINUTE },
   aurielaConversationCreate: {
     name: 'auriela.conversation.create',
     limit: 15,

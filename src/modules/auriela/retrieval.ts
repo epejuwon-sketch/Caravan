@@ -306,6 +306,118 @@ function termsQuery(terms: string[]): SQL | null {
   return sql`${opportunities.searchVector} @@ to_tsquery('english', ${expression})`;
 }
 
+const recordSelection = {
+  id: opportunities.id,
+  slug: opportunities.slug,
+  title: opportunities.title,
+  summary: opportunities.summary,
+  description: opportunities.description,
+  fundingType: opportunities.fundingType,
+  providerName: fundingProviders.name,
+  countryName: countries.name,
+  currencyCode: opportunities.currencyCode,
+  amountMin: opportunities.amountMin,
+  amountMax: opportunities.amountMax,
+  amountFixed: opportunities.amountFixed,
+  amountIsEstimate: opportunities.amountIsEstimate,
+  closesAt: opportunities.closesAt,
+  deadlineTimezone: opportunities.deadlineTimezone,
+  applicantTypes: opportunities.applicantTypes,
+  eligibilitySummary: opportunities.eligibilitySummary,
+  officialUrl: opportunities.officialUrl,
+  sourceName: opportunitySources.name,
+  sourceUrl: opportunitySources.url,
+  lastVerifiedAt: opportunities.lastVerifiedAt,
+  verificationStatus: opportunities.verificationStatus,
+};
+
+type RecordRow = Awaited<ReturnType<typeof selectRecordRow>>[number];
+
+function selectRecordRow(db: AppDatabase) {
+  return db
+    .select(recordSelection)
+    .from(opportunities)
+    .leftJoin(fundingProviders, eq(opportunities.providerId, fundingProviders.id))
+    .leftJoin(opportunitySources, eq(opportunities.sourceId, opportunitySources.id))
+    .leftJoin(countries, eq(opportunities.countryCode, countries.code));
+}
+
+function toRecord(
+  row: RecordRow,
+  requirements: RetrievedRecord['eligibilityRequirements'],
+): RetrievedRecord {
+  const amountLabel = formatAmountRange({
+    amountMin: row.amountMin,
+    amountMax: row.amountMax,
+    amountFixed: row.amountFixed,
+    currencyCode: row.currencyCode,
+    isEstimate: row.amountIsEstimate,
+  });
+
+  return {
+    opportunityId: row.id,
+    slug: row.slug,
+    title: row.title,
+    summary: truncate(row.summary),
+    fundingType: row.fundingType,
+    providerName: row.providerName,
+    countryName: row.countryName,
+    currencyCode: row.currencyCode,
+    amountLabel,
+    closesAt: row.closesAt ? row.closesAt.toISOString() : null,
+    deadlineTimezone: row.deadlineTimezone,
+    applicantTypes: row.applicantTypes,
+    eligibilitySummary: truncate(row.eligibilitySummary),
+    eligibilityRequirements: requirements,
+    description: truncate(row.description),
+    officialUrl: row.officialUrl,
+    sourceName: row.sourceName,
+    sourceUrl: row.sourceUrl,
+    lastVerifiedAt: row.lastVerifiedAt ? row.lastVerifiedAt.toISOString() : null,
+    verificationStatus: row.verificationStatus,
+  };
+}
+
+/**
+ * Loads exactly one record under the same visibility rule. Used when AURIELA is
+ * asked to explain a specific match, where free-text retrieval could return a
+ * different programme than the one being explained.
+ */
+export async function retrieveOpportunityRecord(
+  db: AppDatabase,
+  opportunityId: string,
+  options: { now?: Date } = {},
+): Promise<RetrievedRecord | null> {
+  const now = options.now ?? new Date();
+  const notExpired = or(isNull(opportunities.closesAt), sql`${opportunities.closesAt} > ${now}`);
+
+  const [row] = await selectRecordRow(db)
+    .where(and(eq(opportunities.id, opportunityId), ...publicVisibilityConditions, notExpired))
+    .limit(1);
+
+  if (!row) return null;
+
+  const requirementRows = await db
+    .select({
+      label: eligibilityRequirements.label,
+      description: eligibilityRequirements.description,
+      isMandatory: eligibilityRequirements.isMandatory,
+    })
+    .from(eligibilityRequirements)
+    .where(eq(eligibilityRequirements.opportunityId, row.id))
+    .orderBy(asc(eligibilityRequirements.sortOrder), asc(eligibilityRequirements.label))
+    .limit(8);
+
+  return toRecord(
+    row,
+    requirementRows.map((requirement) => ({
+      label: requirement.label,
+      description: requirement.description,
+      mandatory: requirement.isMandatory,
+    })),
+  );
+}
+
 /**
  * Retrieves the records AURIELA may answer from: published, human-verified,
  * not deleted and not past their deadline. Nothing else is ever returned, so a
@@ -356,30 +468,7 @@ export async function retrieveOpportunities(
       withTerms && termCondition ? [...baseConditions, termCondition] : baseConditions;
 
     return db
-      .select({
-        id: opportunities.id,
-        slug: opportunities.slug,
-        title: opportunities.title,
-        summary: opportunities.summary,
-        description: opportunities.description,
-        fundingType: opportunities.fundingType,
-        providerName: fundingProviders.name,
-        countryName: countries.name,
-        currencyCode: opportunities.currencyCode,
-        amountMin: opportunities.amountMin,
-        amountMax: opportunities.amountMax,
-        amountFixed: opportunities.amountFixed,
-        amountIsEstimate: opportunities.amountIsEstimate,
-        closesAt: opportunities.closesAt,
-        deadlineTimezone: opportunities.deadlineTimezone,
-        applicantTypes: opportunities.applicantTypes,
-        eligibilitySummary: opportunities.eligibilitySummary,
-        officialUrl: opportunities.officialUrl,
-        sourceName: opportunitySources.name,
-        sourceUrl: opportunitySources.url,
-        lastVerifiedAt: opportunities.lastVerifiedAt,
-        verificationStatus: opportunities.verificationStatus,
-      })
+      .select(recordSelection)
       .from(opportunities)
       .leftJoin(fundingProviders, eq(opportunities.providerId, fundingProviders.id))
       .leftJoin(opportunitySources, eq(opportunities.sourceId, opportunitySources.id))
@@ -442,38 +531,7 @@ export async function retrieveOpportunities(
     requirementsByOpportunity.set(requirement.opportunityId, list);
   }
 
-  const records = rows.map((row): RetrievedRecord => {
-    const amountLabel = formatAmountRange({
-      amountMin: row.amountMin,
-      amountMax: row.amountMax,
-      amountFixed: row.amountFixed,
-      currencyCode: row.currencyCode,
-      isEstimate: row.amountIsEstimate,
-    });
-
-    return {
-      opportunityId: row.id,
-      slug: row.slug,
-      title: row.title,
-      summary: truncate(row.summary),
-      fundingType: row.fundingType,
-      providerName: row.providerName,
-      countryName: row.countryName,
-      currencyCode: row.currencyCode,
-      amountLabel,
-      closesAt: row.closesAt ? row.closesAt.toISOString() : null,
-      deadlineTimezone: row.deadlineTimezone,
-      applicantTypes: row.applicantTypes,
-      eligibilitySummary: truncate(row.eligibilitySummary),
-      eligibilityRequirements: requirementsByOpportunity.get(row.id) ?? [],
-      description: truncate(row.description),
-      officialUrl: row.officialUrl,
-      sourceName: row.sourceName,
-      sourceUrl: row.sourceUrl,
-      lastVerifiedAt: row.lastVerifiedAt ? row.lastVerifiedAt.toISOString() : null,
-      verificationStatus: row.verificationStatus,
-    };
-  });
+  const records = rows.map((row) => toRecord(row, requirementsByOpportunity.get(row.id) ?? []));
 
   return { records, matched: true, intent, strategy };
 }

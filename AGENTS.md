@@ -285,11 +285,36 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
     provider is touched. Do not move the rate limit after retrieval.
   - Conversations are private to their owner (`canAccess`); an organisation thread additionally
     requires an active membership, re-checked from the database on every read.
-- Next: milestone 7 — eligibility matching and personalised recommendations, built on the existing
-  eligibility model and AURIELA's retrieval, without a second opportunity store or a new provider
-  abstraction.
-- Deliberately absent until their milestones: eligibility matching, billing, provider portals,
-  A.E. integration, full administration console.
+- Milestone 7 complete: eligibility matching and personalised recommendations. Applicant profiles
+  for people and organisations, a pure rule engine (`src/modules/eligibility/evaluate.ts`), ranked
+  matches, requirement-by-requirement explanations, saved matches and AURIELA explanations grounded
+  in the stored evaluation. See `docs/ELIGIBILITY.md`.
+- Milestone 7 conventions future work must keep:
+  - `evaluateOpportunity` stays pure: plain data in, plain data out. It never reads the database,
+    never throws and never writes. Persisting a verdict is a service decision (`saveMatch`,
+    `explainMatch`), never a side effect of rendering a page.
+  - A field the applicant has not provided is `unknown`, never `not_met` and never a zero score.
+    `needs_review` is for comparisons CARAVAN cannot make safely (free text, another currency, an
+    unrankable qualification). Do not "improve" a verdict by guessing.
+  - Derived rules (applicant type, country) only fill silence: they apply when no explicit
+    requirement of that kind exists, and an empty array means "not stated", not "anyone".
+  - Every recommendation starts from `publicVisibilityConditions`. Do not write a second
+    "published and verified" predicate; drafts, unverified, deleted and expired records must be
+    impossible to recommend, save or explain.
+  - No FX layer exists. A revenue requirement in another currency is `needs_review`; do not compare
+    amounts across currencies.
+  - Profile reads and writes are scoped to the session: personal profiles to their owner,
+    organisation profiles to active members (write requires `org.update`). Never trust an
+    organisation id from the client.
+  - Audit events for profiles and matches carry field names, verdicts and outcomes only — never the
+    values the applicant entered.
+  - AURIELA explains the stored evaluation; it never decides eligibility. Keep the `EVALUATION`
+    block authoritative and keep `sanitizeUntrustedText` stripping frame markers.
+- Next: milestone 8 — application workspace, deadlines and document management, extending
+  `src/modules/workspace/*` and the existing `applications`/`documents` tables, and reusing the
+  profile and match services rather than a parallel applicant store.
+- Deliberately absent until their milestones: billing, provider portals, A.E. integration, full
+  administration console.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

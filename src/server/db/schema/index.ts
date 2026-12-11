@@ -6,3 +6,4 @@ export * from './ingestion';
 export * from './workspace';
 export * from './auth';
 export * from './auriela';
+export * from './eligibility';

@@ -123,6 +123,28 @@ export type RetrievedRecord = {
   verificationStatus: string;
 };
 
+/**
+ * One deterministic eligibility verdict, passed to the model so it can explain
+ * the result. The engine's outcome is authoritative; the model may only
+ * describe it.
+ */
+export type MatchContextRequirement = {
+  label: string;
+  kind: string;
+  mandatory: boolean;
+  status: 'met' | 'not_met' | 'unknown' | 'needs_review';
+  reason: string;
+};
+
+export type MatchContext = {
+  opportunityId: string;
+  opportunityTitle: string;
+  outcome: 'meets' | 'unknown' | 'needs_review' | 'conflicts';
+  score: number | null;
+  requirements: MatchContextRequirement[];
+  suggestedProfileFields: string[];
+};
+
 /** What a provider adapter receives. Retrieval has already happened. */
 export type GroundedRequest = {
   question: string;
@@ -131,6 +153,8 @@ export type GroundedRequest = {
   records: RetrievedRecord[];
   /** True when retrieval found nothing, so the model must say so rather than guess. */
   noMatches: boolean;
+  /** Present only when the user asked AURIELA to explain a stored evaluation. */
+  matchContext?: MatchContext | null;
 };
 
 /**

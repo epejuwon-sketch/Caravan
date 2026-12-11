@@ -14,14 +14,14 @@ an integration or metric that does not exist.
 
 ## Current status
 
-Milestones 1–6 of 15 complete. What exists today:
+Milestones 1–7 of 15 complete. What exists today:
 
 | Area                                                | State                                                                                                                                |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Public discovery catalogue (verified records only)  | Implemented, reads from PostgreSQL                                                                                                   |
 | Full-text search, 13 filters, 6 sort orders, paging | Implemented over a generated `tsvector` + GIN index; shareable URLs                                                                  |
 | Opportunity detail with source attribution          | Implemented, with an explicit "not stated in this record" panel                                                                      |
-| Domain model (26 tables) and migrations             | Implemented and tested                                                                                                               |
+| Domain model (33 tables) and migrations             | Implemented and tested                                                                                                               |
 | Permission model and organisation isolation guards  | Implemented and tested                                                                                                               |
 | Accounts, sessions, email verification, reset       | Implemented; email delivery is **not configured** yet                                                                                |
 | Organisations, memberships, invitations, roles      | Implemented                                                                                                                          |
@@ -33,6 +33,10 @@ Milestones 1–6 of 15 complete. What exists today:
 | Ingestion review queue and import to draft          | Implemented at `/admin/ingestion` (staff only); nothing is published without review                                                  |
 | Taxonomy management                                 | Implemented at `/admin/taxonomy` (categories, funding types)                                                                         |
 | AURIELA funding intelligence                        | Implemented: grounded answers over verified records, citations, labelled suggestions; **no provider configured in this environment** |
+| Applicant profiles (personal and organisation)      | Implemented at `/profile` and `/organisations/[slug]/profile`; private to their scope                                                |
+| Eligibility matching and recommendations            | Implemented at `/matches`: per-requirement verdicts, coverage score, honest unknowns, opt-in conflicts                               |
+| Saved matches                                       | Implemented; stored per profile and opportunity, audited                                                                             |
+| AURIELA match explanations                          | Implemented: explains the stored evaluation without recalculating it; needs a configured provider                                    |
 | Full administration console (users, reviewers)      | **Not implemented** (milestone 9)                                                                                                    |
 | Billing and subscriptions                           | Plan architecture only; **no billing, nothing purchasable**                                                                          |
 | A.E. integration                                    | Contract documented only; **no connection**                                                                                          |
