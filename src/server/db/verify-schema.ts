@@ -68,6 +68,11 @@ const EXPECTED_INDEXES = [
   'opportunities_public_newest_idx',
   'opportunities_public_deadline_idx',
   'opportunities_applicant_types_idx',
+  // Reporting range scans.
+  'applications_created_idx',
+  'audit_events_created_idx',
+  'payment_attempts_created_idx',
+  'payment_transactions_verified_idx',
 ];
 
 async function main(): Promise<void> {

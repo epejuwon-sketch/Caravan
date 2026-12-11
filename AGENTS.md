@@ -412,7 +412,28 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
     which is what keeps the scope filter impossible to forget.
   - The interface must state the real payment state (not configured / sandbox / live). Never show a
     connected provider, a successful charge or an active plan that the database does not support.
-- Next: milestone 12 — analytics, reporting and opportunity intelligence over existing records.
+- Milestone 12 complete: analytics and reporting across the catalogue, applicants, organisations,
+  providers and the platform, plus CSV exports and data-quality rules. See `docs/ANALYTICS.md`.
+- Milestone 12 conventions future work must keep:
+  - Every metric is a query over live rows inside the viewer's permission. No cached dashboards, no
+    demo numbers, no pre-computed aggregate table that could drift from the records.
+  - The public report reuses `publicVisibilityConditions` from the catalogue module. Never write a
+    second definition of "visible to the public"; a metric that counts a draft is a bug.
+  - Scope lives in the query, never in the page: the applicant report filters on `actor.userId` and
+    `organisation_id is null`; the organisation and provider loaders return `null` for a non-member
+    or unclaimed account so a changed identifier is a 404.
+  - Ranges are local-day, half-open UTC windows built by `parseAnalyticsRange`. Invalid input falls
+    back to the default and the page prints the reason; it never silently widens a report.
+  - Aggregate breakdowns of other people's data go through `suppressSmallCohorts`. A new breakdown
+    is either suppressed or explicitly justified as an individual view.
+  - Amounts are never summed across records or currencies. Money appears only as per-currency
+    verified totals in the platform console, behind `platform.billing.manage`.
+  - An export reuses the screen's permission check, neutralises formula prefixes, refuses more than
+    `MAX_EXPORT_ROWS`, and writes an `analytics.export` audit event.
+  - A rule the database already enforces as a constraint does not belong in data-quality findings.
+  - When a query repeats a parameterised expression in both `select` and `groupBy`, group by the
+    ordinal (``sql`1` ``); repeating it binds the parameters twice and Postgres rejects the query.
+- Next: milestone 13 — the secure A.E. integration described in `docs/AE_INTEGRATION_CONTRACT.md`.
 - Deliberately absent until their milestones: live payments, A.E. integration, full administration
   console.
 

@@ -171,8 +171,19 @@ not invoiced, and no payment provider is configured in development, test or CI.
 
 ### 12 — Analytics and intelligence
 
-Aggregate analytics, funder and organisation reporting, data-quality metrics, opportunity trend
-intelligence, privacy-preserving aggregation.
+**Complete.** Every figure is computed from live rows inside the viewer's permission. The public
+catalogue report reuses the catalogue's own visibility rule; the applicant report is scoped to the
+signed-in user; organisation and provider reports require membership or a verified claim; the
+platform console requires `platform.analytics.read` and gates money behind
+`platform.billing.manage`. Ranges are local-day, half-open UTC windows with explained fallbacks.
+Aggregate breakdowns of other people's data suppress cohorts below five. Six CSV exports share the
+screen permission check, neutralise spreadsheet formula prefixes, refuse oversized reports and write
+an audit event. Data-quality rules run over published records and the ingestion queue. See
+`docs/ANALYTICS.md`.
+
+Deliberate limits carried forward: no scheduled report emails, no PDF output, no saved report
+definitions, no historical snapshots, no forecasting or benchmarking, and no charting dependency —
+bars and tables are server-rendered.
 
 ### 13 — A.E. integration
 

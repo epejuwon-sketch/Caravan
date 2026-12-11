@@ -8,6 +8,7 @@ const ITEMS: NavItem[] = [
   { href: '', label: 'Overview', permission: 'provider.read' },
   { href: 'programmes', label: 'Programmes', permission: 'provider.read' },
   { href: 'applications', label: 'Applications', permission: 'provider.applications.read' },
+  { href: 'analytics', label: 'Reporting', permission: 'provider.read' },
   { href: 'verification', label: 'Verification', permission: 'provider.read' },
   { href: 'settings', label: 'Settings', permission: 'provider.read' },
 ];

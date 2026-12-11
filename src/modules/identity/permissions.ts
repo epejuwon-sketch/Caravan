@@ -37,6 +37,9 @@ export const PERMISSIONS = [
   'platform.providers.verify',
   'platform.integrations.manage',
   'platform.billing.manage',
+  // Operational reporting and data-quality review. Financial sections inside the
+  // analytics console additionally require `platform.billing.manage`.
+  'platform.analytics.read',
 
   // Organisation administration
   'org.read',
@@ -103,6 +106,7 @@ export const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly Permission
     'platform.taxonomy.manage',
     'platform.organisations.read',
     'platform.providers.verify',
+    'platform.analytics.read',
   ],
   reviewer: [
     ...SELF_SERVICE,
@@ -114,6 +118,7 @@ export const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly Permission
     'platform.sources.manage',
     'platform.ingestion.run',
     'platform.ingestion.review',
+    'platform.analytics.read',
   ],
   member: [...SELF_SERVICE],
 };

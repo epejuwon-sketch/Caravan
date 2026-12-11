@@ -85,6 +85,8 @@ export const applications = pgTable(
     index('applications_applicant_idx').on(t.applicantUserId, t.status),
     index('applications_organisation_idx').on(t.organisationId, t.status),
     index('applications_opportunity_idx').on(t.opportunityId),
+    // Reporting counts applications created inside a window, platform-wide.
+    index('applications_created_idx').on(t.createdAt),
     // One active application per applicant scope and opportunity. Archiving frees
     // the slot because an archived record is history, not a competing pursuit.
     // Predicates key off archived_at rather than the enum value: PostgreSQL cannot
@@ -254,6 +256,8 @@ export const auditEvents = pgTable(
     index('audit_events_entity_idx').on(t.entityType, t.entityId),
     index('audit_events_actor_idx').on(t.actorUserId, t.createdAt),
     index('audit_events_organisation_idx').on(t.organisationId, t.createdAt),
+    // Platform activity reporting scans audit events by time across all actors.
+    index('audit_events_created_idx').on(t.createdAt),
   ],
 );
 

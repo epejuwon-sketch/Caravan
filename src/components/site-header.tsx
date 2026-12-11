@@ -15,6 +15,7 @@ const PUBLIC_LINKS = [
 const SIGNED_IN_LINKS = [
   { href: '/opportunities', label: 'Opportunities' },
   { href: '/workspace', label: 'Workspace' },
+  { href: '/analytics', label: 'Insights' },
   { href: '/matches', label: 'Matches' },
   { href: '/auriela', label: 'AURIELA' },
   { href: '/organisations', label: 'Organisations' },
@@ -37,6 +38,8 @@ export async function SiteHeader() {
           { href: '/admin/ingestion', label: 'Ingestion' },
           { href: '/admin/sources', label: 'Sources' },
           { href: '/admin/providers', label: 'Providers' },
+          { href: '/admin/analytics', label: 'Analytics' },
+          { href: '/admin/data-quality', label: 'Data quality' },
           { href: '/admin/billing', label: 'Billing' },
         ]
       : [];

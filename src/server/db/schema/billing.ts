@@ -226,6 +226,7 @@ export const paymentAttempts = pgTable(
     uniqueIndex('payment_attempts_idempotency_key').on(t.idempotencyKey),
     uniqueIndex('payment_attempts_provider_reference').on(t.provider, t.providerReference),
     index('payment_attempts_invoice_idx').on(t.invoiceId),
+    index('payment_attempts_created_idx').on(t.createdAt),
     check('payment_attempts_amount_positive', sql`${t.amountMinor} > 0`),
   ],
 );
@@ -257,6 +258,8 @@ export const paymentTransactions = pgTable(
   (t) => [
     uniqueIndex('payment_transactions_provider_id').on(t.provider, t.providerTransactionId),
     index('payment_transactions_attempt_idx').on(t.attemptId),
+    // Verified revenue is reported over a date window.
+    index('payment_transactions_verified_idx').on(t.verifiedAt),
     check('payment_transactions_amount_positive', sql`${t.amountMinor} > 0`),
   ],
 );
