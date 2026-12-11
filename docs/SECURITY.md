@@ -301,18 +301,23 @@ uploads as scanned until a scanner runs on every upload and gates downloadabilit
 
 Implemented in `next.config.ts` for every route:
 
-| Header                    | Value                                                                                                                                                       |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `X-Content-Type-Options`  | `nosniff`                                                                                                                                                   |
-| `X-Frame-Options`         | `DENY`                                                                                                                                                      |
-| `Referrer-Policy`         | `strict-origin-when-cross-origin`                                                                                                                           |
-| `Permissions-Policy`      | camera, microphone, geolocation disabled                                                                                                                    |
-| `Content-Security-Policy` | `default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, inline scripts allowed for the Next bootstrap |
+| Header                    | Value                                                                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `X-Content-Type-Options`  | `nosniff`                                                                                                                                   |
+| `X-Frame-Options`         | `DENY`                                                                                                                                      |
+| `Referrer-Policy`         | `strict-origin-when-cross-origin`                                                                                                           |
+| `Permissions-Policy`      | camera, microphone, geolocation disabled                                                                                                    |
+| `Content-Security-Policy` | `default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, per-request nonce for scripts |
 
 `poweredByHeader` is disabled. HSTS is expected to be terminated at the platform/edge layer.
 
-Known gap: the CSP allows inline scripts because Next injects its bootstrap without a nonce. A
-nonce-based policy is scheduled for the hardening milestone (14).
+The policy is built per request in `src/modules/security/csp.ts` and attached by `src/proxy.ts`,
+which stamps the same nonce on the request and the response. `script-src` is
+`'self' 'nonce-…' 'strict-dynamic'`; `'unsafe-inline'` is not accepted for scripts. Styles keep
+`'unsafe-inline'` because the framework emits inline style attributes. `tests/unit/csp.test.ts`
+asserts the policy never contains an inline-script allowance, and `tests/e2e/security.spec.ts`
+asserts every rendered `<script>` carries the request nonce and that a form still hydrates under the
+policy.
 
 ## 12. Data handling
 
@@ -369,10 +374,50 @@ An integration is a machine identity, and is treated as less trusted than a sign
 - **Honest status.** `verified` requires a recorded successful request. A stored credential is never
   rendered as a working connection.
 
+## 14b. Hardening audit (milestone 14)
+
+The audit walked every trust boundary rather than adding blanket middleware. Findings and fixes:
+
+- **Client address trust.** `src/modules/identity/ip.ts` hashed the raw `X-Forwarded-For` header, so
+  any caller could choose its own rate-limit and audit identity. The parser now accepts only the
+  rightmost `TRUSTED_PROXY_HOPS` entries appended by proxies the deployment controls, ignores
+  malformed segments, and hashes only the address. `tests/unit/client-ip.test.ts` covers spoofed
+  prefixes, missing headers and IPv6 forms.
+- **CSRF coverage.** Every mutating server action calls `guardCsrf` and is bound to a session. A
+  static test (`tests/unit/action-csrf-coverage.test.ts`) scans `src/app/actions` and fails when an
+  exported action writes without the guard, so a new action cannot silently opt out.
+- **Open redirect.** Paystack checkout responses are passed to `redirect()`. The URL is now
+  allowlisted against Paystack's HTTPS hosts before redirecting
+  (`tests/unit/paystack-checkout-url.test.ts`), so a tampered authorization URL cannot bounce a
+  signed-in user to another origin.
+- **Inline scripts.** Replaced by the nonce policy described in section 11.
+- **Integration boundary.** Route-level tests (`tests/integration/integration-api-routes.test.ts`)
+  drive the real handlers to prove: no token is a 401 with a redacted envelope, capability scope is
+  enforced, unpublished records 404 instead of leaking existence, organisation binding 404s foreign
+  ids, a write without an idempotency key changes nothing, a non-JSON body is refused before
+  parsing, and an unavailable database is a 503 rather than a stack trace.
+- **Unbounded growth.** Expiring rows (sessions, one-time codes, replay nonces, idempotency records,
+  rate-limit buckets) are now purged by a scheduled job instead of accumulating forever. See
+  section 14c.
+
+## 14c. Scheduled upkeep
+
+`src/modules/operations/maintenance.ts` (`npm run maintenance:run -- [--dry-run] [--batch N]`) is the
+single scheduled job. It expires lapsed deadlines and overdue verification dates, expires stale
+integration proposals, and purges expired sessions, verification and reset codes, replay nonces,
+idempotency records and rate-limit buckets.
+
+- Bounded: each purge deletes at most `--batch` rows (default 200, maximum 1000) so a backlog clears
+  over several runs without holding a long transaction over a table the request path writes to.
+- Idempotent: every step is safe to repeat, and a second run with nothing due reports zeroes.
+- Accountable: a completed run writes one `maintenance.completed` audit event carrying per-step
+  counts. A dry run writes nothing.
+- Covered by `tests/integration/maintenance.test.ts`, including the dry-run and batch-size paths.
+
 ## 15. Open security decisions
 
 - Identity provider and password policy for milestone 2.
 - Object storage provider and malware scanning service for milestone 8.
 - Retention and deletion periods for documents and audit events.
-- Nonce-based CSP rollout and report-only monitoring window.
+- CSP report-only monitoring window before enforcing `report-uri` collection.
 - Penetration test scope before launch (milestone 15).

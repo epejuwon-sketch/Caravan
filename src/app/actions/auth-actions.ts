@@ -188,8 +188,11 @@ export async function verifyEmailAction(
 
 export async function resendVerificationAction(
   _previous: ActionResult,
-  _formData: FormData,
+  formData: FormData,
 ): Promise<ActionResult> {
+  const csrfError = await guardCsrf(formData);
+  if (csrfError) return csrfError;
+
   const viewer = await requireViewer();
   const db = tryGetDb();
   if (!db) return DATABASE_UNAVAILABLE_RESULT;

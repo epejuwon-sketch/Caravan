@@ -5,6 +5,9 @@ import { hashPassword } from '@/modules/identity/password';
 import type { Actor } from '@/modules/identity/permissions';
 import { authenticateIntegrationRequest, recordRequestOutcome } from '@/modules/integration/auth';
 import {
+  countClientActivity,
+  countLiveTokens,
+  countPendingActions,
   createIntegrationClient,
   deriveIntegrationStatus,
   getKillSwitch,
@@ -24,6 +27,7 @@ import { createOpportunityDraft } from '@/modules/opportunities/admin-service';
 import {
   applications,
   auditEvents,
+  integrationClients,
   integrationProposedActions,
   integrationTokens,
   opportunities,
@@ -1033,6 +1037,26 @@ async function makeDraftId(): Promise<string> {
   if (!created.ok) throw new Error('draft fixture failed');
   return created.id;
 }
+
+describe('batched client activity', () => {
+  it('reports the same counts as the per-client helpers', async () => {
+    const rows = await db.select({ id: integrationClients.id }).from(integrationClients);
+    const ids = rows.map((row) => row.id);
+    const batched = await countClientActivity(db, ids);
+
+    for (const id of ids) {
+      const [liveTokens, pendingActions] = await Promise.all([
+        countLiveTokens(db, id),
+        countPendingActions(db, id),
+      ]);
+      expect(batched.get(id)).toEqual({ liveTokens, pendingActions });
+    }
+  });
+
+  it('returns an empty map for no clients', async () => {
+    expect((await countClientActivity(db, [])).size).toBe(0);
+  });
+});
 
 describe('unused fixture guards', () => {
   it('has an application table available for isolation checks', async () => {

@@ -64,12 +64,20 @@ Browser ──HTTP──▶ Next.js (App Router, server components)
 | `notifications` | Email composition and provider selection (no provider yet; dev outbox)                                                             | Claim delivery that did not happen                  |
 | `organisations` | Organisation lifecycle, memberships, invitations, role rules, isolation checks                                                     | Render UI; grant platform roles                     |
 | `provider`      | Provider accounts, verification, programmes, provider-side applications, partner grants, institution overview                      | Publish a record; move money; send email            |
+| `security`      | Per-request content security policy and nonce generation                                                                           | Decide authorisation; read business data            |
+| `operations`    | Scheduled upkeep: lapsed deadlines, overdue verification, expired proposals, purge of expired sessions, codes, nonces and buckets  | Serve requests; own business rules it can reuse     |
 
 Dependency direction: `app` → `modules` → `server/db` and `lib`. Modules never import from `app`
 or `components`, and no module imports another module's internals — only its public functions.
 
 Planned modules that do not yet exist as code (created in their milestones): analytics and the
 integration interfaces for A.E. (milestone 13).
+
+`operations` composes services that already exist (`expireDueOpportunities`,
+`markOverdueVerificationsStale`, `expireProposedActions`) and adds only the purge steps nothing else
+owns. It is invoked by an operator scheduler (`npm run maintenance:run`) because the deployment has
+no background worker; there is no in-process timer that would silently not run in a multi-instance
+deployment.
 
 ## 4a. Identity and organisation architecture (milestone 2)
 
@@ -324,6 +332,29 @@ Carried over from earlier milestones:
 - Eligibility `structured` values are validated but not yet evaluated; matching is milestone 7.
 - AURIELA's `ai_summary` column exists, but nothing generates summaries until milestone 6, and
   generated text never affects verification or publication.
+
+## 8a. Performance baseline (milestone 14)
+
+Measured on PostgreSQL 19.0 against 20,000 opportunities (18,000 published), 30,000 applications,
+60,000 notifications, 100,000 audit events and 20,000 replay nonces, using the real module functions
+rather than hand-written SQL:
+
+| Path                                      | Median |
+| ----------------------------------------- | ------ |
+| Catalogue, default deadline sort, page 1  | 8 ms   |
+| Catalogue, text query                     | 4.5 ms |
+| Catalogue, page 40 (deep offset)          | 7 ms   |
+| Catalogue, country + funding + applicant  | 4 ms   |
+| Catalogue analytics (8 aggregate queries) | 40 ms  |
+| Notifications list / unread count         | 0.6 ms |
+| Organisation application list             | 1.6 ms |
+| Audit event list, newest 100              | 0.4 ms |
+
+The catalogue already carries the indexes these plans need (weighted GIN search vector, partial
+indexes for the two default orderings, an expression index for highest award), so no index was
+added on speculation. The one real defect the measurement exposed was an N+1 on the platform
+integrations list: two count queries per principal. It now issues two grouped queries
+(`countClientActivity`), which took the 301-principal page from 110 ms to 2.8 ms.
 
 ## 9. Verification evidence
 

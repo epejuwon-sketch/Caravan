@@ -10,8 +10,7 @@ import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
 import { canPlatform } from '@/modules/identity/permissions';
 import { CAPABILITIES, INTEGRATION_SCOPES } from '@/modules/integration/capabilities';
 import {
-  countLiveTokens,
-  countPendingActions,
+  countClientActivity,
   deriveIntegrationStatus,
   getKillSwitch,
   listIntegrationClients,
@@ -60,27 +59,27 @@ export default async function AdminIntegrationsPage() {
     db.select({ id: organisations.id, name: organisations.name }).from(organisations).limit(200),
   ]);
 
-  const rows = await Promise.all(
-    clients.map(async (client) => {
-      const [liveTokens, pending] = await Promise.all([
-        countLiveTokens(db, client.id),
-        countPendingActions(db, client.id),
-      ]);
-      return {
-        client,
-        status: deriveIntegrationStatus({
-          client: {
-            status: client.status,
-            scopes: client.scopes,
-            lastSuccessfulRequestAt: client.lastSuccessfulRequestAt,
-          },
-          killSwitchEngaged: killSwitch.engaged,
-          pendingActions: pending,
-          liveTokens,
-        }),
-      };
-    }),
+  const activity = await countClientActivity(
+    db,
+    clients.map((client) => client.id),
   );
+
+  const rows = clients.map((client) => {
+    const counts = activity.get(client.id) ?? { liveTokens: 0, pendingActions: 0 };
+    return {
+      client,
+      status: deriveIntegrationStatus({
+        client: {
+          status: client.status,
+          scopes: client.scopes,
+          lastSuccessfulRequestAt: client.lastSuccessfulRequestAt,
+        },
+        killSwitchEngaged: killSwitch.engaged,
+        pendingActions: counts.pendingActions,
+        liveTokens: counts.liveTokens,
+      }),
+    };
+  });
 
   return (
     <div className="container-page max-w-5xl space-y-10 py-12">

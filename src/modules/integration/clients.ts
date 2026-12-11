@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   integrationClients,
@@ -633,6 +633,53 @@ export async function countPendingActions(db: AppDatabase, clientId: string): Pr
       ),
     );
   return Number(row?.value ?? 0);
+}
+
+/**
+ * Token and pending-action counts for a page of clients. Two grouped queries
+ * replace two queries per row, so the integrations list does not slow down as
+ * the number of principals grows.
+ */
+export async function countClientActivity(
+  db: AppDatabase,
+  clientIds: string[],
+): Promise<Map<string, { liveTokens: number; pendingActions: number }>> {
+  const counts = new Map<string, { liveTokens: number; pendingActions: number }>();
+  for (const id of clientIds) counts.set(id, { liveTokens: 0, pendingActions: 0 });
+  if (clientIds.length === 0) return counts;
+
+  const [tokens, actions] = await Promise.all([
+    db
+      .select({ clientId: integrationTokens.clientId, value: sql<number>`count(*)::int` })
+      .from(integrationTokens)
+      .where(
+        and(inArray(integrationTokens.clientId, clientIds), isNull(integrationTokens.revokedAt)),
+      )
+      .groupBy(integrationTokens.clientId),
+    db
+      .select({
+        clientId: integrationProposedActions.clientId,
+        value: sql<number>`count(*)::int`,
+      })
+      .from(integrationProposedActions)
+      .where(
+        and(
+          inArray(integrationProposedActions.clientId, clientIds),
+          eq(integrationProposedActions.status, 'pending'),
+        ),
+      )
+      .groupBy(integrationProposedActions.clientId),
+  ]);
+
+  for (const row of tokens) {
+    const entry = counts.get(row.clientId);
+    if (entry) entry.liveTokens = Number(row.value);
+  }
+  for (const row of actions) {
+    const entry = counts.get(row.clientId);
+    if (entry) entry.pendingActions = Number(row.value);
+  }
+  return counts;
 }
 
 export async function countLiveTokens(db: AppDatabase, clientId: string): Promise<number> {

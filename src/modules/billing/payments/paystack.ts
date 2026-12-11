@@ -31,6 +31,30 @@ type PaystackWebhookBody = {
 /** Reject timestamped signatures older than this, so a captured event cannot be replayed. */
 const SIGNATURE_TOLERANCE_SECONDS = 300;
 
+/**
+ * A checkout URL is handed to `redirect()`, so it is an open-redirect sink if the
+ * provider response is ever wrong or hostile. Only an `https:` URL on Paystack's
+ * checkout host (or the configured API host) is followed; anything else fails the
+ * initialisation instead of sending the customer somewhere unverified.
+ */
+export function isSafeCheckoutUrl(candidate: string, baseUrl: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(candidate);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:') return false;
+  if (url.username || url.password) return false;
+  const allowed = new Set(['checkout.paystack.com']);
+  try {
+    allowed.add(new URL(baseUrl).host);
+  } catch {
+    // A malformed base URL cannot vouch for anything.
+  }
+  return allowed.has(url.host);
+}
+
 function safeEqualHex(expectedHex: string, receivedHex: string): boolean {
   const expected = Buffer.from(expectedHex, 'hex');
   const received = Buffer.from(receivedHex, 'hex');
@@ -121,6 +145,14 @@ export function createPaystackProvider(config: PaystackConfig): PaymentProvider 
             ok: false,
             code: 'provider_error',
             message: (body?.message ?? 'The payment provider rejected the request.').slice(0, 300),
+          };
+        }
+
+        if (!isSafeCheckoutUrl(body.data.authorization_url, config.baseUrl)) {
+          return {
+            ok: false,
+            code: 'provider_error',
+            message: 'The payment provider returned an unrecognised checkout address.',
           };
         }
 

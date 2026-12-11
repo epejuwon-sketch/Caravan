@@ -55,6 +55,22 @@ export function getDb(env: Record<string, string | undefined> = process.env): Da
   return db;
 }
 
+/**
+ * Installs a database for route-level tests, which exercise the real handler and
+ * the real `getDb()` call rather than a service function. It refuses to run in
+ * production so the seam cannot be reached by a deployed request path.
+ */
+export function setDbForTests(db: unknown): void {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('setDbForTests is not available in production.');
+  }
+  if (db === null) {
+    delete globalForDb.__caravanDb;
+    return;
+  }
+  globalForDb.__caravanDb = db as Database;
+}
+
 export async function closeDb(): Promise<void> {
   const pool = globalForDb.__caravanPool;
   if (pool) {

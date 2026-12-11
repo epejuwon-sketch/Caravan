@@ -44,6 +44,7 @@ npm run db:migrate     # apply migrations
 npm run db:seed        # seed reference data (idempotent)
 npm run db:verify      # confirm the live schema has all expected tables
 npm run auth:bootstrap-owner -- owner@example.com  # grant platform owner (audited, CLI only)
+npm run maintenance:run -- [--dry-run] [--batch 200]  # scheduled upkeep: expiry + purge of stale rows
 npm run verify         # format:check + lint + typecheck + test + build
 ```
 
@@ -92,6 +93,13 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   or full personal records.
 - Keep provider credentials server-side. Nothing sensitive may reach a client component or a
   response body.
+- Never trust a client-supplied address or URL. Derive the client IP through
+  `clientAddressHash()` (trusted proxy hops only) and allowlist any URL before passing it to
+  `redirect()`.
+- New mutating server actions must call `guardCsrf`; `tests/unit/action-csrf-coverage.test.ts`
+  fails the suite otherwise.
+- Anything that expires by the clock must also be purged by `runMaintenance`. Add the step there
+  rather than a bespoke cron script, and keep it bounded by `--batch`.
 - New routes that accept input must validate it and must return honest error states.
 
 ## 6. Testing rules
@@ -470,7 +478,11 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
     credential.
   - **A.E. is not connected.** Do not add a token for it, a fake dashboard or a "connected" badge.
     The remaining A.E. work is on A.E.'s side, consuming this API.
-- Next: milestone 14 — security hardening, performance, automation and responsive polish.
+- Milestone 14 complete: hardening audit. Trusted-hop client IP extraction, CSRF coverage enforced
+  by a static test, Paystack checkout URL allowlist, nonce-based CSP (`src/modules/security/csp.ts`,
+  `src/proxy.ts`), route-level integration API tests, batched integration counts (N+1 removed), and
+  the scheduled upkeep job (`src/modules/operations/maintenance.ts`, `npm run maintenance:run`).
+- Next: milestone 15 — full-system audit, release verification and launch-readiness decision.
 - Deliberately absent until their milestones: live payments, an A.E. deployment actually connected,
   outbound webhooks, OAuth client-credentials, refresh tokens.
 
