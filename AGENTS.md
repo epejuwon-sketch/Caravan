@@ -159,6 +159,18 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   checkbox. Use `{ exact: true }` or `getByRole('group', { name: … })` for fieldset legends.
 - **E2E specs share one database.** Scope assertions to your own fixtures (unique slug prefix plus
   a `q=` term); never assert "no results" for a filter another spec could satisfy.
+- **Scope E2E cleanup, too.** Specs run in parallel files against one database, so a
+  `delete … where slug like 'e2e-%'` or `email like '%@e2e.test'` wipes another spec's fixture
+  mid-run. Delete by your own run id (`%${runId}${EMAIL_DOMAIN}`) or your own provider prefix, and
+  give each spec its own provider slug.
+- **The provider stub parses the request body.** `tests/e2e/support/stub-gemini.mjs` must
+  `JSON.parse` the request and read `contents[].parts[].text`; regexing the raw JSON body fails
+  because newlines are escaped.
+- **Ambiguous `getByText` in the AURIELA thread.** The question appears in the sidebar, the `h1`
+  and the thread. Scope to `getByRole('list', { name: 'Conversation' })`.
+- **Data-backed E2E needs a migrated, seeded database.** Run `npm run db:migrate` then
+  `npm run db:seed` (countries are a foreign key for providers) and export `E2E_DATABASE_URL`.
+  Without it the suites skip, which is the honest state — do not "fix" a skip by faking data.
 
 ## 8. Style
 
@@ -252,11 +264,32 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   - Email has no provider yet. `dev_email_outbox` stores messages for tests and development and is
     refused unless `ALLOW_EMAIL_OUTBOX=true`. Never report an email as sent when
     `delivery.delivered` is false.
-- Next: milestone 6 — AURIELA funding intelligence. Implement `FundingIntelligenceProvider` behind a
-  configurable server-side provider, retrieve only over verified records, cite every claim, label
-  suggestions apart from verified facts, and keep credentials out of the browser.
-- Deliberately absent until their milestones: AURIELA runtime, eligibility matching, billing,
-  provider portals, A.E. integration, full administration console.
+- Milestone 6 complete: AURIELA funding intelligence. Grounded answers over published, verified,
+  non-expired records only; `AurielaAnswer` labels generated prose, verified facts, source notes,
+  suggestions and unknowns separately; conversations and messages persisted per user and audited;
+  a single `gemini` adapter with timeout, bounded retries and honest unavailability. See
+  `docs/AURIELA.md`.
+- Milestone 6 conventions future work must keep:
+  - Retrieval starts from `publicVisibilityConditions` in `src/modules/opportunities/repository.ts`.
+    Do not write a second "public" predicate for AURIELA (or anything else); a draft, unverified,
+    deleted or expired record must be impossible to cite.
+  - `validateAnswer(answer, records)` runs after every provider call, including the stub in tests.
+    A fact or citation the records do not support is dropped, never rendered. Do not add a provider
+    path that skips validation.
+  - Provider credentials live only in the server environment (`AURIELA_*`). No route, server action
+    or component may read or forward them, and no second provider is added as a silent fallback: an
+    unsupported `AURIELA_PROVIDER` is reported as unsupported.
+  - Unavailability is a state, not an error to hide: `getAurielaAvailability()` drives both the
+    `/auriela` pages and the landing page copy. Never render a canned or demo answer.
+  - AURIELA costs money per call, so every turn passes `RATE_LIMITS.aurielaMessage` before the
+    provider is touched. Do not move the rate limit after retrieval.
+  - Conversations are private to their owner (`canAccess`); an organisation thread additionally
+    requires an active membership, re-checked from the database on every read.
+- Next: milestone 7 — eligibility matching and personalised recommendations, built on the existing
+  eligibility model and AURIELA's retrieval, without a second opportunity store or a new provider
+  abstraction.
+- Deliberately absent until their milestones: eligibility matching, billing, provider portals,
+  A.E. integration, full administration console.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

@@ -12,6 +12,7 @@ const PUBLIC_LINKS = [
 
 const SIGNED_IN_LINKS = [
   { href: '/opportunities', label: 'Opportunities' },
+  { href: '/auriela', label: 'AURIELA' },
   { href: '/organisations', label: 'Organisations' },
   { href: '/account', label: 'Account' },
 ];

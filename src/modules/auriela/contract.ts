@@ -1,9 +1,10 @@
 /**
  * AURIELA — CARAVAN's funding intelligence assistant.
  *
- * This module defines the boundary only. No AI provider is called in this
- * milestone, no prompt is sent, and no provider credential is ever exposed to
- * the browser: provider calls must run server-side only.
+ * This module owns the boundary between CARAVAN and any AI provider: the rules
+ * the assistant must follow, the shape of a grounded answer, and the honest
+ * availability report. Provider calls run server-side only and never receive
+ * a credential from the browser.
  */
 
 export const AURIELA_RULES = [
@@ -14,9 +15,28 @@ export const AURIELA_RULES = [
   'Cite the opportunity source and verification status behind any factual claim.',
 ] as const;
 
+/** Providers this build can talk to. Adding one means adding an adapter, not a fallback. */
+export const SUPPORTED_AURIELA_PROVIDERS = ['gemini'] as const;
+export type SupportedAurielaProvider = (typeof SUPPORTED_AURIELA_PROVIDERS)[number];
+
+export type AurielaUnavailableReason =
+  'provider_not_configured' | 'provider_unsupported' | 'credential_missing';
+
 export type AurielaAvailability =
-  | { available: true; provider: string }
-  | { available: false; reason: 'provider_not_configured' | 'provider_not_implemented' };
+  | { available: true; provider: SupportedAurielaProvider; model: string }
+  | { available: false; reason: AurielaUnavailableReason };
+
+export const DEFAULT_AURIELA_MODEL = 'gemini-2.5-flash';
+
+export const AURIELA_LIMITS = {
+  questionMaxLength: 2_000,
+  answerMaxLength: 8_000,
+  contextMessages: 8,
+  contextMessageMaxLength: 1_200,
+  retrievedRecords: 6,
+  descriptionMaxLength: 600,
+  conversationMaxMessages: 200,
+} as const;
 
 export type AurielaRequestContext = {
   userId: string;
@@ -25,54 +45,125 @@ export type AurielaRequestContext = {
   locale: string;
 };
 
-export type OpportunitySuggestion = {
+/**
+ * A citation is a CARAVAN record the answer actually used. `lastVerifiedAt` is
+ * the platform's own verification date, never the provider's claim.
+ */
+export type OpportunityCitation = {
   opportunityId: string;
-  rationale: string;
-  /** Confidence in the *match*, never a probability of funding. */
-  matchConfidence: 'low' | 'medium' | 'high';
+  slug: string;
+  title: string;
+  officialUrl: string;
+  sourceName: string | null;
+  sourceUrl: string | null;
+  lastVerifiedAt: string | null;
+  verificationStatus: string;
 };
 
-export type RequirementExplanation = {
-  requirement: string;
-  explanation: string;
-  /** True only when the explanation is grounded in stored opportunity data. */
-  basedOnVerifiedRecord: boolean;
-};
-
-export type DocumentReviewNote = {
-  documentId: string;
-  note: string;
-  severity: 'info' | 'warning';
+/** A statement the model attributes to one retrieved record. */
+export type GroundedFact = {
+  opportunityId: string;
+  statement: string;
 };
 
 /**
- * Provider-agnostic interface. Implementations are added in the AURIELA
- * milestone behind server-side credentials and rate limiting.
+ * The stored shape of one assistant turn. Every block is labelled separately in
+ * the interface so a suggestion can never be read as a confirmed fact.
+ */
+export type AurielaAnswer = {
+  answer: string;
+  facts: GroundedFact[];
+  sourceNotes: GroundedFact[];
+  suggestions: string[];
+  unknowns: string[];
+  clarification: string | null;
+  citations: OpportunityCitation[];
+  /** Retrieved citations the model produced that were not in the retrieved set. */
+  droppedCitations: number;
+};
+
+export type AurielaProviderFailureCode =
+  | 'provider_unavailable'
+  | 'provider_timeout'
+  | 'provider_rate_limited'
+  | 'provider_auth_failed'
+  | 'provider_invalid_response'
+  | 'provider_error';
+
+export type AurielaProviderResult =
+  | {
+      ok: true;
+      answer: AurielaAnswer;
+      model: string;
+      latencyMs: number;
+      usage: Record<string, number>;
+    }
+  | { ok: false; code: AurielaProviderFailureCode; message: string; retryable: boolean };
+
+export type RetrievedRecord = {
+  opportunityId: string;
+  slug: string;
+  title: string;
+  summary: string | null;
+  fundingType: string;
+  providerName: string | null;
+  countryName: string | null;
+  currencyCode: string | null;
+  amountLabel: string | null;
+  closesAt: string | null;
+  deadlineTimezone: string | null;
+  applicantTypes: string[];
+  eligibilitySummary: string | null;
+  eligibilityRequirements: { label: string; description: string | null; mandatory: boolean }[];
+  description: string | null;
+  officialUrl: string;
+  sourceName: string | null;
+  sourceUrl: string | null;
+  lastVerifiedAt: string | null;
+  verificationStatus: string;
+};
+
+/** What a provider adapter receives. Retrieval has already happened. */
+export type GroundedRequest = {
+  question: string;
+  /** Recent turns, oldest first. Never contains another user's data. */
+  history: { role: 'user' | 'assistant'; content: string }[];
+  records: RetrievedRecord[];
+  /** True when retrieval found nothing, so the model must say so rather than guess. */
+  noMatches: boolean;
+};
+
+/**
+ * Provider-agnostic interface. One adapter per provider; there is deliberately
+ * no method that tries the next provider when this one fails.
  */
 export interface FundingIntelligenceProvider {
-  readonly id: string;
-  suggestOpportunities(
-    context: AurielaRequestContext,
-    request: string,
-  ): Promise<OpportunitySuggestion[]>;
-  explainRequirement(
-    context: AurielaRequestContext,
-    opportunityId: string,
-    requirementId: string,
-  ): Promise<RequirementExplanation>;
-  reviewDocument(context: AurielaRequestContext, documentId: string): Promise<DocumentReviewNote[]>;
+  readonly id: SupportedAurielaProvider;
+  readonly model: string;
+  answer(context: AurielaRequestContext, request: GroundedRequest): Promise<AurielaProviderResult>;
 }
 
 /**
- * Reports honest availability. A key in the environment is not enough: without a
- * registered provider implementation AURIELA stays unavailable.
+ * Reports honest availability from configuration alone. A provider name without
+ * a credential is not "configured", and an unknown name is not silently mapped
+ * to a supported one.
  */
 export function getAurielaAvailability(
   env: Record<string, string | undefined> = process.env,
 ): AurielaAvailability {
-  const provider = env.AURIELA_PROVIDER?.trim();
+  const provider = env.AURIELA_PROVIDER?.trim().toLowerCase();
   if (!provider) {
     return { available: false, reason: 'provider_not_configured' };
   }
-  return { available: false, reason: 'provider_not_implemented' };
+  if (!(SUPPORTED_AURIELA_PROVIDERS as readonly string[]).includes(provider)) {
+    return { available: false, reason: 'provider_unsupported' };
+  }
+  if (!env.AURIELA_API_KEY?.trim()) {
+    return { available: false, reason: 'credential_missing' };
+  }
+  return {
+    available: true,
+    provider: provider as SupportedAurielaProvider,
+    model: env.AURIELA_MODEL?.trim() || DEFAULT_AURIELA_MODEL,
+  };
 }

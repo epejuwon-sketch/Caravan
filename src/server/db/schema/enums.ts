@@ -295,3 +295,6 @@ export type DocumentStatus = (typeof documentStatus.enumValues)[number];
 export type NotificationChannel = (typeof notificationChannel.enumValues)[number];
 export type ActorType = (typeof actorType.enumValues)[number];
 export type SubscriptionTier = (typeof subscriptionTier.enumValues)[number];
+
+/** Who produced a stored AURIELA turn. System prompts are never persisted. */
+export const aurielaMessageRole = pgEnum('auriela_message_role', ['user', 'assistant']);

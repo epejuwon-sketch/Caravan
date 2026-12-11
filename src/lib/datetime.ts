@@ -120,3 +120,20 @@ export function formatDeadlineWithZone(
 
   return { date: formatter.format(instant), zone };
 }
+
+/** Short UTC timestamp for message and activity metadata. */
+export function formatTimestamp(value: Date | string | null | undefined): string {
+  if (!value) return 'Unknown time';
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Unknown time';
+
+  return `${new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'UTC',
+  }).format(date)} UTC`;
+}

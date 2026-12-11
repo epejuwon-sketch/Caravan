@@ -14,28 +14,28 @@ an integration or metric that does not exist.
 
 ## Current status
 
-Milestones 1–5 of 15 complete. What exists today:
+Milestones 1–6 of 15 complete. What exists today:
 
-| Area                                                | State                                                                                                 |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Public discovery catalogue (verified records only)  | Implemented, reads from PostgreSQL                                                                    |
-| Full-text search, 13 filters, 6 sort orders, paging | Implemented over a generated `tsvector` + GIN index; shareable URLs                                   |
-| Opportunity detail with source attribution          | Implemented, with an explicit "not stated in this record" panel                                       |
-| Domain model (26 tables) and migrations             | Implemented and tested                                                                                |
-| Permission model and organisation isolation guards  | Implemented and tested                                                                                |
-| Accounts, sessions, email verification, reset       | Implemented; email delivery is **not configured** yet                                                 |
-| Organisations, memberships, invitations, roles      | Implemented                                                                                           |
-| Platform-role administration                        | Implemented for platform roles only                                                                   |
-| Funding intelligence model and lifecycle            | Implemented: 17 funding types, structured eligibility, draft → review → published → withdrawn/expired |
-| Staff opportunity queue and editor                  | Implemented at `/admin/opportunities` (staff only)                                                    |
-| Source registry and verification records            | Implemented at `/admin/sources` (staff only)                                                          |
-| Source retrieval and record extraction              | Implemented: JSON feeds, RSS/Atom and HTML pages; no scraping of disallowed hosts                     |
-| Ingestion review queue and import to draft          | Implemented at `/admin/ingestion` (staff only); nothing is published without review                   |
-| Taxonomy management                                 | Implemented at `/admin/taxonomy` (categories, funding types)                                          |
-| AURIELA funding intelligence                        | Boundary and rules defined; **no provider, not available**                                            |
-| Full administration console (users, reviewers)      | **Not implemented** (milestone 9)                                                                     |
-| Billing and subscriptions                           | Plan architecture only; **no billing, nothing purchasable**                                           |
-| A.E. integration                                    | Contract documented only; **no connection**                                                           |
+| Area                                                | State                                                                                                                                |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Public discovery catalogue (verified records only)  | Implemented, reads from PostgreSQL                                                                                                   |
+| Full-text search, 13 filters, 6 sort orders, paging | Implemented over a generated `tsvector` + GIN index; shareable URLs                                                                  |
+| Opportunity detail with source attribution          | Implemented, with an explicit "not stated in this record" panel                                                                      |
+| Domain model (26 tables) and migrations             | Implemented and tested                                                                                                               |
+| Permission model and organisation isolation guards  | Implemented and tested                                                                                                               |
+| Accounts, sessions, email verification, reset       | Implemented; email delivery is **not configured** yet                                                                                |
+| Organisations, memberships, invitations, roles      | Implemented                                                                                                                          |
+| Platform-role administration                        | Implemented for platform roles only                                                                                                  |
+| Funding intelligence model and lifecycle            | Implemented: 17 funding types, structured eligibility, draft → review → published → withdrawn/expired                                |
+| Staff opportunity queue and editor                  | Implemented at `/admin/opportunities` (staff only)                                                                                   |
+| Source registry and verification records            | Implemented at `/admin/sources` (staff only)                                                                                         |
+| Source retrieval and record extraction              | Implemented: JSON feeds, RSS/Atom and HTML pages; no scraping of disallowed hosts                                                    |
+| Ingestion review queue and import to draft          | Implemented at `/admin/ingestion` (staff only); nothing is published without review                                                  |
+| Taxonomy management                                 | Implemented at `/admin/taxonomy` (categories, funding types)                                                                         |
+| AURIELA funding intelligence                        | Implemented: grounded answers over verified records, citations, labelled suggestions; **no provider configured in this environment** |
+| Full administration console (users, reviewers)      | **Not implemented** (milestone 9)                                                                                                    |
+| Billing and subscriptions                           | Plan architecture only; **no billing, nothing purchasable**                                                                          |
+| A.E. integration                                    | Contract documented only; **no connection**                                                                                          |
 
 The home page status panel reports these states from the running system, not from static copy.
 
@@ -205,6 +205,6 @@ similarity, and are advisory — a reviewer decides.
 
 ## Non-goals at this point
 
-No provider self-service portal, no unattended publishing from sources, no AURIELA chat, no billing,
-no payments, no A.E. connection, no seeded opportunities, and no email delivery provider. Those
-arrive in the milestones listed in the roadmap.
+No provider self-service portal, no unattended publishing from sources, no eligibility matching, no
+billing, no payments, no A.E. connection, no seeded opportunities, and no email delivery provider.
+Those arrive in the milestones listed in the roadmap.

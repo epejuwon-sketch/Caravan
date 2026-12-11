@@ -6,6 +6,9 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({
   testDir: './tests/e2e',
+  // The configured-provider suite needs its own stub server and env; it runs
+  // from playwright.auriela.config.ts (npm run test:e2e:auriela).
+  testIgnore: 'auriela-provider.spec.ts',
   // Several specs share database fixtures and organisation state, so tests inside a
   // file run in order. Files still run in parallel because each owns its own records.
   fullyParallel: false,

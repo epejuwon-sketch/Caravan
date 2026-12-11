@@ -26,6 +26,13 @@ export const RATE_LIMITS = {
   invitationCreate: { name: 'org.invitation.create', limit: 20, windowMs: 60 * MINUTE },
   invitationAccept: { name: 'org.invitation.accept', limit: 20, windowMs: 60 * MINUTE },
   sensitiveChange: { name: 'auth.sensitive', limit: 10, windowMs: 60 * MINUTE },
+  // AURIELA costs money per call, so the budget is per user, not per IP.
+  aurielaMessage: { name: 'auriela.message', limit: 20, windowMs: 15 * MINUTE },
+  aurielaConversationCreate: {
+    name: 'auriela.conversation.create',
+    limit: 15,
+    windowMs: 60 * MINUTE,
+  },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitDecision = {

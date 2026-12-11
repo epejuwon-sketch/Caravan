@@ -43,6 +43,13 @@
       "when": 1796964168309,
       "tag": "0005_ingestion_pipeline",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796973945323,
+      "tag": "0006_auriela_conversations",
+      "breakpoints": true
     }
   ]
 }

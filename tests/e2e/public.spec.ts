@@ -13,8 +13,9 @@ test.describe('public discovery', () => {
     ).toBeVisible();
 
     // Availability is stated honestly rather than presented as live functionality.
-    await expect(page.getByText('Not available yet').first()).toBeVisible();
+    // AURIELA has no provider in this suite, so it must not read as working.
     await expect(page.getByText('Accounts and sign-in')).toBeVisible();
+    await expect(page.getByText('Unavailable in this environment').first()).toBeVisible();
   });
 
   test('skip link is the first focusable element and targets main content', async ({ page }) => {

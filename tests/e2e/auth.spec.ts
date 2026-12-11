@@ -22,7 +22,8 @@ function email(label: string): string {
 
 async function cleanup(): Promise<void> {
   await client.query(`delete from organisations where slug like 'e2e-%'`);
-  await client.query(`delete from users where email like '%${EMAIL_DOMAIN}'`);
+  // Scoped to this run: parallel specs own the same test domain.
+  await client.query(`delete from users where email like '%${runId}${EMAIL_DOMAIN}'`);
   await client.query('delete from rate_limit_buckets');
   await client.query('delete from dev_email_outbox');
 }

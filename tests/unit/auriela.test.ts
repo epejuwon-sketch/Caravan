@@ -9,10 +9,10 @@ describe('getAurielaAvailability', () => {
     });
   });
 
-  it('stays unavailable when a provider name is set but no implementation exists', () => {
+  it('reports an unknown provider as unsupported instead of falling back', () => {
     expect(getAurielaAvailability({ AURIELA_PROVIDER: 'some-provider' })).toEqual({
       available: false,
-      reason: 'provider_not_implemented',
+      reason: 'provider_unsupported',
     });
   });
 
@@ -21,6 +21,33 @@ describe('getAurielaAvailability', () => {
       available: false,
       reason: 'provider_not_configured',
     });
+  });
+
+  it('reports a supported provider without a credential as credential_missing', () => {
+    expect(getAurielaAvailability({ AURIELA_PROVIDER: 'gemini' })).toEqual({
+      available: false,
+      reason: 'credential_missing',
+    });
+    expect(getAurielaAvailability({ AURIELA_PROVIDER: 'gemini', AURIELA_API_KEY: '  ' })).toEqual({
+      available: false,
+      reason: 'credential_missing',
+    });
+  });
+
+  it('reports the configured provider and model when a credential is present', () => {
+    expect(
+      getAurielaAvailability({
+        AURIELA_PROVIDER: 'Gemini',
+        AURIELA_API_KEY: 'test-key',
+        AURIELA_MODEL: 'gemini-2.5-pro',
+      }),
+    ).toEqual({ available: true, provider: 'gemini', model: 'gemini-2.5-pro' });
+  });
+
+  it('falls back to the documented default model, not to a provider', () => {
+    expect(
+      getAurielaAvailability({ AURIELA_PROVIDER: 'gemini', AURIELA_API_KEY: 'test-key' }),
+    ).toEqual({ available: true, provider: 'gemini', model: 'gemini-2.5-flash' });
   });
 });
 

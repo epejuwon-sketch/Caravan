@@ -33,10 +33,19 @@ async function cleanup(): Promise<void> {
   await client.query(
     `delete from source_retrievals where source_id in (select id from opportunity_sources where name like 'E2E %')`,
   );
-  await client.query(`delete from opportunities where slug like 'e2e-%'`);
-  await client.query(`delete from opportunity_sources where name like 'E2E %'`);
-  await client.query(`delete from funding_providers where slug like 'e2e-%'`);
-  await client.query(`delete from users where email like '%${EMAIL_DOMAIN}'`);
+  // Scoped to this spec's own rows; another spec's fixtures share the e2e prefix.
+  await client.query(
+    `delete from opportunities where provider_id in (select id from funding_providers where slug like 'e2e-ingest%')`,
+  );
+  await client.query(
+    `delete from opportunity_sources where provider_id in (select id from funding_providers where slug like 'e2e-ingest%')`,
+  );
+  await client.query(
+    `delete from opportunity_sources where provider_id in (select id from funding_providers where slug like 'e2e-ingest%')`,
+  );
+  await client.query(`delete from funding_providers where slug like 'e2e-ingest%'`);
+  // Scoped to this run: parallel specs own the same test domain.
+  await client.query(`delete from users where email like '%${runId}${EMAIL_DOMAIN}'`);
   await client.query('delete from rate_limit_buckets');
 }
 
@@ -102,7 +111,7 @@ test.describe('source registry and ingestion review', () => {
 
     const provider = await client.query<{ id: string }>(
       `insert into funding_providers (name, slug, type)
-       values ('E2E Development Bank', 'e2e-development-bank', 'bank')
+       values ('E2E Development Bank', 'e2e-ingest-development-bank', 'bank')
        returning id`,
     );
     providerId = provider.rows[0]?.id ?? '';

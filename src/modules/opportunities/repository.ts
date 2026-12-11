@@ -110,8 +110,12 @@ export type CatalogueFacets = {
   regions: { code: string; name: string }[];
 };
 
-/** The public visibility rule. Every catalogue read starts from this predicate. */
-const publishedConditions = [
+/**
+ * The public visibility rule. Every catalogue read — including AURIELA's
+ * retrieval — starts from this predicate, so there is exactly one definition of
+ * "publicly visible" in the codebase.
+ */
+export const publicVisibilityConditions = [
   eq(opportunities.publicationStatus, 'published'),
   eq(opportunities.verificationStatus, 'verified'),
   isNull(opportunities.deletedAt),
@@ -263,7 +267,7 @@ function buildFilters(
   refs: SearchReferences,
   now: Date,
 ): SQL[] {
-  const conditions: SQL[] = [...publishedConditions];
+  const conditions: SQL[] = [...publicVisibilityConditions];
 
   if (search.query) {
     // A term with nothing searchable in it ("%%%") must match nothing rather
@@ -481,7 +485,7 @@ export async function findPublishedOpportunityBySlug(
     .leftJoin(opportunitySources, eq(opportunities.sourceId, opportunitySources.id))
     .leftJoin(countries, eq(opportunities.countryCode, countries.code))
     .leftJoin(regions, eq(opportunities.regionCode, regions.code))
-    .where(and(eq(opportunities.slug, slug), ...publishedConditions))
+    .where(and(eq(opportunities.slug, slug), ...publicVisibilityConditions))
     .limit(1);
 
   return row ?? null;
@@ -529,7 +533,7 @@ export async function listCurrencies(db: AppDatabase): Promise<{ code: string; n
  * come from the catalogue itself.
  */
 export async function listCatalogueFacets(db: AppDatabase): Promise<CatalogueFacets> {
-  const visible = and(...publishedConditions);
+  const visible = and(...publicVisibilityConditions);
 
   const [categories, countryRows, providers, currencyRows, regionRows] = await Promise.all([
     db
@@ -577,6 +581,6 @@ export async function countPublishedOpportunities(db: AppDatabase): Promise<numb
   const [row] = await db
     .select({ value: count() })
     .from(opportunities)
-    .where(and(...publishedConditions));
+    .where(and(...publicVisibilityConditions));
   return Number(row?.value ?? 0);
 }

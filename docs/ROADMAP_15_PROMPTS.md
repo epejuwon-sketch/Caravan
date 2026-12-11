@@ -88,10 +88,12 @@ background worker; extraction is limited to the documented shapes (no JS renderi
 staleness detection for published records is milestone 12; provider self-service submission is
 milestone 10.
 
-### 6 — AURIELA
+### 6 — AURIELA (complete)
 
-Implement `FundingIntelligenceProvider`, server-side credentials, retrieval over verified records,
-citations, explicit "suggestion vs verified fact" labelling, refusal rules, conversation limits.
+`FundingIntelligenceProvider` with a single `gemini` adapter, server-side credentials, retrieval over
+`publicVisibilityConditions` only, validated citations, five separately labelled answer blocks,
+conversation and message persistence with audit rows, per-user rate limits and honest unavailability.
+See `docs/AURIELA.md`.
 
 ### 7 — Eligibility matching
 
