@@ -47,6 +47,10 @@ export const PERMISSIONS = [
   // case creation. Neither permission can change anyone's access.
   'platform.security.read',
   'platform.security.manage',
+  // Approving a proposed security response. Deliberately separate from
+  // `manage`: whoever may propose an action must not also be the only person
+  // who can authorise it.
+  'platform.security.approve',
 
   // Organisation administration
   'org.read',
@@ -116,6 +120,7 @@ export const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly Permission
     'platform.analytics.read',
     'platform.security.read',
     'platform.security.manage',
+    'platform.security.approve',
   ],
   reviewer: [
     ...SELF_SERVICE,

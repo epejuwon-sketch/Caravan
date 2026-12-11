@@ -699,11 +699,62 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
   - **Maintenance owns the clock.** `security.deliveries_sent`, `security.deliveries_recovered` and
     `security.deliveries_purged` are the only scheduled paths; each is isolated and dry-run aware.
 
+- OLAJI milestone 6 complete (of 8): controlled security response, containment governance and
+  recovery. `src/modules/olaji/response/` holds the allowlist (`catalogue.ts`), payload binding
+  (`payload.ts`), the lifecycle (`proposals.ts`), the single execution path (`execution.ts`),
+  containment and recovery (`containment.ts`), console reads and the maintenance pass (`queue.ts`)
+  and the display vocabulary (`labels.ts`); migration `0020_security_responses` adds
+  `security_response_proposals`, `security_response_approvals`, `security_response_activity` and
+  `security_recovery_tasks` plus six enums. Pages: `/admin/security/responses` and
+  `/admin/security/responses/[id]`, with the proposal entry point on each finding page. Conventions
+  future work must keep:
+  - **A response may only do what the catalogue lists.** `RESPONSE_ACTIONS` holds four actions, each
+    backed by an existing service on one identified record: `session_revoke`, `session_revoke_all`,
+    `integration_token_revoke`, `integration_principal_suspend`. Adding an action means adding a
+    real service and an entry — never a free-form "run this" path. Account suspension, organisation
+    or membership changes, billing, opportunity publication and record deletion are excluded by
+    design, not deferred.
+  - **Propose → approve → execute are three separate acts, and each has its own permission.**
+    `platform.security.manage` proposes and executes, `platform.security.approve` decides. The
+    requester can never decide or execute their own proposal; that check lives in
+    `decideResponseProposal` and `executeResponseProposal`, not in the interface.
+  - **The payload is bound, not described.** `computePayloadHash` covers action, target type, target
+    id, subject and the observed target state. Submission re-reads the target and refreshes the
+    digest; every approval records the digest it saw; execution recomputes it and refuses on any
+    mismatch. Never add a code path that trusts the row without re-hashing it.
+  - **Approval is not execution, and expiry is real.** The approval window is 24 hours
+    (`RESPONSE_POLICY`); an approved proposal past it moves to `expired` and cannot run. A rejected,
+    expired or failed proposal is final — do not add a revive path.
+  - **Two approvals for broad actions.** `session_revoke_all` and `integration_principal_suspend`
+    need two independent approvers; the narrow single-record actions need one. One person contributes
+    one decision (unique on proposal + approver), and only approvals bound to the current digest
+    count toward the threshold.
+  - **Execution fails closed and never invents an effect.** `executeResponseProposal` claims with a
+    conditional update (`approved` → `executing`), re-checks approvals and target state, calls the
+    module service that owns the record, then re-reads the target and records only what it observed.
+    A changed target, a lost claim, an unreadable target or a missing permission stops the action.
+  - **The scheduler never stands in for a permission.** The maintenance pass executes only
+    `autoExecute` actions that need no operator permission; anything needing
+    `platform.integrations.manage` waits for a person who holds it. The runner opens recovery tasks
+    instead of resuming a principal itself.
+  - **Containment is bounded and recovery is compare-before-restore.** A reversible action carries
+    `containment_until` (5 minutes to 24 hours, clamped from the request). At the deadline
+    `processDueContainments` records the truth and opens a `security_recovery_tasks` row. A restore
+    only resumes a principal that is still exactly as the response left it; if another administrator
+    changed it, OLAJI refuses and leaves the decision to a person.
+  - **An interrupted execution is recovered by asking the target.** `recoverStaleExecutionClaims`
+    completes the proposal when the intended state is already present and releases the claim when it
+    is not, bounded by `RESPONSE_POLICY.maxExecutionAttempts`.
+  - **Every transition is written twice.** `security_response_activity` is the proposal's own
+    timeline; `audit_events` (`security.response.*`) is the platform record. Response actions are
+    deliberately not re-ingested as OLAJI events, so a response can never trigger detection about
+    itself.
+
 - Deliberately absent until they are genuinely available: live payments (`LIVE_MODE_SUPPORTED` is
   false), an email provider, an AURIELA provider, a malware scanner, object storage, hosted CI, and
   any A.E. deployment. Report them as absent, never as pending or "coming soon".
-- Deliberately absent until their OLAJI milestones: automated response (suspension, restriction,
-  step-up verification), Web Push notifications, outbound webhooks and generic integrations, inbound
+- Deliberately absent until their OLAJI milestones: account suspension or restriction, step-up
+  verification, Web Push notifications, outbound webhooks and generic integrations, inbound
   replies to email or SMS, cross-case linking and SLA timers, a per-organisation security console,
   and peer or cohort baselines (only a subject's own history is compared).
 - Deliberately absent until their milestones: live payments, an A.E. deployment actually connected,

@@ -702,3 +702,97 @@ export type SecurityCaseStatus = (typeof securityCaseStatus.enumValues)[number];
 
 /** Who produced a stored AURIELA turn. System prompts are never persisted. */
 export const aurielaMessageRole = pgEnum('auriela_message_role', ['user', 'assistant']);
+
+/* ------------------------------------------------------------------ */
+/* Security response (OLAJI milestone 6)                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The closed set of response actions OLAJI may propose. Every value here has a
+ * real service behind it in `modules/olaji/response/catalogue.ts`; an operation
+ * without a supported, scoped service is not in this list, and adding one is a
+ * deliberate act rather than a configuration change.
+ */
+export const securityResponseAction = pgEnum('security_response_action', [
+  'session_revoke',
+  'session_revoke_all',
+  'integration_token_revoke',
+  'integration_principal_suspend',
+]);
+
+/**
+ * The kind of record an action addresses. Stored beside the target id so a
+ * proposal cannot be re-pointed at a different table by changing one column.
+ */
+export const securityResponseTargetType = pgEnum('security_response_target_type', [
+  'session',
+  'user_sessions',
+  'integration_token',
+  'integration_principal',
+]);
+
+/**
+ * Proposal lifecycle. `executing` is a claim, not a decision: it exists so two
+ * workers cannot run the same proposal at once.
+ */
+export const securityResponseStatus = pgEnum('security_response_status', [
+  'draft',
+  'submitted',
+  'approved',
+  'rejected',
+  'expired',
+  'executing',
+  'completed',
+  'failed',
+  'reversed',
+]);
+
+export const securityResponseDecision = pgEnum('security_response_decision', [
+  'approved',
+  'rejected',
+]);
+
+/** Timeline entry kinds for a proposal. */
+export const securityResponseActivityKind = pgEnum('security_response_activity_kind', [
+  'created',
+  'submitted',
+  'approved',
+  'rejected',
+  'expired',
+  'execution_started',
+  'executed',
+  'execution_failed',
+  'containment_expired',
+  'restored',
+  'restoration_conflict',
+  'recovery_task_created',
+  'recovery_task_completed',
+  'note',
+]);
+
+/**
+ * Outcome of the last containment attempt, kept separate from the proposal's
+ * status so "reversed" is never implied by a failed restore.
+ */
+export const securityResponseRecoveryState = pgEnum('security_response_recovery_state', [
+  'not_required',
+  'pending',
+  'restored',
+  'conflicted',
+  'task_open',
+]);
+
+export const securityRecoveryTaskStatus = pgEnum('security_recovery_task_status', [
+  'open',
+  'done',
+  'cancelled',
+]);
+
+export type SecurityResponseAction = (typeof securityResponseAction.enumValues)[number];
+export type SecurityResponseTargetType = (typeof securityResponseTargetType.enumValues)[number];
+export type SecurityResponseStatus = (typeof securityResponseStatus.enumValues)[number];
+export type SecurityResponseDecision = (typeof securityResponseDecision.enumValues)[number];
+export type SecurityResponseActivityKind = (typeof securityResponseActivityKind.enumValues)[number];
+export type SecurityResponseRecoveryState =
+  (typeof securityResponseRecoveryState.enumValues)[number];
+export type SecurityRecoveryTaskStatus = (typeof securityRecoveryTaskStatus.enumValues)[number];

@@ -8,11 +8,14 @@ import {
   OpenCaseForm,
 } from '@/components/admin/security-forms';
 import { RelatedFindingsList } from '@/components/admin/security-intelligence';
+import { CreateProposalForm } from '@/components/admin/security-responses';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { FormSection } from '@/components/ui/field';
 import { getCsrfToken, loadViewer } from '@/modules/identity/current-user';
 import type { RiskLevel } from '@/server/db/schema/enums';
-import { canReadSecurity } from '@/modules/olaji/admin';
+import { canReadSecurity, canWriteSecurity } from '@/modules/olaji/admin';
+import { findResponseAction } from '@/modules/olaji/response/catalogue';
+import { listResponseCandidates } from '@/modules/olaji/response/queue';
 import {
   alertStateLabel,
   categoryLabel,
@@ -67,10 +70,73 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
   if (!detail) notFound();
 
   const { finding, evidence, caseReference } = detail;
-  const [history, related] = await Promise.all([
+  const [history, related, candidates] = await Promise.all([
     listFindingReviewHistory(db, finding.id),
     findRelatedFindings(db, { findingId: finding.id }),
+    listResponseCandidates(db, finding.id),
   ]);
+
+  const mayRespond = canWriteSecurity(viewer.context.actor);
+
+  // Only targets that belong to this finding's own subject are offered. A
+  // response that addressed an unrelated account would need a different finding
+  // to justify it.
+  const responseTargets: {
+    targetId: string;
+    targetLabel: string;
+    targetType: string;
+    actions: { action: string; label: string; summary: string; requiredApprovals: number }[];
+  }[] = [];
+
+  const definition = (action: string) => findResponseAction(action);
+  const offer = (action: string) => {
+    const found = definition(action);
+    if (!found) return [];
+    return [
+      {
+        action: found.action,
+        label: found.label,
+        summary: found.summary,
+        requiredApprovals: found.requiredApprovals,
+      },
+    ];
+  };
+
+  for (const session of candidates?.sessions ?? []) {
+    responseTargets.push({
+      targetId: session.id,
+      targetLabel: `Session opened ${session.createdAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+      targetType: 'session',
+      actions: offer('session_revoke'),
+    });
+  }
+
+  if (candidates?.account) {
+    responseTargets.push({
+      targetId: candidates.account.id,
+      targetLabel: `Every session of ${candidates.account.email}`,
+      targetType: 'user_sessions',
+      actions: offer('session_revoke_all'),
+    });
+  }
+
+  for (const token of candidates?.tokens ?? []) {
+    responseTargets.push({
+      targetId: token.id,
+      targetLabel: `Token “${token.name}” (${token.prefix}…)`,
+      targetType: 'integration_token',
+      actions: offer('integration_token_revoke'),
+    });
+  }
+
+  if (candidates?.principal) {
+    responseTargets.push({
+      targetId: candidates.principal.id,
+      targetLabel: `Integration principal “${candidates.principal.slug}” (${candidates.principal.status})`,
+      targetType: 'integration_principal',
+      actions: offer('integration_principal_suspend'),
+    });
+  }
 
   return (
     <div className="container-page space-y-8 py-10">
@@ -293,6 +359,47 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
             findingId={finding.id}
             suggestedTitle={`Review: ${eventTypeLabel(finding.signalType.replace(/_/g, '.'))}`}
           />
+        )}
+      </FormSection>
+
+      <FormSection
+        title="Security response"
+        description="Contain access this finding points at. A draft is inert: it changes nothing until somebody else approves it and it is executed."
+      >
+        <p className="mb-4 text-xs leading-relaxed text-muted">
+          Offered here are only the targets that belong to this finding&apos;s own subject. Every
+          proposal is reviewed by an approver who did not write it, and the target is read again
+          immediately before anything runs.
+        </p>
+        {!mayRespond ? (
+          <p className="text-sm text-muted">
+            Proposing a response is limited to platform security staff.
+          </p>
+        ) : responseTargets.length === 0 ? (
+          <p className="text-sm text-muted">
+            This finding has no account or integration attached, so there is no access to contain.
+            If the behaviour needs a different response, record it on the case.
+          </p>
+        ) : (
+          <div className="space-y-4">
+            {responseTargets.map((target) => (
+              <div
+                key={`${target.targetType}-${target.targetId}`}
+                className="rounded-sm border border-line bg-ink-900/60 p-4"
+              >
+                <CreateProposalForm
+                  csrfToken={csrfToken}
+                  findingId={finding.id}
+                  targetId={target.targetId}
+                  targetLabel={target.targetLabel}
+                  targetType={target.targetType}
+                  actions={target.actions}
+                  caseId={finding.caseId}
+                  alertId={alert?.id ?? null}
+                />
+              </div>
+            ))}
+          </div>
         )}
       </FormSection>
     </div>

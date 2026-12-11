@@ -8,6 +8,11 @@ import {
   sendDueDeliveries,
 } from '@/modules/olaji/channels/delivery';
 import { runAnomalyEvaluation } from '@/modules/olaji/anomalies';
+import {
+  countOpenRecoveryTasks,
+  countOverdueContainments,
+} from '@/modules/olaji/response/containment';
+import { processResponseQueue } from '@/modules/olaji/response/queue';
 import { expireProposedActions } from '@/modules/integration/proposed-actions';
 import {
   expireDueOpportunities,
@@ -367,6 +372,44 @@ export async function runMaintenance(
         dryRun,
       ),
     ),
+  );
+
+  // Controlled security responses. Approved proposals whose action the runner
+  // may take are executed here, because an approval with nobody watching the
+  // clock would otherwise sit until somebody noticed. Every step is bounded and
+  // idempotent, and a proposal that fails is recorded as failed rather than
+  // retried in a loop.
+  steps.push(
+    await step('security.responses_processed', async () => {
+      const report = await processResponseQueue(db, { now, limit, dryRun });
+      if (dryRun) {
+        return report.expired + report.executed + report.containmentsSettled;
+      }
+      return (
+        report.expired +
+        report.executed +
+        report.claimsRecovered +
+        report.claimsCompleted +
+        report.containmentsSettled
+      );
+    }),
+  );
+
+  // Containment deadlines that have passed and still have no restoration task
+  // are the one place where a restriction could quietly outlive its window.
+  steps.push(
+    await step('security.responses_containment_checked', async () => {
+      const [overdue, openTasks] = await Promise.all([
+        countOverdueContainments(db, now),
+        countOpenRecoveryTasks(db),
+      ]);
+      if (overdue > 0) {
+        // Reported as a count, not an error: the runner cannot resume a
+        // principal without an authorised person, and saying so is the point.
+        return overdue;
+      }
+      return openTasks;
+    }),
   );
 
   const report: MaintenanceReport = { ranAt: now.toISOString(), dryRun, steps };

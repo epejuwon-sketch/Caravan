@@ -159,6 +159,12 @@ export default async function AdminSecurityPage({
           >
             On-call
           </Link>
+          <Link
+            href="/admin/security/responses"
+            className="rounded-sm border border-line px-3 py-1.5 text-gold-300 underline-offset-4 hover:underline"
+          >
+            Security responses
+          </Link>
         </nav>
       </header>
 

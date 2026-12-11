@@ -755,3 +755,101 @@ Three new steps, each isolated and dry-run aware:
   inside PagerDuty.
 - No per-recipient preferences beyond the channel itself; the roster is the only routing choice.
 - No delivery of documents or attachments.
+
+## 16. Controlled security response, containment governance and recovery
+
+A response is the only way a finding becomes an action on a real record. It is proposed by one
+person, approved by another, executed against exactly one identified target, and — where the action
+is reversible — held inside a bounded containment window that ends in either a verified restore or a
+recovery task for a human.
+
+### The allowlist
+
+`RESPONSE_ACTIONS` in `src/modules/olaji/response/catalogue.ts` is the whole of what OLAJI may
+propose. Each entry names the target type, the permissions an executor needs, how many independent
+approvers are required, whether the result can be undone, and whether the maintenance runner may
+perform it.
+
+| Action                          | Target                    | Approvers | Reversible          | Executed by                                  |
+| ------------------------------- | ------------------------- | --------- | ------------------- | -------------------------------------------- |
+| `session_revoke`                | one session               | 1         | no                  | runner or operator                           |
+| `session_revoke_all`            | one account's sessions    | 2         | no                  | operator                                     |
+| `integration_token_revoke`      | one token                 | 1         | no                  | operator with `platform.integrations.manage` |
+| `integration_principal_suspend` | one integration principal | 2         | yes, 5–1440 minutes | operator with `platform.integrations.manage` |
+
+Not available, and not planned as part of a response: account suspension or banning, organisation
+deletion, membership changes, billing or payment changes, publishing or withdrawing an opportunity,
+and deleting documents, applications or cases. Those belong to their own authorised workflows, and a
+security response must not become a second, quieter path into them.
+
+### Lifecycle
+
+```
+draft → submitted → approved → executing → completed → reversed
+                 ↘ rejected     ↘ expired   ↘ failed
+```
+
+- A **draft** is inert. The target is read when the draft is created, but nothing is frozen.
+- **Submission** re-reads the target, refreshes the observed state, computes the payload digest and
+  opens a 24-hour approval window. The action and target are immutable from this point.
+- **Approval** records one decision per person, bound to the digest they saw. A rejection is final.
+  The requester can never decide their own proposal.
+- **Execution** claims the proposal with a conditional update, re-checks the approvals, re-reads the
+  target, calls the module service that owns the record, re-reads it again, and records what it
+  observed. A changed target, a lost claim, an unreadable target or a missing permission stops it.
+- **Recovery** applies only to reversible actions. At the deadline the target is either already back
+  in service, still exactly as the response left it, or changed by somebody else. OLAJI restores the
+  second case, and opens a recovery task for the third rather than undoing another administrator's
+  decision.
+
+### Why the digest exists
+
+`computePayloadHash` covers the action, the target type and id, the subject account and the observed
+target state. Storing a digest rather than only the fields means an approval is a statement about a
+specific set of facts: if a proposal is re-pointed, re-scoped or has its expected state edited
+afterwards, its own digest stops matching, no approval counts toward the threshold, and execution
+refuses. The console shows the digest and whether it still matches.
+
+### Permissions
+
+| Permission                                                     | Owner | Admin | Reviewer | Member |
+| -------------------------------------------------------------- | ----- | ----- | -------- | ------ |
+| `platform.security.read`                                       | yes   | yes   | yes      | no     |
+| `platform.security.manage` (propose, submit, execute, restore) | yes   | yes   | no       | no     |
+| `platform.security.approve` (decide)                           | yes   | yes   | no       | no     |
+
+Approval is a separate permission so a deployment can grant review authority without granting the
+ability to run anything. Execution additionally requires the underlying module's permission
+(`platform.integrations.manage` for integration targets) and never inherits it from approval. An
+owner account can only be addressed by an owner.
+
+### Maintenance
+
+Two new steps, each bounded, isolated and dry-run aware:
+
+- `security.responses_processed` — expires lapsed approvals, recovers interrupted executions,
+  executes approved actions the runner is allowed to take, and settles containment deadlines.
+- `security.responses_containment_checked` — reports containment windows that have passed without a
+  restoration task. The runner cannot resume a principal itself, and the step says so by counting
+  rather than by claiming a restore.
+
+### Surfaces
+
+- `/admin/security/responses` — proposal queue with status filters, the action catalogue with its
+  costs, open recovery tasks, and a direct proposal form for targets that a finding page does not
+  offer.
+- `/admin/security/responses/[id]` — scope, the justification, the consequences of the action, the
+  approval history with reasons, the payload digest and whether it matches, execution and containment
+  state, the recovery task, the full timeline, and the controls that the current status and the
+  viewer's permissions allow.
+- `/admin/security/findings/[id]` — a "Security response" section offering only the targets that
+  belong to that finding's own subject.
+
+### Limits
+
+- Four actions, three of which end access permanently. There is no "undo" for a revoked session or
+  token, and the copy says so before anyone approves.
+- No automatic restoration, because the integration service requires an authorised person to resume a
+  principal. A scheduler is not a person, so a recovery task is opened instead.
+- No bulk response, no response from an alert or a finding alone, and no scheduled response.
+- No response may touch money, membership or publication, by construction.

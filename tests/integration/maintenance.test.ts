@@ -225,6 +225,22 @@ describe('scheduled maintenance', () => {
     expect(after?.total).toBe(before?.total);
   });
 
+  it('runs the response steps even when there is nothing to do', async () => {
+    const report = await runMaintenance(db, { now });
+
+    // The steps must exist and report a number, so an unwired response queue is
+    // visible here rather than only when a proposal silently stops moving.
+    const processed = report.steps.find((entry) => entry.name === 'security.responses_processed');
+    const contained = report.steps.find(
+      (entry) => entry.name === 'security.responses_containment_checked',
+    );
+    expect(processed).toBeDefined();
+    expect(contained).toBeDefined();
+    expect(processed!.affected).toBe(0);
+    expect(contained!.affected).toBe(0);
+    expect(processed!.failed).toBeFalsy();
+  });
+
   it('respects the batch size instead of deleting everything at once', async () => {
     for (let index = 0; index < 3; index += 1) {
       await db.insert(rateLimitBuckets).values({
