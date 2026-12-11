@@ -44,7 +44,29 @@ function when(date: Date | null): string {
   return `${date.toISOString().replace('T', ' ').slice(0, 16)} UTC`;
 }
 
-export default async function AdminSecurityPage() {
+const FINDING_LEVELS: readonly RiskLevel[] = ['critical', 'high', 'medium', 'low', 'informational'];
+
+const FINDING_FILTERS = [
+  { key: 'all', label: 'Awaiting review', status: 'open_or_in_review' as const },
+  { key: 'open', label: 'Not yet read', status: 'open' as const },
+  { key: 'in_review', label: 'In review', status: 'in_review' as const },
+  { key: 'confirmed', label: 'Confirmed', status: 'confirmed' as const },
+  { key: 'dismissed', label: 'Dismissed', status: 'dismissed' as const },
+];
+
+function parseLevel(value: string | undefined): RiskLevel | undefined {
+  return FINDING_LEVELS.find((level) => level === value);
+}
+
+function parseFindingFilter(value: string | undefined) {
+  return FINDING_FILTERS.find((entry) => entry.key === value) ?? FINDING_FILTERS[0]!;
+}
+
+export default async function AdminSecurityPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ finding?: string; level?: string }>;
+}) {
   const viewer = await loadViewer();
   if (viewer.status === 'unconfigured') {
     return <ConfigurationNotice feature="Security intelligence" />;
@@ -67,10 +89,18 @@ export default async function AdminSecurityPage() {
     );
   }
 
+  const { finding: findingParam, level: levelParam } = await searchParams;
+  const findingFilter = parseFindingFilter(findingParam);
+  const levelFilter = parseLevel(levelParam);
+
   const db = getDb();
   const [overview, findings, recent, csrfToken] = await Promise.all([
     loadOlajiOverview(db),
-    listFindings(db, { reviewStatus: 'open_or_in_review', limit: 5 }),
+    listFindings(db, {
+      reviewStatus: findingFilter.status,
+      level: levelFilter,
+      limit: 25,
+    }),
     listRecentEvents(db, { limit: 10 }),
     getCsrfToken(),
   ]);
@@ -152,13 +182,67 @@ export default async function AdminSecurityPage() {
       </FormSection>
 
       <FormSection
-        title="Findings awaiting review"
+        title="Findings"
         description="A finding describes observations. It is not a verdict about a person, and reviewing it does not restrict anyone."
       >
+        <nav aria-label="Filter findings by review state" className="mb-4 flex flex-wrap gap-2">
+          {FINDING_FILTERS.map((entry) => {
+            const params = new URLSearchParams({ finding: entry.key });
+            if (levelFilter) params.set('level', levelFilter);
+            const active = entry.key === findingFilter.key;
+            return (
+              <Link
+                key={entry.key}
+                href={`/admin/security?${params.toString()}`}
+                aria-current={active ? 'page' : undefined}
+                className={
+                  active
+                    ? 'rounded-sm border border-gold-500/60 bg-gold-500/10 px-3 py-1 text-xs text-gold-200'
+                    : 'rounded-sm border border-line px-3 py-1 text-xs text-muted-strong hover:border-gold-500/60'
+                }
+              >
+                {entry.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <nav aria-label="Filter findings by risk level" className="mb-6 flex flex-wrap gap-2">
+          <Link
+            href={`/admin/security?finding=${findingFilter.key}`}
+            aria-current={levelFilter ? undefined : 'page'}
+            className={
+              levelFilter
+                ? 'rounded-sm border border-line px-3 py-1 text-xs text-muted-strong hover:border-gold-500/60'
+                : 'rounded-sm border border-gold-500/60 bg-gold-500/10 px-3 py-1 text-xs text-gold-200'
+            }
+          >
+            Any level
+          </Link>
+          {FINDING_LEVELS.map((level) => {
+            const params = new URLSearchParams({ finding: findingFilter.key, level });
+            const active = level === levelFilter;
+            return (
+              <Link
+                key={level}
+                href={`/admin/security?${params.toString()}`}
+                aria-current={active ? 'page' : undefined}
+                className={
+                  active
+                    ? 'rounded-sm border border-gold-500/60 bg-gold-500/10 px-3 py-1 text-xs text-gold-200'
+                    : 'rounded-sm border border-line px-3 py-1 text-xs text-muted-strong hover:border-gold-500/60'
+                }
+              >
+                {levelLabel(level)}
+              </Link>
+            );
+          })}
+        </nav>
+
         {findings.length === 0 ? (
           <EmptyState
-            title="No findings are waiting"
-            description="OLAJI raises a finding only when a deterministic policy threshold is crossed by recorded events. With no threshold crossed there is nothing to review, which is the expected state on a quiet platform."
+            title="Nothing matches this filter"
+            description="OLAJI raises a finding only when a deterministic policy threshold is crossed by recorded events. No finding matches the review state and level selected, which is the expected state on a quiet platform."
           />
         ) : (
           <ul className="space-y-3">
@@ -178,6 +262,7 @@ export default async function AdminSecurityPage() {
                   Severity {finding.severity}/5 · Confidence {finding.confidence}% ·{' '}
                   {formatCount(finding.evidenceCount)} evidence record(s) · Policy{' '}
                   {finding.policyKey} v{finding.policyVersion}
+                  {finding.caseId ? ' · On a case' : ''}
                 </p>
                 <Link
                   href={`/admin/security/findings/${finding.id}`}

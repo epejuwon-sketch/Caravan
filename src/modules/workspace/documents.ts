@@ -354,12 +354,47 @@ export type DocumentDownload =
   | { ok: false; code: 'not_found' | 'unavailable'; message: string };
 
 /** Authorised read used by the download route. Never a public URL. */
+/**
+ * Records a refused read, but only when the document really exists.
+ *
+ * The response is identical either way, so the caller learns nothing about
+ * whether an id is real. OLAJI needs the distinction: a mistyped id is noise,
+ * while a live document another account may not open is exactly the attempt a
+ * reviewer should be able to see.
+ */
+async function recordDeniedDocumentRead(
+  db: AppDatabase,
+  actor: Actor,
+  documentId: string,
+): Promise<void> {
+  const [existing] = await db
+    .select({ id: documents.id, applicationId: documents.applicationId })
+    .from(documents)
+    .where(and(eq(documents.id, documentId), isNull(documents.deletedAt)))
+    .limit(1);
+  if (!existing) return;
+
+  await recordAuditEvent(db, {
+    actorType: 'user',
+    actorUserId: actor.userId,
+    action: 'document.access_denied',
+    entityType: 'document',
+    entityId: existing.id,
+    // The filename and contents are not recorded: neither is needed to review
+    // the attempt, and both are personal data.
+    metadata: { reason: 'not_authorised' },
+  });
+}
+
 export async function readDocumentForDownload(
   db: AppDatabase,
   input: { actor: Actor; documentId: string },
 ): Promise<DocumentDownload> {
   const record = await findDocument(db, input.actor, input.documentId, 'read');
-  if (!record) return { ok: false, code: 'not_found', message: 'Document not found.' };
+  if (!record) {
+    await recordDeniedDocumentRead(db, input.actor, input.documentId);
+    return { ok: false, code: 'not_found', message: 'Document not found.' };
+  }
   if (!record.storageKey) {
     return { ok: false, code: 'unavailable', message: 'This document has no stored file.' };
   }

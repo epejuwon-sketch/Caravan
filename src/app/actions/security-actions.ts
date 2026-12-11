@@ -7,8 +7,15 @@ import {
   canReadSecurity,
   createSecurityCase,
   processSecurityQueue,
+  recordCaseAssignment,
+  recordCaseFindingAttach,
+  recordCaseFindingDetach,
+  recordCaseNote,
+  recordCaseSeverity,
+  recordCaseTransition,
   recordFindingReview,
 } from '@/modules/olaji/admin';
+import type { RiskLevel, SecurityCaseStatus } from '@/server/db/schema/enums';
 import { DATABASE_UNAVAILABLE_RESULT, field, guardCsrf, tryGetDb } from './helpers';
 
 /**
@@ -148,6 +155,215 @@ export async function openSecurityCaseAction(
     if (findingIds[0]) revalidatePath(`/admin/security/findings/${findingIds[0]}`);
 
     return { status: 'success', message: `Case ${result.reference} opened.` };
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
+}
+
+const CASE_STATUSES: readonly SecurityCaseStatus[] = [
+  'open',
+  'triaged',
+  'investigating',
+  'resolved',
+  'closed',
+];
+
+const RISK_LEVELS: readonly RiskLevel[] = ['informational', 'low', 'medium', 'high', 'critical'];
+
+function caseOutcome(
+  result: { ok: true; status: SecurityCaseStatus } | { ok: false; code: string; message: string },
+  success: string,
+  caseId: string,
+): ActionResult {
+  if (!result.ok) return { status: 'error', message: result.message };
+  revalidatePath('/admin/security/cases');
+  revalidatePath(`/admin/security/cases/${caseId}`);
+  revalidatePath('/admin/security');
+  return { status: 'success', message: success };
+}
+
+export async function caseTransitionAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const caseId = field(formData, 'caseId');
+  const to = field(formData, 'to');
+  if (!CASE_STATUSES.includes(to as SecurityCaseStatus)) {
+    return { status: 'error', message: 'Choose a valid case status.' };
+  }
+
+  try {
+    const result = await recordCaseTransition(db, {
+      actor: viewer.actor,
+      caseId,
+      to: to as SecurityCaseStatus,
+      note: field(formData, 'note'),
+    });
+    return caseOutcome(result, `Case moved to ${to}. The change is on the timeline.`, caseId);
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
+}
+
+export async function caseAssignAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const caseId = field(formData, 'caseId');
+  const assignee = field(formData, 'assigneeUserId');
+
+  try {
+    const result = await recordCaseAssignment(db, {
+      actor: viewer.actor,
+      caseId,
+      assigneeUserId: assignee || null,
+      note: field(formData, 'note'),
+    });
+    return caseOutcome(result, assignee ? 'Case assigned.' : 'Assignment cleared.', caseId);
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
+}
+
+export async function caseSeverityAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const caseId = field(formData, 'caseId');
+  const severity = field(formData, 'severity');
+  if (!RISK_LEVELS.includes(severity as RiskLevel)) {
+    return { status: 'error', message: 'Choose a valid severity.' };
+  }
+
+  try {
+    const result = await recordCaseSeverity(db, {
+      actor: viewer.actor,
+      caseId,
+      severity: severity as RiskLevel,
+      note: field(formData, 'note'),
+    });
+    return caseOutcome(result, `Severity set to ${severity}.`, caseId);
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
+}
+
+export async function caseNoteAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const caseId = field(formData, 'caseId');
+
+  try {
+    const result = await recordCaseNote(db, {
+      actor: viewer.actor,
+      caseId,
+      body: field(formData, 'body'),
+    });
+    return caseOutcome(result, 'Note added to the case timeline.', caseId);
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
+}
+
+export async function caseAttachFindingAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const caseId = field(formData, 'caseId');
+  const findingId = field(formData, 'findingId');
+  if (!findingId) return { status: 'error', message: 'Choose a finding to attach.' };
+
+  try {
+    const result = await recordCaseFindingAttach(db, {
+      actor: viewer.actor,
+      caseId,
+      findingId,
+      note: field(formData, 'note') || undefined,
+    });
+    revalidatePath(`/admin/security/findings/${findingId}`);
+    return caseOutcome(result, 'Finding attached to the case.', caseId);
+  } catch (error) {
+    if (error instanceof AuthorisationError) return forbidden();
+    throw error;
+  }
+}
+
+export async function caseDetachFindingAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const csrf = await guardCsrf(formData);
+  if (csrf) return csrf;
+
+  const viewer = await requireViewer();
+  if (!canReadSecurity(viewer.actor)) return forbidden();
+
+  const db = tryGetDb();
+  if (!db) return DATABASE_UNAVAILABLE_RESULT;
+
+  const caseId = field(formData, 'caseId');
+  const findingId = field(formData, 'findingId');
+
+  try {
+    const result = await recordCaseFindingDetach(db, {
+      actor: viewer.actor,
+      caseId,
+      findingId,
+      note: field(formData, 'note'),
+    });
+    revalidatePath(`/admin/security/findings/${findingId}`);
+    return caseOutcome(result, 'Finding removed from the case.', caseId);
   } catch (error) {
     if (error instanceof AuthorisationError) return forbidden();
     throw error;

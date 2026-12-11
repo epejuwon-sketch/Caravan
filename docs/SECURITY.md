@@ -362,6 +362,31 @@ fields (`source_id`, `source_verifications`) that make these possible.
 - **No AI in the loop.** No provider is called from the module; findings are deterministic, and the
   explanation is generated from counts, not from a model.
 
+## 14b-ii. Investigation boundaries (OLAJI milestone 2)
+
+- **One writer per case field.** `src/modules/olaji/case-workflow.ts` owns every transition; no page,
+  action or future route writes `status`, `severity`, `assigned_to_user_id` or `resolution`
+  directly. A transition table refuses jumps and no-ops, and each service calls
+  `assertSecurityManage` itself, so a member holding a case id cannot move it.
+- **The record is written with the change.** Every move appends one `security_case_activity` row and
+  one `security.case.*` audit event inside the same transaction. A change with no timeline entry
+  would be exactly the gap an investigation cannot afford.
+- **Notes are not copied into the audit trail.** The audit event records that a note exists and how
+  long it is; the text lives only on the timeline, which is readable by `platform.security.read`
+  and nothing else. Notes never reach the subject or their organisation.
+- **Assignment is a permission check, not a convenience.** An assignee must be an active user who
+  already holds `platform.security.read`. Assigning work to someone who cannot open the case is
+  refused instead of silently granting access.
+- **Severity can be corrected but not erased.** A reviewer may change the level with a written
+  reason; the previous and new values are recorded. Attaching a finding can raise a case and never
+  lower it.
+- **Refused document reads are recorded, refusals are not revealed.** The download route writes
+  `document.access_denied` only when the document exists, so OLAJI can see a run of attempts
+  against real ids while the response stays identical for a real and a made-up id. No filename,
+  contents or owner is written.
+- **Investigation is not enforcement.** No case action restricts, suspends, deletes or notifies.
+  Acting on a conclusion remains an identity-module operation with its own guard and audit.
+
 ## 14a. Machine integration boundary (milestone 13)
 
 An integration is a machine identity, and is treated as less trusted than a signed-in person.

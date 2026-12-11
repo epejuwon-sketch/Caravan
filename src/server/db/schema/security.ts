@@ -16,6 +16,7 @@ import {
   actorType,
   riskLevel,
   riskReviewStatus,
+  securityCaseActivityKind,
   securityCaseStatus,
   securityEventCategory,
   securityEventTrust,
@@ -170,13 +171,18 @@ export const securityCases = pgTable(
       onDelete: 'set null',
     }),
     openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Set when the case is resolved or closed; cleared if it is reopened. */
     closedAt: timestamp('closed_at', { withTimezone: true }),
+    assignedAt: timestamp('assigned_at', { withTimezone: true }),
+    /** Required before a case may be resolved or closed. */
+    resolution: text('resolution'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex('security_cases_reference_key').on(t.reference),
     index('security_cases_status_idx').on(t.status, t.openedAt),
+    index('security_cases_assignee_idx').on(t.assignedToUserId, t.status),
     check('security_cases_reference_format', sql`${t.reference} ~ '^OLAJI-[0-9]{6,}$'`),
     check('security_cases_title_length', sql`length(${t.title}) between 3 and 200`),
     check(
@@ -187,6 +193,67 @@ export const securityCases = pgTable(
       'security_cases_closure_consistency',
       sql`(${t.status} in ('resolved', 'closed') and ${t.closedAt} is not null)
         or (${t.status} not in ('resolved', 'closed') and ${t.closedAt} is null)`,
+    ),
+    check(
+      'security_cases_resolution_required',
+      sql`${t.status} not in ('resolved', 'closed') or ${t.resolution} is not null`,
+    ),
+    check(
+      'security_cases_resolution_length',
+      sql`${t.resolution} is null or length(${t.resolution}) between 10 and 4000`,
+    ),
+    check(
+      'security_cases_assignment_consistency',
+      sql`(${t.assignedToUserId} is null and ${t.assignedAt} is null)
+        or (${t.assignedToUserId} is not null and ${t.assignedAt} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * The investigation timeline. One row per state change, note or finding link.
+ *
+ * A case is only defensible if the record shows who moved it, when, from what
+ * to what, and why. Free-text notes live here too, so a reviewer reads one
+ * ordered account rather than assembling it from three places. Notes are never
+ * shown to the subject of a case or to anyone outside platform security.
+ */
+export const securityCaseActivity = pgTable(
+  'security_case_activity',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    caseId: uuid('case_id')
+      .notNull()
+      .references(() => securityCases.id, { onDelete: 'cascade' }),
+    kind: securityCaseActivityKind('kind').notNull(),
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    fromStatus: securityCaseStatus('from_status'),
+    toStatus: securityCaseStatus('to_status'),
+    /** Required for every kind except a plain note. */
+    note: text('note'),
+    /** Structured detail (severity before/after, assignee, finding id). Bounded. */
+    metadata: jsonb('metadata')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('security_case_activity_case_idx').on(t.caseId, t.createdAt),
+    check(
+      'security_case_activity_note_length',
+      sql`${t.note} is null or length(${t.note}) <= 4000`,
+    ),
+    check(
+      'security_case_activity_status_pair',
+      sql`(${t.kind} in ('status_change', 'resolution')
+          and ${t.fromStatus} is not null and ${t.toStatus} is not null)
+        or (${t.kind} not in ('status_change', 'resolution')
+          and ${t.fromStatus} is null and ${t.toStatus} is null)`,
+    ),
+    check(
+      'security_case_activity_metadata_bounded',
+      sql`octet_length(${t.metadata}::text) <= 4096`,
     ),
   ],
 );
@@ -256,6 +323,12 @@ export const riskFindings = pgTable(
     check(
       'risk_findings_review_note_length',
       sql`${t.reviewNote} is null or length(${t.reviewNote}) <= 1000`,
+    ),
+    // A finding names one subject. Two subjects would let one review decision
+    // apply to a person and an organisation that the evidence never joined.
+    check(
+      'risk_findings_single_subject',
+      sql`num_nonnulls(${t.subjectUserId}, ${t.subjectOrganisationId}, ${t.subjectIntegrationId}) <= 1`,
     ),
   ],
 );
@@ -337,6 +410,7 @@ export type RiskFinding = typeof riskFindings.$inferSelect;
 export type RiskFindingEvidence = typeof riskFindingEvidence.$inferSelect;
 export type SecurityPolicy = typeof securityPolicies.$inferSelect;
 export type SecurityCase = typeof securityCases.$inferSelect;
+export type SecurityCaseActivity = typeof securityCaseActivity.$inferSelect;
 export type {
   RiskLevel,
   RiskReviewStatus,

@@ -18,6 +18,10 @@ export function canReadSecurity(actor: Actor): boolean {
   return canPlatform(actor.platformRole, 'platform.security.read');
 }
 
+export function canWriteSecurity(actor: Actor): boolean {
+  return canPlatform(actor.platformRole, 'platform.security.manage');
+}
+
 export function assertSecurityRead(actor: Actor): void {
   if (!canReadSecurity(actor)) {
     throw new AuthorisationError(DENIED);
@@ -25,7 +29,7 @@ export function assertSecurityRead(actor: Actor): void {
 }
 
 export function assertSecurityManage(actor: Actor): void {
-  if (!canPlatform(actor.platformRole, 'platform.security.manage')) {
+  if (!canWriteSecurity(actor)) {
     throw new AuthorisationError(DENIED);
   }
 }

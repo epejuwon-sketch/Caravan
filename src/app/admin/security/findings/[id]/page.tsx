@@ -15,7 +15,7 @@ import {
   reviewStatusLabel,
   trustLabel,
 } from '@/modules/olaji/labels';
-import { getFinding } from '@/modules/olaji/risk';
+import { getFinding, listFindingReviewHistory } from '@/modules/olaji/risk';
 import { getDb } from '@/server/db/client';
 
 export const metadata: Metadata = { title: 'Security finding' };
@@ -54,7 +54,8 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
   const [detail, csrfToken] = await Promise.all([getFinding(db, id), getCsrfToken()]);
   if (!detail) notFound();
 
-  const { finding, evidence } = detail;
+  const { finding, evidence, caseReference } = detail;
+  const history = await listFindingReviewHistory(db, finding.id);
 
   return (
     <div className="container-page space-y-8 py-10">
@@ -182,19 +183,51 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
       </FormSection>
 
       <FormSection
+        title="Review history"
+        description="Read from the audit trail: who reviewed this finding, when, and what they decided. Nothing here can be edited."
+      >
+        {history.length === 0 ? (
+          <p className="text-sm text-muted">
+            No review decision has been recorded yet. OLAJI raised this finding; a person has not
+            examined it.
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {history.map((entry, index) => (
+              <li
+                key={`${entry.action}-${entry.createdAt.toISOString()}-${index}`}
+                className="border-l border-line pl-4"
+              >
+                <p className="text-xs text-muted">
+                  {entry.createdAt.toISOString().replace('T', ' ').slice(0, 16)} UTC ·{' '}
+                  {entry.actorEmail ?? 'System'}
+                </p>
+                <p className="mt-1 text-sm text-cream">{entry.action}</p>
+                {Object.keys(entry.metadata).length > 0 ? (
+                  <code className="mt-1 block max-w-full overflow-x-auto text-xs text-muted">
+                    {JSON.stringify(entry.metadata)}
+                  </code>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </FormSection>
+
+      <FormSection
         title="Investigation case"
         description="Gather this finding with others under one enquiry. Opening a case records that a person is looking; it does not restrict the subject."
       >
         {finding.caseId ? (
           <p className="text-sm text-muted-strong">
-            This finding is already part of a case.{' '}
+            This finding is part of case{' '}
             <Link
-              href="/admin/security/cases"
-              className="text-gold-300 underline-offset-4 hover:underline"
+              href={`/admin/security/cases/${finding.caseId}`}
+              className="font-mono text-gold-300 underline-offset-4 hover:underline"
             >
-              See cases
+              {caseReference ?? 'open the case'}
             </Link>
-            .
+            . Status and notes live on the case.
           </p>
         ) : (
           <OpenCaseForm

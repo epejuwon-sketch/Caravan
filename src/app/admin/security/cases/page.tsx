@@ -9,8 +9,10 @@ import { FormSection } from '@/components/ui/field';
 import { loadViewer } from '@/modules/identity/current-user';
 import type { RiskLevel, SecurityCaseStatus } from '@/server/db/schema/enums';
 import { canReadSecurity } from '@/modules/olaji/admin';
-import { caseStatusCounts, listCases } from '@/modules/olaji/cases';
+import { caseStatusCounts } from '@/modules/olaji/cases';
+import { listCaseQueue, unassignedCaseCount } from '@/modules/olaji/case-workflow';
 import { caseStatusLabel, levelLabel } from '@/modules/olaji/labels';
+import type { SecurityCaseStatus as CaseStatus } from '@/server/db/schema/enums';
 import { getDb } from '@/server/db/client';
 
 export const metadata: Metadata = { title: 'Investigation cases' };
@@ -32,7 +34,22 @@ const STATUS_ORDER: SecurityCaseStatus[] = [
   'closed',
 ];
 
-export default async function SecurityCasesPage() {
+function parseStatus(value: string | undefined): CaseStatus | undefined {
+  const statuses: readonly CaseStatus[] = [
+    'open',
+    'triaged',
+    'investigating',
+    'resolved',
+    'closed',
+  ];
+  return statuses.find((status) => status === value);
+}
+
+export default async function SecurityCasesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
   const viewer = await loadViewer();
   if (viewer.status === 'unconfigured')
     return <ConfigurationNotice feature="Investigation cases" />;
@@ -53,8 +70,15 @@ export default async function SecurityCasesPage() {
     );
   }
 
+  const { status: statusParam } = await searchParams;
+  const status = parseStatus(statusParam);
+
   const db = getDb();
-  const [cases, counts] = await Promise.all([listCases(db, { limit: 25 }), caseStatusCounts(db)]);
+  const [cases, counts, unassigned] = await Promise.all([
+    listCaseQueue(db, { status, limit: 50 }),
+    caseStatusCounts(db),
+    unassignedCaseCount(db),
+  ]);
 
   return (
     <div className="container-page space-y-8 py-10">
@@ -70,11 +94,12 @@ export default async function SecurityCasesPage() {
         <p className="eyebrow">Platform · OLAJI</p>
         <h1 className="font-display text-3xl text-cream">Investigation cases</h1>
         <p className="max-w-3xl text-sm leading-relaxed text-muted">
-          A case groups findings that belong to one enquiry. Opening a case records that a person is
-          looking; it does not restrict the subject, notify them, or decide anything. The wider
-          incident workflow is not built yet, so cases open and stay open until that milestone
-          arrives.
+          A case groups findings that belong to one enquiry and carries the work on them:
+          assignment, triage, severity, notes, findings, resolution and closure. Every move is on
+          the case timeline and in the audit trail. None of it restricts the subject or notifies
+          them.
         </p>
+        <p className="text-xs text-muted">{formatCount(unassigned)} case(s) awaiting assignment.</p>
       </header>
 
       <MetricGrid>
@@ -88,14 +113,50 @@ export default async function SecurityCasesPage() {
         ))}
       </MetricGrid>
 
+      <nav aria-label="Filter cases by status" className="flex flex-wrap gap-2">
+        <Link
+          href="/admin/security/cases"
+          aria-current={status ? undefined : 'page'}
+          className={
+            status
+              ? 'rounded-sm border border-line px-3 py-1 text-xs text-muted-strong hover:border-gold-500/60'
+              : 'rounded-sm border border-gold-500/60 bg-gold-500/10 px-3 py-1 text-xs text-gold-200'
+          }
+        >
+          All
+        </Link>
+        {STATUS_ORDER.map((entry) => (
+          <Link
+            key={entry}
+            href={`/admin/security/cases?status=${entry}`}
+            aria-current={status === entry ? 'page' : undefined}
+            className={
+              status === entry
+                ? 'rounded-sm border border-gold-500/60 bg-gold-500/10 px-3 py-1 text-xs text-gold-200'
+                : 'rounded-sm border border-line px-3 py-1 text-xs text-muted-strong hover:border-gold-500/60'
+            }
+          >
+            {caseStatusLabel(entry)}
+          </Link>
+        ))}
+      </nav>
+
       <FormSection
         title="Cases"
         description="Newest first. A case with no findings is a placeholder for an enquiry someone has started."
       >
         {cases.length === 0 ? (
           <EmptyState
-            title="No investigation cases"
-            description="Cases are opened deliberately from a finding when an enquiry is warranted. None has been opened, which is the expected state when no finding needs one."
+            title={
+              status
+                ? `No ${caseStatusLabel(status).toLowerCase()} cases`
+                : 'No investigation cases'
+            }
+            description={
+              status
+                ? 'No case is in that state. Clear the filter to see every case.'
+                : 'Cases are opened deliberately from a finding when an enquiry is warranted. None has been opened, which is the expected state when no finding needs one.'
+            }
           />
         ) : (
           <div className="overflow-x-auto">
@@ -113,6 +174,9 @@ export default async function SecurityCasesPage() {
                     Severity
                   </th>
                   <th scope="col" className="py-2 font-medium">
+                    Assignee
+                  </th>
+                  <th scope="col" className="py-2 font-medium">
                     Status
                   </th>
                   <th scope="col" className="py-2 text-right font-medium">
@@ -124,10 +188,20 @@ export default async function SecurityCasesPage() {
                 {cases.map((entry) => (
                   <tr key={entry.id} className="border-b border-line/60 align-top">
                     <td className="py-2 font-mono text-xs whitespace-nowrap text-muted-strong">
-                      {entry.reference}
+                      <Link
+                        href={`/admin/security/cases/${entry.id}`}
+                        className="text-gold-300 underline-offset-4 hover:underline"
+                      >
+                        {entry.reference}
+                      </Link>
                     </td>
                     <td className="py-2 text-cream">
-                      {entry.title}
+                      <Link
+                        href={`/admin/security/cases/${entry.id}`}
+                        className="underline-offset-4 hover:underline"
+                      >
+                        {entry.title}
+                      </Link>
                       <span className="block text-xs text-muted">
                         Opened {entry.openedAt.toISOString().slice(0, 10)}
                       </span>
@@ -138,6 +212,9 @@ export default async function SecurityCasesPage() {
                       </Badge>
                     </td>
                     <td className="py-2 text-muted-strong">{caseStatusLabel(entry.status)}</td>
+                    <td className="py-2 text-xs text-muted">
+                      {entry.assignedToEmail ?? 'Unassigned'}
+                    </td>
                     <td className="py-2 text-right text-cream">
                       {formatCount(entry.findingCount)}
                     </td>

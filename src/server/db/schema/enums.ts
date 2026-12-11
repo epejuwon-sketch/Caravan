@@ -565,6 +565,24 @@ export const securityCaseStatus = pgEnum('security_case_status', [
   'closed',
 ]);
 
+/**
+ * What a case timeline entry records. Notes are free text from a reviewer;
+ * every other kind is written by the workflow itself, so the timeline cannot
+ * silently lose a state change.
+ */
+export const securityCaseActivityKind = pgEnum('security_case_activity_kind', [
+  'opened',
+  'note',
+  'status_change',
+  'assignment',
+  'severity_change',
+  'finding_linked',
+  'finding_unlinked',
+  'resolution',
+]);
+
+export type SecurityCaseActivityKind = (typeof securityCaseActivityKind.enumValues)[number];
+
 export type SecurityEventCategory = (typeof securityEventCategory.enumValues)[number];
 export type SecurityEventTrust = (typeof securityEventTrust.enumValues)[number];
 export type SecurityProcessingStatus = (typeof securityProcessingStatus.enumValues)[number];

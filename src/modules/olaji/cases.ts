@@ -2,23 +2,20 @@ import { randomInt } from 'node:crypto';
 import { count, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { recordAuditEvent } from '@/modules/audit/audit';
-import { riskFindings, securityCases } from '@/server/db/schema';
+import { riskFindings, securityCaseActivity, securityCases } from '@/server/db/schema';
 import type { RiskLevel, SecurityCaseStatus } from '@/server/db/schema/enums';
 import type { AppDatabase } from '@/server/db/types';
 import type { Actor } from '@/modules/identity/permissions';
 import { assertSecurityManage } from './access';
 
 /**
- * Investigation case foundation.
+ * Opening an investigation case.
  *
  * A case gathers findings that belong to one enquiry so they can be worked
- * together. Opening one is the only operation in this milestone, and it changes
- * nothing about the subject's access: it records that a person is looking.
- *
- * The workflow (triage, assignment, closure, evidence requests) belongs to the
- * incident response milestone. Adding a status column now, without the
- * transitions that give it meaning, would be a decorative field, so cases open
- * as `open` and the rest is deliberately absent.
+ * together. Opening one changes nothing about the subject's access: it records
+ * that a person is looking. The rest of the workflow — assignment, triage,
+ * severity, notes, resolution, closure and reopening — lives in
+ * `case-workflow.ts`, which owns every state transition and its record.
  */
 
 export const caseInputSchema = z.object({
@@ -76,10 +73,11 @@ export async function openCase(
 
   const now = input.now ?? new Date();
   const findingIds = parsed.data.findingIds;
+  let severity: RiskLevel = 'informational';
 
   if (findingIds.length > 0) {
     const found = await db
-      .select({ id: riskFindings.id })
+      .select({ id: riskFindings.id, level: riskFindings.level })
       .from(riskFindings)
       .where(inArray(riskFindings.id, findingIds));
     if (found.length !== findingIds.length) {
@@ -89,6 +87,7 @@ export async function openCase(
         message: 'One or more of those findings no longer exists.',
       };
     }
+    severity = highestLevel(found.map((row) => row.level));
   }
 
   for (let attempt = 0; attempt < MAX_REFERENCE_ATTEMPTS; attempt += 1) {
@@ -102,7 +101,7 @@ export async function openCase(
           title: parsed.data.title,
           summary: parsed.data.summary ?? null,
           status: 'open',
-          severity: severityFor(input.findingIds?.length ?? 0),
+          severity,
           openedByUserId: input.actor.userId,
           openedAt: now,
         })
@@ -118,6 +117,14 @@ export async function openCase(
           .set({ caseId, updatedAt: now })
           .where(inArray(riskFindings.id, findingIds));
       }
+
+      await tx.insert(securityCaseActivity).values({
+        caseId,
+        kind: 'opened',
+        actorUserId: input.actor.userId,
+        note: parsed.data.summary ?? null,
+        metadata: { findings: findingIds.length, severity },
+      });
 
       await recordAuditEvent(tx, {
         actorType: 'user',
@@ -141,12 +148,24 @@ export async function openCase(
   };
 }
 
+const LEVEL_ORDER: Record<RiskLevel, number> = {
+  informational: 0,
+  low: 1,
+  medium: 2,
+  high: 3,
+  critical: 4,
+};
+
 /**
  * A case inherits the highest level among its findings, so the queue can be
- * sorted. A case opened without findings is informational until one is added.
+ * sorted by what is actually inside it. A case opened without findings is
+ * informational until one is added.
  */
-function severityFor(findingCount: number): RiskLevel {
-  return findingCount > 0 ? 'medium' : 'informational';
+function highestLevel(levels: readonly RiskLevel[]): RiskLevel {
+  return levels.reduce<RiskLevel>(
+    (worst, level) => (LEVEL_ORDER[level] > LEVEL_ORDER[worst] ? level : worst),
+    'informational',
+  );
 }
 
 export type CaseSummary = {

@@ -2,11 +2,19 @@
 
 import { useActionState } from 'react';
 import {
+  caseAssignAction,
+  caseAttachFindingAction,
+  caseDetachFindingAction,
+  caseNoteAction,
+  caseSeverityAction,
+  caseTransitionAction,
   openSecurityCaseAction,
   processSecurityQueueAction,
   reviewFindingAction,
 } from '@/app/actions/security-actions';
-import { Field, HiddenInput, TextareaField } from '@/components/ui/field';
+import { Field, HiddenInput, SelectField, TextareaField } from '@/components/ui/field';
+import { caseStatusLabel, levelLabel } from '@/modules/olaji/labels';
+import type { RiskLevel, SecurityCaseStatus } from '@/server/db/schema/enums';
 import { FormStatus } from '@/components/ui/form-status';
 import { SubmitButton } from '@/components/ui/submit-button';
 import type { ActionResult } from '@/modules/identity/current-user';
@@ -59,6 +67,7 @@ export function FindingReviewForm({
       ) : (
         <>
           <TextareaField
+            id="review-note"
             label="Review note"
             name="note"
             rows={3}
@@ -132,6 +141,227 @@ export function OpenCaseForm({
       />
       <SubmitButton variant="secondary" pendingLabel="Opening…">
         Open investigation case
+      </SubmitButton>
+    </form>
+  );
+}
+
+/* --------------------------------------------------------- case workflow */
+
+const LEVELS: readonly RiskLevel[] = ['informational', 'low', 'medium', 'high', 'critical'];
+
+/**
+ * Only the moves the state machine allows are offered. The service re-checks
+ * the transition, so a hand-crafted form post cannot skip a step.
+ */
+export function CaseTransitionForm({
+  csrfToken,
+  caseId,
+  allowed,
+}: {
+  csrfToken: string;
+  caseId: string;
+  allowed: readonly SecurityCaseStatus[];
+}) {
+  const [state, action] = useActionState(caseTransitionAction, IDLE);
+
+  if (allowed.length === 0) {
+    return <p className="text-sm text-muted">This case is closed and cannot move further.</p>;
+  }
+
+  return (
+    <form action={action} className="space-y-4">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="caseId" value={caseId} />
+      <FormStatus state={state} />
+      <SelectField
+        label="Move to"
+        name="to"
+        options={allowed.map((status) => ({ value: status, label: caseStatusLabel(status) }))}
+        hint="Resolving or closing needs a written reason; reopening does too."
+      />
+      <TextareaField
+        id="transition-note"
+        label="Status change reason"
+        name="note"
+        rows={3}
+        maxLength={4000}
+        hint="What changed and why. Stored on the case timeline and in the audit trail."
+      />
+      <SubmitButton pendingLabel="Recording…">Record status change</SubmitButton>
+    </form>
+  );
+}
+
+export function CaseAssignForm({
+  csrfToken,
+  caseId,
+  staff,
+  currentAssignee,
+}: {
+  csrfToken: string;
+  caseId: string;
+  staff: readonly { id: string; email: string }[];
+  currentAssignee: string | null;
+}) {
+  const [state, action] = useActionState(caseAssignAction, IDLE);
+
+  return (
+    <form action={action} className="space-y-4">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="caseId" value={caseId} />
+      <FormStatus state={state} />
+      <SelectField
+        label="Assignee"
+        name="assigneeUserId"
+        defaultValue={currentAssignee ?? ''}
+        options={[
+          { value: '', label: 'Unassigned' },
+          ...staff.map((person) => ({ value: person.id, label: person.email })),
+        ]}
+        hint="Only staff who can read security records are listed."
+      />
+      <TextareaField
+        id="assignment-note"
+        label="Assignment reason"
+        name="note"
+        rows={2}
+        maxLength={4000}
+        hint="Why this person, or why the case is going back to the queue."
+      />
+      <SubmitButton variant="secondary" pendingLabel="Assigning…">
+        Update assignment
+      </SubmitButton>
+    </form>
+  );
+}
+
+export function CaseSeverityForm({
+  csrfToken,
+  caseId,
+  current,
+}: {
+  csrfToken: string;
+  caseId: string;
+  current: RiskLevel;
+}) {
+  const [state, action] = useActionState(caseSeverityAction, IDLE);
+
+  return (
+    <form action={action} className="space-y-4">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="caseId" value={caseId} />
+      <FormStatus state={state} />
+      <SelectField
+        label="Severity"
+        name="severity"
+        defaultValue={current}
+        options={LEVELS.map((level) => ({ value: level, label: levelLabel(level) }))}
+        hint="Severity describes potential impact, not certainty. Confidence lives on each finding."
+      />
+      <TextareaField
+        id="severity-note"
+        label="Severity reason"
+        name="note"
+        rows={2}
+        maxLength={4000}
+        hint="Why the severity changed."
+      />
+      <SubmitButton variant="secondary" pendingLabel="Saving…">
+        Update severity
+      </SubmitButton>
+    </form>
+  );
+}
+
+export function CaseNoteForm({ csrfToken, caseId }: { csrfToken: string; caseId: string }) {
+  const [state, action] = useActionState(caseNoteAction, IDLE);
+
+  return (
+    <form action={action} className="space-y-4">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="caseId" value={caseId} />
+      <FormStatus state={state} />
+      <TextareaField
+        label="Investigation note"
+        name="body"
+        rows={4}
+        maxLength={4000}
+        hint="Visible to platform security staff only. Never shown to the subject of the case."
+      />
+      <SubmitButton variant="secondary" pendingLabel="Adding…">
+        Add note
+      </SubmitButton>
+    </form>
+  );
+}
+
+export function AttachFindingForm({
+  csrfToken,
+  caseId,
+  findings,
+}: {
+  csrfToken: string;
+  caseId: string;
+  findings: readonly { id: string; signalType: string; level: RiskLevel }[];
+}) {
+  const [state, action] = useActionState(caseAttachFindingAction, IDLE);
+
+  if (findings.length === 0) {
+    return <p className="text-sm text-muted">No unattached findings are available to add.</p>;
+  }
+
+  return (
+    <form action={action} className="space-y-4">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="caseId" value={caseId} />
+      <FormStatus state={state} />
+      <SelectField
+        label="Finding"
+        name="findingId"
+        options={findings.map((finding) => ({
+          value: finding.id,
+          label: `${levelLabel(finding.level)} · ${finding.signalType.replace(/_/g, ' ')}`,
+        }))}
+        hint="Attaching a more serious finding raises the case severity; it never lowers it."
+      />
+      <SubmitButton variant="secondary" pendingLabel="Attaching…">
+        Attach finding
+      </SubmitButton>
+    </form>
+  );
+}
+
+export function DetachFindingForm({
+  csrfToken,
+  caseId,
+  findingId,
+}: {
+  csrfToken: string;
+  caseId: string;
+  findingId: string;
+}) {
+  const [state, action] = useActionState(caseDetachFindingAction, IDLE);
+
+  return (
+    <form action={action} className="space-y-2">
+      <HiddenInput name="csrfToken" value={csrfToken} />
+      <HiddenInput name="caseId" value={caseId} />
+      <HiddenInput name="findingId" value={findingId} />
+      <FormStatus state={state} />
+      <label htmlFor={`detach-note-${findingId}`} className="block text-xs text-muted">
+        Why is this finding leaving the case?
+      </label>
+      <input
+        id={`detach-note-${findingId}`}
+        name="note"
+        required
+        minLength={10}
+        maxLength={4000}
+        className="w-full rounded-sm border border-line bg-ink-900 px-3 py-2 text-sm text-cream"
+      />
+      <SubmitButton variant="secondary" pendingLabel="Removing…">
+        Remove from case
       </SubmitButton>
     </form>
   );

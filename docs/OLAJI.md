@@ -94,9 +94,22 @@ so a reviewer always reads the same record the system saw.
 
 ### `security_cases` — an enquiry
 
-`reference` (`OLAJI-######`, unique), title, summary, status, severity, opener, assignee, timestamps.
-A closure check keeps `closed_at` consistent with `resolved`/`closed`. Only creation is implemented
-this milestone; the workflow arrives with the response milestone.
+`reference` (`OLAJI-######`, unique), title, summary, status, severity, opener, assignee, timestamps,
+`resolution`. Checks keep the row internally consistent: `closed_at` is set exactly for
+`resolved`/`closed`; a closing status must carry a `resolution` of 10–4000 characters; an assignee
+and `assigned_at` are set or cleared together. Opening a case takes its severity from the highest
+level among the findings attached to it.
+
+### `security_case_activity` — the investigation timeline
+
+One append-only row per move: `opened`, `note`, `status_change`, `assignment`, `severity_change`,
+`finding_linked`, `finding_unlinked`, `resolution`. A `status_change` or `resolution` row carries
+`from_status`/`to_status`; a check enforces that pairing, and another bounds the free-text note and
+the `metadata` blob. Rows are never updated or deleted except by deleting the case itself.
+
+The timeline exists because a case is only defensible if the record shows who moved it, when, from
+what, to what and why. It is written in the same transaction as the change it describes, so the two
+cannot diverge.
 
 ## 3. Event vocabulary
 
@@ -220,12 +233,46 @@ restriction grant without escalation.
 
 - `reviewFinding` requires `platform.security.manage`, a note of at least 10 characters, and records
   who decided, when, and what they concluded. A closed finding refuses to be overwritten.
-- `openCase` requires the same permission, links findings to the case and writes
-  `security.case.opened`. It changes nothing about the subject's access.
+- `openCase` requires the same permission, links findings to the case, records an `opened` activity
+  row and writes `security.case.opened`. It changes nothing about the subject's access.
 - Authorisation is enforced **inside** the services (`src/modules/olaji/access.ts`), not only in the
   page or the action, so a future API route cannot skip it.
 - `platform.security.read` and `platform.security.manage` are granted to platform `owner` and
   `admin`. Reviewers and members have neither.
+
+## 8a. The investigation workflow
+
+`src/modules/olaji/case-workflow.ts` owns every move a case can make. The transitions are a table,
+not an if-chain:
+
+| From            | To                                   |
+| --------------- | ------------------------------------ |
+| `open`          | `triaged`, `investigating`, `closed` |
+| `triaged`       | `investigating`, `closed`            |
+| `investigating` | `resolved`, `closed`                 |
+| `resolved`      | `closed`, `investigating`            |
+| `closed`        | `investigating`                      |
+
+Every move needs a reason of at least 10 characters. Resolving or closing stores it as the case
+`resolution`; reopening clears `closed_at` and `resolution` but leaves the earlier decision on the
+timeline, because the case is no longer decided and the record of the first conclusion still
+matters.
+
+- `assignCase` accepts only an active user who holds `platform.security.read`; assigning work to
+  someone who cannot open the case is refused rather than silently granted.
+- `updateCaseSeverity` records the previous and new level in the activity metadata.
+- `attachFindingToCase` raises the case to a more serious finding and never lowers it;
+  `detachFindingFromCase` requires a written reason.
+- `addCaseNote` stores the text on the timeline only. The audit event records that a note exists
+  and how long it is, never its content.
+- Every path writes exactly one activity row and one audit event (`security.case.*`) naming the
+  actor and the previous and new state.
+- `assertSecurityManage` runs inside each service, so a member who obtains a case id cannot move it
+  by calling the action directly. Tests assert the refusal, not just the happy path.
+
+Nothing in the workflow restricts a subject, notifies them, or decides that anything improper
+happened. Closing a case records a conclusion; acting on it remains an identity-module operation
+with its own permission and audit.
 
 ## 9. Retention and purge
 
@@ -239,7 +286,8 @@ their processing rows and evidence links. The dashboard reports what is due; it 
 | ------------------------------- | ------------------------------------------------------------------------------------ |
 | `/admin/security`               | Overview: counts, intake/evaluation control, findings, activity, failures, retention |
 | `/admin/security/findings/[id]` | One finding: explanation, policy, evidence, review, case                             |
-| `/admin/security/cases`         | Cases with status counts                                                             |
+| `/admin/security/cases`         | Queue with status filters, assignee and an unassigned count                          |
+| `/admin/security/cases/[id]`    | One case: findings, status, assignment, severity, notes and the full timeline        |
 
 Every figure is a live query. Empty states say what an empty result means; there are no sample
 numbers, sparklines or security scores. Labels come from `src/modules/olaji/labels.ts`, so no raw
@@ -249,7 +297,8 @@ enum key reaches the page.
 
 - No automated response: nothing suspends, restricts or notifies a subject.
 - No AURIELA involvement in security decisions, and no AI scoring of people.
-- No case workflow beyond creation (triage, assignment, closure arrive later).
+- No automated response and no evidence-request workflow with the subject.
+- No cross-case linking, no bulk case actions and no SLA timers.
 - No anomaly detection, no baselining, no behavioural profiling.
 - No outbound alerting (email, Slack, webhook); there is no sender in CARAVAN yet.
 - No per-organisation security console for organisation admins.
@@ -264,3 +313,12 @@ enum key reaches the page.
 - `tests/integration/olaji.test.ts` — intake idempotency and rollback, rejection paths, audit
   translation and re-sync, evaluation and evidence, subject separation, failure recovery, retention
   purge and cascade, permission refusals, review and case flows, dashboard reads, tenant scoping.
+- `tests/unit/olaji-detection.test.ts` — the translation table may only name actions the
+  application emits, rules may only watch admitted types in their own category, every shipped
+  policy is used and none may restrict, and the transition table never allows a jump or a no-op.
+- `tests/integration/olaji-investigation.test.ts` — the new audit actions translate with actor and
+  organisation intact; recovery, document, organisation and integration rules count per subject;
+  a second pass creates nothing; the case walks from open to closed and back; a member is refused;
+  notes never reach the audit trail.
+- `tests/e2e/olaji.spec.ts` — staff work a case from finding to closure in the browser, filter the
+  queue, and use the case page at phone width without horizontal overflow.

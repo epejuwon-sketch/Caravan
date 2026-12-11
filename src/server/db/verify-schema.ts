@@ -56,6 +56,7 @@ const EXPECTED_TABLES = [
   'risk_finding_evidence',
   'risk_findings',
   'saved_opportunities',
+  'security_case_activity',
   'security_cases',
   'security_event_processing',
   'security_events',
@@ -97,6 +98,8 @@ const EXPECTED_INDEXES = [
   'risk_findings_subject_user_idx',
   'risk_finding_evidence_event_idx',
   'security_events_retention_idx',
+  'security_case_activity_case_idx',
+  'security_cases_assignee_idx',
 ];
 
 async function main(): Promise<void> {

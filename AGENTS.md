@@ -545,13 +545,41 @@ E2E_DATABASE_URL="postgresql://..." npm run test:e2e
     as generated.
   - Untrusted metadata is data: it is redacted, size-bounded and stored. Never feed an event's
     metadata into a prompt, a shell or a query.
+- OLAJI milestone 2 complete (of 8): the investigation workflow. `security_case_activity` is the
+  append-only timeline; `case-workflow.ts` owns every move (transition, assignment, severity, note,
+  finding attach/detach); `/admin/security/cases` is a filterable queue and
+  `/admin/security/cases/[id]` is the working surface. Conventions future work must keep:
+  - **One writer for case state.** `src/modules/olaji/case-workflow.ts` is the only place that sets
+    `status`, `severity`, `assigned_to_user_id`, `assigned_at`, `closed_at` or `resolution`.
+    `CASE_TRANSITIONS` is the state machine: add a move there or not at all. Do not write those
+    columns from a page, an action or a future API route.
+  - **Change and record commit together.** Every mutation appends one `security_case_activity` row
+    and one `security.case.*` audit event in the same transaction (`appendActivity`). A state change
+    with no timeline entry is the gap an investigation cannot afford.
+  - **A closing status needs a resolution.** `resolved`/`closed` require 10–4000 characters, stored
+    as `resolution`; reopening clears `resolution` and `closed_at` but leaves the earlier decision
+    on the timeline. The database checks `closed_at` and `assigned_at` consistency, so do not set
+    one without the other.
+  - **An assignee must already be able to read the case.** `assignCase` refuses an inactive user or
+    one without `platform.security.read`. Never assign work as a way to grant access.
+  - **Notes are timeline-only.** `addCaseNote` writes the text to `security_case_activity`; the
+    audit event records that a note exists and its length, never its content. Never render a note
+    to a subject, an organisation or a public page.
+  - **Severity can be corrected, not erased.** `updateCaseSeverity` needs a written reason and
+    records the previous and new level; attaching a finding may raise a case and never lower it.
+  - **Investigation is not enforcement.** No case action restricts, suspends, deletes or notifies.
+    Acting on a conclusion stays in the identity module with its own guard and audit.
+  - **One id per field on a page.** Several case forms share the field name `note`, so each
+    `TextareaField` gets an explicit `id` (`review-note`, `transition-note`, `assignment-note`,
+    `severity-note`). Duplicate ids break label association for screen readers and for `getByLabel`
+    in tests. Do the same for any new form that shares a field name with another form on the page.
 
 - Deliberately absent until they are genuinely available: live payments (`LIVE_MODE_SUPPORTED` is
   false), an email provider, an AURIELA provider, a malware scanner, object storage, hosted CI, and
   any A.E. deployment. Report them as absent, never as pending or "coming soon".
 - Deliberately absent until their OLAJI milestones: automated response (suspension, restriction,
-  step-up verification), the case workflow beyond creation, anomaly detection and baselining,
-  outbound security alerting, and a per-organisation security console.
+  step-up verification), anomaly detection and baselining, outbound security alerting,
+  cross-case linking and SLA timers, and a per-organisation security console.
 - Deliberately absent until their milestones: live payments, an A.E. deployment actually connected,
   outbound webhooks, OAuth client-credentials, refresh tokens.
 

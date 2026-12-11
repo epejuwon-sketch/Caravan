@@ -367,12 +367,23 @@ produced it, and the human review decision. Unique `finding_key` makes re-evalua
 `risk_finding_evidence` joins a finding to the events behind it, unique on `(finding_id, event_id)`.
 Deleting an event cascades the link away; the finding survives with its explanation.
 
-`security_cases` groups findings under one enquiry with a unique `OLAJI-######` reference and a
-closure-consistency check. Only creation is implemented in this milestone.
+`risk_findings` carries at most one subject: a `num_nonnulls(subject_user_id, subject_organisation_id,
+subject_integration_id) <= 1` check stops a finding from applying one review decision to a person and
+an organisation the evidence never joined.
+
+`security_cases` groups findings under one enquiry with a unique `OLAJI-######` reference, an
+assignee, and a `resolution` required by any closing status. Checks keep `closed_at` and
+`assigned_at` consistent with their flags, so a closed case always says why and an assigned case
+always says when.
+
+`security_case_activity` is the append-only investigation timeline: `opened`, `note`,
+`status_change`, `assignment`, `severity_change`, `finding_linked`, `finding_unlinked`, `resolution`.
+Each row names the actor, the previous and new status where relevant, a bounded note and a bounded
+metadata blob. It cascades away only with its case.
 
 Ownership and deletion: security rows belong to the platform, not to a user or organisation. They
 are never exposed through a user-facing API, and they are deleted only by retention purge (events)
-or never (findings and cases, which are the decision record). `organisation_id` on an event scopes
+or never (findings, cases and their timelines, which are the decision record). `organisation_id` on an event scopes
 it to a tenant for later organisation-level reporting but does not grant that tenant access today.
 
 ## 9. Conventions

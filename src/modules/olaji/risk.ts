@@ -2,10 +2,13 @@ import { and, count, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import { recordAuditEvent } from '@/modules/audit/audit';
 import {
+  auditEvents,
   riskFindingEvidence,
   riskFindings,
+  securityCases,
   securityEvents,
   securityPolicies,
+  users,
 } from '@/server/db/schema';
 import type {
   RiskLevel,
@@ -38,15 +41,31 @@ import {
  * subject and the window bucket.
  */
 
-/** What a rule watches, and which column identifies the subject. */
+/**
+ * What a rule watches, and which column identifies the subject.
+ *
+ * A rule may count more than one admitted event type when they describe the
+ * same behaviour from different angles (a password reset and an address
+ * verification are both recovery attempts). Every type must sit in the rule's
+ * category, which a test enforces, so a rule cannot quietly widen the
+ * vocabulary it observes.
+ */
+export type RiskSubject = 'user' | 'organisation' | 'integration';
+
 export type RiskRule = {
   readonly signalType: string;
   readonly policy: SecurityPolicyDefinition;
-  readonly category: string;
-  readonly type: string;
-  readonly subject: 'user' | 'integration';
+  readonly category: SecurityEventCategory;
+  readonly types: readonly string[];
+  readonly subject: RiskSubject;
   readonly describe: (context: { observedCount: number; windowMinutes: number }) => string;
 };
+
+const SUBJECT_COLUMN = {
+  user: securityEvents.actorUserId,
+  organisation: securityEvents.organisationId,
+  integration: securityEvents.actorIntegrationId,
+} as const;
 
 function policyFor(key: string): SecurityPolicyDefinition {
   const policy = policyDefinition(key);
@@ -59,7 +78,7 @@ export const RISK_RULES: readonly RiskRule[] = [
     signalType: 'repeated_failed_sign_in',
     policy: policyFor('olaji.auth.failed_sign_in_pressure'),
     category: 'identity',
-    type: 'identity.sign_in_failed',
+    types: ['identity.sign_in_failed'],
     subject: 'user',
     describe: ({ observedCount, windowMinutes }) =>
       `${observedCount} failed sign-in attempts were recorded for this account within ${windowMinutes} minutes. ` +
@@ -70,12 +89,100 @@ export const RISK_RULES: readonly RiskRule[] = [
     signalType: 'repeated_denied_integration_request',
     policy: policyFor('olaji.integration.denied_request_pressure'),
     category: 'integration',
-    type: 'integration.request_denied',
+    types: ['integration.request_denied'],
     subject: 'integration',
     describe: ({ observedCount, windowMinutes }) =>
       `${observedCount} requests from this integration principal were refused at the API boundary within ${windowMinutes} minutes. ` +
       'A misconfigured client retries in exactly this way; so does a caller probing for a scope it was not granted. ' +
       'Review the principal and its recent activity before concluding either.',
+  },
+  {
+    signalType: 'repeated_account_recovery_request',
+    policy: policyFor('olaji.identity.recovery_request_pressure'),
+    category: 'identity',
+    types: ['identity.password_reset_requested', 'identity.email_verification_requested'],
+    subject: 'user',
+    describe: ({ observedCount, windowMinutes }) =>
+      `${observedCount} account-recovery requests (password reset or address verification) were recorded for this account within ${windowMinutes} minutes. ` +
+      'Someone locked out of their own account requests a reset more than once; a person trying to reach an inbox they do not own does too. ' +
+      'Confirm with the account holder before treating this as anything more than pressure.',
+  },
+  {
+    signalType: 'repeated_application_deletion',
+    policy: policyFor('olaji.application.removal_pressure'),
+    category: 'application',
+    types: ['application.deleted'],
+    subject: 'user',
+    describe: ({ observedCount, windowMinutes }) =>
+      `${observedCount} applications were deleted by this account within ${windowMinutes} minutes. ` +
+      'Withdrawing an application and starting again is allowed; the same sequence can also be used to escape a review that was going badly. ' +
+      'Check what the deleted applications contained and whether any had been reviewed.',
+  },
+  {
+    signalType: 'repeated_document_replacement',
+    policy: policyFor('olaji.document.replacement_pressure'),
+    category: 'document',
+    types: ['document.updated', 'document.deleted'],
+    subject: 'user',
+    describe: ({ observedCount, windowMinutes }) =>
+      `${observedCount} document updates or deletions were recorded for this account within ${windowMinutes} minutes. ` +
+      'Correcting an upload, or replacing a scan a reviewer asked to be clearer, produces the same count. ' +
+      'This rule never inspects document contents; it counts recorded changes only.',
+  },
+  {
+    signalType: 'repeated_document_access_denial',
+    policy: policyFor('olaji.document.access_denial_pressure'),
+    category: 'document',
+    types: ['document.access_denied'],
+    subject: 'user',
+    describe: ({ observedCount, windowMinutes }) =>
+      `${observedCount} attempts to open documents belonging to another account or organisation were refused within ${windowMinutes} minutes. ` +
+      'A stale link on a shared device explains one refusal; repeated refusals against documents that exist suggest someone is testing identifiers. ' +
+      'No document was read in any of these attempts, or they would not have been refused.',
+  },
+  {
+    signalType: 'repeated_organisation_ownership_change',
+    policy: policyFor('olaji.organisation.ownership_churn'),
+    category: 'account',
+    types: ['account.ownership_transferred'],
+    subject: 'organisation',
+    describe: ({ observedCount, windowMinutes }) =>
+      `Ownership of this organisation changed ${observedCount} times within ${windowMinutes} minutes. ` +
+      'A planned handover happens once and is documented; repeated transfers in a short period are consistent with a dispute or a compromised owner account. ' +
+      'Speak to the named owners before drawing a conclusion.',
+  },
+  {
+    signalType: 'repeated_organisation_privilege_change',
+    policy: policyFor('olaji.organisation.privilege_churn'),
+    category: 'account',
+    types: ['account.member_role_changed', 'account.member_removed'],
+    subject: 'organisation',
+    describe: ({ observedCount, windowMinutes }) =>
+      `${observedCount} role changes or member removals were recorded for this organisation within ${windowMinutes} minutes. ` +
+      'Setting up a team produces this in one sitting; so does a member quietly granting themselves a stronger role. ' +
+      'Read the individual changes, not just the count.',
+  },
+  {
+    signalType: 'repeated_payment_webhook_rejection',
+    policy: policyFor('olaji.payment.webhook_rejection_pressure'),
+    category: 'payment',
+    types: ['payment.webhook_rejected'],
+    subject: 'organisation',
+    describe: ({ observedCount, windowMinutes }) =>
+      `${observedCount} payment-provider webhooks were refused for this organisation within ${windowMinutes} minutes. ` +
+      'A rotated signing secret or a misconfigured endpoint explains a run of refusals; so does a forged callback trying to settle a payment. ' +
+      'No entitlement or balance was changed by any refused webhook.',
+  },
+  {
+    signalType: 'repeated_integration_payload_mismatch',
+    policy: policyFor('olaji.integration.payload_tampering'),
+    category: 'integration',
+    types: ['integration.action_tampered'],
+    subject: 'integration',
+    describe: ({ observedCount, windowMinutes }) =>
+      `${observedCount} integration requests failed signature or payload verification within ${windowMinutes} minutes. ` +
+      'A client that re-serialises its body produces this innocently; an attempt to alter an approved action produces it deliberately. ' +
+      'The request was refused either way; review the client before re-enabling it.',
   },
 ];
 
@@ -157,14 +264,15 @@ export async function runRiskEvaluation(
 
   for (const event of events) {
     const rule = RISK_RULES.find(
-      (candidate) => candidate.category === event.category && candidate.type === event.type,
+      (candidate) => candidate.category === event.category && candidate.types.includes(event.type),
     );
-    const subjectId =
-      rule?.subject === 'user'
+    const subjectId = rule
+      ? rule.subject === 'user'
         ? event.actorUserId
-        : rule?.subject === 'integration'
-          ? event.actorIntegrationId
-          : null;
+        : rule.subject === 'organisation'
+          ? event.organisationId
+          : event.actorIntegrationId
+      : null;
 
     if (!rule || !subjectId) {
       unattributed.push(event.id);
@@ -211,15 +319,14 @@ export async function runRiskEvaluation(
 
 async function evaluateGroup(db: AppDatabase, group: SubjectGroup, now: Date): Promise<boolean> {
   const windowStart = new Date(now.getTime() - group.rule.policy.windowMinutes * 60 * 1000);
-  const subjectColumn =
-    group.rule.subject === 'user' ? securityEvents.actorUserId : securityEvents.actorIntegrationId;
+  const subjectColumn = SUBJECT_COLUMN[group.rule.subject];
 
   const [totals] = await db
     .select({ total: count() })
     .from(securityEvents)
     .where(
       and(
-        eq(securityEvents.type, group.rule.type),
+        inArray(securityEvents.type, [...group.rule.types]),
         eq(subjectColumn, group.subjectId),
         gte(securityEvents.occurredAt, windowStart),
         lte(securityEvents.occurredAt, now),
@@ -232,13 +339,14 @@ async function evaluateGroup(db: AppDatabase, group: SubjectGroup, now: Date): P
   const evidenceRows = await db
     .select({
       id: securityEvents.id,
+      type: securityEvents.type,
       occurredAt: securityEvents.occurredAt,
       trust: securityEvents.trust,
     })
     .from(securityEvents)
     .where(
       and(
-        eq(securityEvents.type, group.rule.type),
+        inArray(securityEvents.type, [...group.rule.types]),
         eq(subjectColumn, group.subjectId),
         gte(securityEvents.occurredAt, windowStart),
         lte(securityEvents.occurredAt, now),
@@ -277,6 +385,7 @@ async function evaluateGroup(db: AppDatabase, group: SubjectGroup, now: Date): P
         confidence: decision.confidence,
         explanation,
         subjectUserId: group.rule.subject === 'user' ? group.subjectId : null,
+        subjectOrganisationId: group.rule.subject === 'organisation' ? group.subjectId : null,
         subjectIntegrationId: group.rule.subject === 'integration' ? group.subjectId : null,
         policyKey: decision.policyKey,
         policyVersion: decision.policyVersion,
@@ -295,7 +404,7 @@ async function evaluateGroup(db: AppDatabase, group: SubjectGroup, now: Date): P
           evidenceRows.map((row) => ({
             findingId,
             eventId: row.id,
-            note: `${group.rule.type} observed at ${row.occurredAt.toISOString()}`,
+            note: `${row.type} observed at ${row.occurredAt.toISOString()}`,
           })),
         )
         .onConflictDoNothing();
@@ -313,10 +422,12 @@ async function evaluateGroup(db: AppDatabase, group: SubjectGroup, now: Date): P
         actorType: 'system',
         actorUserId: group.rule.subject === 'user' ? group.subjectId : null,
         actorIntegrationId: group.rule.subject === 'integration' ? group.subjectId : null,
+        organisationId: group.rule.subject === 'organisation' ? group.subjectId : null,
         sourceModule: 'olaji.risk',
         trust: 'derived',
         metadata: {
           signalType: group.rule.signalType,
+          observedTypes: group.rule.types,
           observedCount,
           level: decision.level,
           policyKey: decision.policyKey,
@@ -517,10 +628,46 @@ export type FindingEvidenceRow = {
   metadata: Record<string, unknown>;
 };
 
+export type FindingAuditRow = {
+  action: string;
+  createdAt: Date;
+  actorEmail: string | null;
+  metadata: Record<string, unknown>;
+};
+
+/**
+ * The finding's own history, read from the audit trail rather than duplicated.
+ * Every review decision already writes there, so the page shows the same record
+ * an auditor would find.
+ */
+export async function listFindingReviewHistory(
+  db: AppDatabase,
+  findingId: string,
+  options: { limit?: number } = {},
+): Promise<FindingAuditRow[]> {
+  const limit = Math.min(Math.max(options.limit ?? 20, 1), 100);
+  return db
+    .select({
+      action: auditEvents.action,
+      createdAt: auditEvents.createdAt,
+      actorEmail: users.email,
+      metadata: auditEvents.metadata,
+    })
+    .from(auditEvents)
+    .leftJoin(users, eq(users.id, auditEvents.actorUserId))
+    .where(and(eq(auditEvents.entityType, 'risk_finding'), eq(auditEvents.entityId, findingId)))
+    .orderBy(desc(auditEvents.createdAt))
+    .limit(limit);
+}
+
 export async function getFinding(
   db: AppDatabase,
   findingId: string,
-): Promise<{ finding: FindingSummary; evidence: FindingEvidenceRow[] } | null> {
+): Promise<{
+  finding: FindingSummary;
+  evidence: FindingEvidenceRow[];
+  caseReference: string | null;
+} | null> {
   const [row] = await db
     .select(FINDING_COLUMNS)
     .from(riskFindings)
@@ -529,7 +676,7 @@ export async function getFinding(
 
   if (!row) return null;
 
-  const [counts, evidence] = await Promise.all([
+  const [counts, evidence, caseRow] = await Promise.all([
     evidenceCounts(db, [row.id]),
     db
       .select({
@@ -547,9 +694,20 @@ export async function getFinding(
       .where(eq(riskFindingEvidence.findingId, findingId))
       .orderBy(desc(securityEvents.occurredAt))
       .limit(MAX_EVIDENCE),
+    row.caseId
+      ? db
+          .select({ reference: securityCases.reference })
+          .from(securityCases)
+          .where(eq(securityCases.id, row.caseId))
+          .limit(1)
+      : Promise.resolve([]),
   ]);
 
-  return { finding: { ...row, evidenceCount: counts.get(row.id) ?? 0 }, evidence };
+  return {
+    finding: { ...row, evidenceCount: counts.get(row.id) ?? 0 },
+    evidence,
+    caseReference: caseRow[0]?.reference ?? null,
+  };
 }
 
 export type LevelCounts = Record<RiskLevel, number>;

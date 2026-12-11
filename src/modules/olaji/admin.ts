@@ -1,9 +1,19 @@
 import { recordAuditEvent } from '@/modules/audit/audit';
 import type { Actor } from '@/modules/identity/permissions';
 import { consumeRateLimit, RATE_LIMITS, retryAfterMessage } from '@/modules/identity/rate-limit';
+import type { SecurityCaseStatus, RiskLevel } from '@/server/db/schema/enums';
 import type { AppDatabase } from '@/server/db/types';
 import { assertSecurityManage } from './access';
 import { openCase, type OpenCaseResult } from './cases';
+import {
+  addCaseNote,
+  assignCase,
+  attachFindingToCase,
+  detachFindingFromCase,
+  transitionCase,
+  updateCaseSeverity,
+  type CaseOutcome,
+} from './case-workflow';
 import { syncSecurityEventsFromAudit, type AuditSyncReport } from './from-audit';
 import {
   reviewFinding,
@@ -21,7 +31,12 @@ import {
  * entry point, not of the data.
  */
 
-export { assertSecurityManage, assertSecurityRead, canReadSecurity } from './access';
+export {
+  assertSecurityManage,
+  assertSecurityRead,
+  canReadSecurity,
+  canWriteSecurity,
+} from './access';
 
 export type ProcessOutcome =
   | {
@@ -127,4 +142,76 @@ export async function createSecurityCase(
   }
 
   return openCase(db, { ...input, now });
+}
+
+/**
+ * Every case mutation passes through here: authorisation, then a shared write
+ * budget, then the service that owns the transition. Rate limiting lives at the
+ * entry point so a stuck page cannot write a hundred timeline entries, while the
+ * service keeps its own guard for any future caller.
+ */
+async function caseWrite<T extends { ok: boolean }>(
+  db: AppDatabase,
+  actor: Actor,
+  now: Date,
+  run: () => Promise<T>,
+): Promise<T | { ok: false; code: 'rate_limited'; message: string }> {
+  assertSecurityManage(actor);
+
+  const limit = await consumeRateLimit(db, RATE_LIMITS.securityAdminWrite, `user:${actor.userId}`, {
+    now,
+  });
+  if (!limit.allowed) {
+    return { ok: false, code: 'rate_limited', message: retryAfterMessage(limit) };
+  }
+
+  return run();
+}
+
+export function recordCaseAssignment(
+  db: AppDatabase,
+  input: { actor: Actor; caseId: string; assigneeUserId: string | null; note: string; now?: Date },
+): Promise<CaseOutcome | { ok: false; code: 'rate_limited'; message: string }> {
+  const now = input.now ?? new Date();
+  return caseWrite(db, input.actor, now, () => assignCase(db, { ...input, now }));
+}
+
+export function recordCaseTransition(
+  db: AppDatabase,
+  input: { actor: Actor; caseId: string; to: SecurityCaseStatus; note: string; now?: Date },
+): Promise<CaseOutcome | { ok: false; code: 'rate_limited'; message: string }> {
+  const now = input.now ?? new Date();
+  return caseWrite(db, input.actor, now, () => transitionCase(db, { ...input, now }));
+}
+
+export function recordCaseSeverity(
+  db: AppDatabase,
+  input: { actor: Actor; caseId: string; severity: RiskLevel; note: string; now?: Date },
+): Promise<CaseOutcome | { ok: false; code: 'rate_limited'; message: string }> {
+  const now = input.now ?? new Date();
+  return caseWrite(db, input.actor, now, () => updateCaseSeverity(db, { ...input, now }));
+}
+
+export function recordCaseNote(
+  db: AppDatabase,
+  input: { actor: Actor; caseId: string; body: string; now?: Date },
+): Promise<CaseOutcome | { ok: false; code: 'rate_limited'; message: string }> {
+  const now = input.now ?? new Date();
+  return caseWrite(db, input.actor, now, () => addCaseNote(db, { ...input, now }));
+}
+
+export function recordCaseFindingAttach(
+  db: AppDatabase,
+  input: { actor: Actor; caseId: string; findingId: string; note?: string; now?: Date },
+): Promise<CaseOutcome | { ok: false; code: 'rate_limited'; message: string }> {
+  const now = input.now ?? new Date();
+  return caseWrite(db, input.actor, now, () => attachFindingToCase(db, { ...input, now }));
+}
+
+export function recordCaseFindingDetach(
+  db: AppDatabase,
+  input: { actor: Actor; caseId: string; findingId: string; note: string; now?: Date },
+): Promise<CaseOutcome | { ok: false; code: 'rate_limited'; message: string }> {
+  const now = input.now ?? new Date();
+  return caseWrite(db, input.actor, now, () => detachFindingFromCase(db, { ...input, now }));
 }

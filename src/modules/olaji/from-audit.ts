@@ -45,11 +45,18 @@ export const AUDIT_EVENT_MAP: Readonly<Record<string, Mapping>> = {
     type: 'identity.password_reset_completed',
   },
   'identity.email_verified': { category: 'identity', type: 'identity.email_verified' },
+  'identity.email_verification_requested': {
+    category: 'identity',
+    type: 'identity.email_verification_requested',
+  },
   'identity.profile_updated': { category: 'identity', type: 'identity.profile_updated' },
 
   // Account and organisation access
   'identity.account_status_changed': { category: 'account', type: 'account.status_changed' },
   'identity.account_deactivated': { category: 'account', type: 'account.deactivated' },
+  'organisation.created': { category: 'account', type: 'account.organisation_created' },
+  'organisation.updated': { category: 'account', type: 'account.organisation_updated' },
+  'organisation.member_left': { category: 'account', type: 'account.member_left' },
   'organisation.member_role_changed': {
     category: 'account',
     type: 'account.member_role_changed',
@@ -82,15 +89,46 @@ export const AUDIT_EVENT_MAP: Readonly<Record<string, Mapping>> = {
   },
   'review.completed': { category: 'application', type: 'application.review_completed' },
   'review.reopened': { category: 'application', type: 'application.review_reopened' },
+  'review.reviewer_assigned': {
+    category: 'application',
+    type: 'application.reviewer_assigned',
+  },
+  'review.reviewer_removed': {
+    category: 'application',
+    type: 'application.reviewer_removed',
+  },
+  'review.information_requested': {
+    category: 'application',
+    type: 'application.information_requested',
+  },
 
   // Opportunity and provider integrity
+  'opportunity.created': { category: 'opportunity', type: 'opportunity.created' },
   'opportunity.published': { category: 'opportunity', type: 'opportunity.published' },
+  'opportunity.submitted': { category: 'opportunity', type: 'opportunity.submitted' },
+  'opportunity.revalidation_due': {
+    category: 'opportunity',
+    type: 'opportunity.revalidation_due',
+  },
+  'opportunity.expired': { category: 'opportunity', type: 'opportunity.expired' },
   'opportunity.verified': { category: 'opportunity', type: 'opportunity.verified' },
   'opportunity.withdrawn': { category: 'opportunity', type: 'opportunity.withdrawn' },
   'opportunity.rejected': { category: 'opportunity', type: 'opportunity.rejected' },
   'provider.verification.submitted': {
     category: 'opportunity',
     type: 'opportunity.provider_verification_submitted',
+  },
+  'provider.programme.created': {
+    category: 'opportunity',
+    type: 'opportunity.programme_created',
+  },
+  'provider.programme.submitted': {
+    category: 'opportunity',
+    type: 'opportunity.programme_submitted',
+  },
+  'provider.programme.withdrawn': {
+    category: 'opportunity',
+    type: 'opportunity.programme_withdrawn',
   },
 
   // Documents
@@ -99,14 +137,26 @@ export const AUDIT_EVENT_MAP: Readonly<Record<string, Mapping>> = {
   'document.deleted': { category: 'document', type: 'document.deleted' },
   'document.archived': { category: 'document', type: 'document.archived' },
   'document.linked': { category: 'document', type: 'document.linked' },
+  // Written by the download route itself when a live document is refused.
+  'document.access_denied': { category: 'document', type: 'document.access_denied' },
 
   // Payments
   'billing.payment.verified': { category: 'payment', type: 'payment.verified' },
+  'billing.checkout.started': { category: 'payment', type: 'payment.checkout_started' },
   'billing.checkout.failed': { category: 'payment', type: 'payment.checkout_failed' },
   'billing.webhook.rejected': { category: 'payment', type: 'payment.webhook_rejected' },
+  'billing.subscription.plan_change_scheduled': {
+    category: 'payment',
+    type: 'payment.subscription_plan_change_scheduled',
+  },
+  'billing.subscription.cancellation_reverted': {
+    category: 'payment',
+    type: 'payment.subscription_cancellation_reverted',
+  },
 
   // Integration boundary
   'integration.request.denied': { category: 'integration', type: 'integration.request_denied' },
+  'integration.action.failed': { category: 'integration', type: 'integration.action_failed' },
   'integration.action.tampered': { category: 'integration', type: 'integration.action_tampered' },
   'integration.action.rejected_agent': {
     category: 'integration',
@@ -114,6 +164,8 @@ export const AUDIT_EVENT_MAP: Readonly<Record<string, Mapping>> = {
   },
   'integration.action.proposed': { category: 'integration', type: 'integration.action_proposed' },
   'integration.action.executed': { category: 'integration', type: 'integration.action_executed' },
+  'integration.client.created': { category: 'integration', type: 'integration.client_created' },
+  'integration.client.resumed': { category: 'integration', type: 'integration.client_resumed' },
   'integration.client.suspended': {
     category: 'integration',
     type: 'integration.client_suspended',

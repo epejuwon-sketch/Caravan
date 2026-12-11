@@ -244,8 +244,10 @@ export function evaluatePolicy(
  * Policies known to this build. A finding records the key and version that
  * produced it, so adding a version here never rewrites an earlier decision.
  *
- * Both policies describe pressure, not intent: a burst of failed sign-ins is a
- * fact about a window, and it may equally be a person mistyping a password.
+ * Every policy describes pressure, not intent: a burst of failed sign-ins is a
+ * fact about a window, and it may equally be a person mistyping a password. The
+ * descriptions name the benign explanation for the same pattern, because a
+ * reviewer's first question is always "what else looks like this?".
  */
 export const POLICY_DEFINITIONS: readonly SecurityPolicyDefinition[] = [
   {
@@ -275,6 +277,124 @@ export const POLICY_DEFINITIONS: readonly SecurityPolicyDefinition[] = [
       { minEvents: 3, level: 'low', severity: 2, confidence: 60 },
       { minEvents: 10, level: 'medium', severity: 3, confidence: 75 },
       { minEvents: 25, level: 'high', severity: 4, confidence: 85 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.identity.recovery_request_pressure',
+    version: 1,
+    name: 'Repeated account recovery requests',
+    description:
+      'Several password-reset or address-verification requests for one account in a day. A person locked out of their own account produces this pattern, and so does someone trying to take it over.',
+    mayRestrict: false,
+    windowMinutes: 24 * 60,
+    thresholds: [
+      { minEvents: 3, level: 'low', severity: 2, confidence: 60 },
+      { minEvents: 6, level: 'medium', severity: 3, confidence: 75 },
+      { minEvents: 10, level: 'high', severity: 4, confidence: 85 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.application.removal_pressure',
+    version: 1,
+    name: 'Repeated application deletion',
+    description:
+      'Several applications deleted by one account in a day. Withdrawing one application is normal; repeatedly deleting and resubmitting can reset a review that was going badly.',
+    mayRestrict: false,
+    windowMinutes: 24 * 60,
+    thresholds: [
+      { minEvents: 2, level: 'low', severity: 2, confidence: 60 },
+      { minEvents: 4, level: 'medium', severity: 3, confidence: 75 },
+      { minEvents: 6, level: 'high', severity: 4, confidence: 85 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.document.replacement_pressure',
+    version: 1,
+    name: 'Repeated document replacement',
+    description:
+      'Many document updates or deletions by one account in a day. Applicants correct uploads, and a reviewer asking for a clearer scan produces the same count, so the severity stays low.',
+    mayRestrict: false,
+    windowMinutes: 24 * 60,
+    thresholds: [
+      { minEvents: 5, level: 'low', severity: 2, confidence: 55 },
+      { minEvents: 10, level: 'medium', severity: 3, confidence: 70 },
+      { minEvents: 20, level: 'high', severity: 3, confidence: 80 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.document.access_denial_pressure',
+    version: 1,
+    name: 'Repeated refused document access',
+    description:
+      'Several refusals to open documents that exist but belong to another account or organisation. A stale bookmark or a shared device explains one; a run of them is worth reading.',
+    mayRestrict: false,
+    windowMinutes: 24 * 60,
+    thresholds: [
+      { minEvents: 3, level: 'low', severity: 2, confidence: 65 },
+      { minEvents: 6, level: 'medium', severity: 3, confidence: 80 },
+      { minEvents: 12, level: 'high', severity: 4, confidence: 90 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.organisation.ownership_churn',
+    version: 1,
+    name: 'Repeated organisation ownership transfer',
+    description:
+      'Ownership of one organisation transferred more than once in a month. A genuine handover happens once; repetition can indicate a disputed takeover or a compromised owner account.',
+    mayRestrict: false,
+    windowMinutes: 30 * 24 * 60,
+    thresholds: [
+      { minEvents: 2, level: 'medium', severity: 4, confidence: 70 },
+      { minEvents: 3, level: 'high', severity: 4, confidence: 80 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.organisation.privilege_churn',
+    version: 1,
+    name: 'Repeated organisation role changes',
+    description:
+      'Several role changes or member removals in one organisation within a day. Reorganising a team produces this, and so does someone quietly escalating their own access.',
+    mayRestrict: false,
+    windowMinutes: 24 * 60,
+    thresholds: [
+      { minEvents: 5, level: 'low', severity: 2, confidence: 55 },
+      { minEvents: 10, level: 'medium', severity: 3, confidence: 70 },
+      { minEvents: 20, level: 'high', severity: 4, confidence: 80 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.payment.webhook_rejection_pressure',
+    version: 1,
+    name: 'Repeated rejected payment webhook',
+    description:
+      'Several provider webhooks refused for one organisation in a day. A rotated secret or a misconfigured endpoint explains it; so does a forged callback attempting to settle a payment.',
+    mayRestrict: false,
+    windowMinutes: 24 * 60,
+    thresholds: [
+      { minEvents: 3, level: 'low', severity: 2, confidence: 60 },
+      { minEvents: 6, level: 'medium', severity: 3, confidence: 75 },
+      { minEvents: 12, level: 'high', severity: 4, confidence: 85 },
+    ],
+    maxOutcome: 'escalate',
+  },
+  {
+    key: 'olaji.integration.payload_tampering',
+    version: 1,
+    name: 'Integration request payload mismatch',
+    description:
+      'A signed integration request whose body did not match its signature, or a proposed action altered after approval. A client bug can cause one; the rule still asks for a human read.',
+    mayRestrict: false,
+    windowMinutes: 24 * 60,
+    thresholds: [
+      { minEvents: 1, level: 'medium', severity: 4, confidence: 75 },
+      { minEvents: 3, level: 'high', severity: 5, confidence: 90 },
     ],
     maxOutcome: 'escalate',
   },
