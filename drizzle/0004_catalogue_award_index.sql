@@ -1,0 +1,1 @@
+CREATE INDEX "opportunities_public_award_idx" ON "opportunities" USING btree ((coalesce("amount_fixed", "amount_max", "amount_min")) desc nulls last, "published_at" desc nulls last) WHERE publication_status = 'published' and deleted_at is null;

@@ -1,0 +1,42 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# next.js
+/.next/
+/out/
+next-env.d.ts.bak
+
+# testing
+/coverage/
+/playwright-report/
+/test-results/
+/blob-report/
+/playwright/.cache/
+
+# production
+/build
+/dist
+
+# environment
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# tooling
+*.tsbuildinfo
+.eslintcache
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# local database artifacts
+*.sqlite
+*.sqlite3
+.drizzle/
+
+# local document storage
+/.storage/
