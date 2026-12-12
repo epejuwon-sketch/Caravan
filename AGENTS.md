@@ -918,14 +918,36 @@ null` already produces — instead of aborting a whole queue pass. Never widen a
     browser from a plan table.
   - **No anonymous turns.** Signed out, the panel explains why and offers sign-in plus the free
     catalogue. A turn must be charged to someone.
-  - **Unavailable means no composer.** When the provider is unconfigured, unsupported or missing a
-    key, the panel states the reason and links to the catalogue; it does not render a disabled form
-    or a sample answer.
+  - **Unavailable means catalogue search, not a disabled form.** When the provider is unconfigured,
+    unsupported or missing a key, the panel states the reason and keeps the composer: a question is
+    answered from the published catalogue, labelled `Catalogue search`, and charges no turn. Never
+    render a sample answer, and never hide a capability that still works.
   - **The launcher only exists while the panel is closed**, so restoring focus after Escape has to
     happen in the `open === false` effect (after the re-render), not in the click handler. A
     `launcherRef.current?.focus()` inside `close()` silently targets `null`.
   - **It is hidden where it would duplicate.** `/auriela*` already is the assistant; the account
     routes are forms. Both are excluded in the mount component.
+- Commercial launch, milestone 5 (AURIELA natural-language recommendations) complete. See
+  `docs/AURIELA.md`. Conventions future work must keep:
+  - **Parse first, model second.** `deriveSearchIntent` turns the question into structured filters
+    before retrieval, and `recommendOpportunities` ranks the records deterministically. The same
+    question must always produce the same list; never let the model choose or reorder records.
+  - **A stated bound is only a bound when it is unambiguous.** No currency, no filter (there is no FX
+    layer). A bare amount with no direction word ("₦5m grants") is not a bound. A deadline window is
+    capped at 365 days. The word "us" is never the United States.
+  - **Sector and stage are preferences, not filters.** They reorder the list and appear in the
+    reasons; they must never remove a record the applicant could otherwise apply for.
+  - **Statuses say "appears".** `appears_eligible`, `appears_ineligible` and
+    `insufficient_information` come from the eligibility engine over a self-reported profile. The
+    model receives the ranking and requirement labels only — never profile values — and no answer
+    may present a status as a funding decision.
+  - **No profile means catalogue basis.** A missing profile, matching switched off, or a refused
+    organisation read is reported as `profileState`, and every card then says eligibility was not
+    assessed. A refusal must degrade to a real search, not to an error page.
+  - **A catalogue answer is free and labelled.** No provider means no charge and `mode: 'catalogue'`;
+    the answer states in its own words that no AI explanation was generated.
+  - **Recommendations are sources.** `validateAnswer` counts every recommendation as a referenced
+    record, so the card list and the citation list can never disagree.
 - Deliberately absent until they are genuinely available: live payments (`LIVE_MODE_SUPPORTED` is
   false), an email provider, an AURIELA provider, a malware scanner, object storage, hosted CI, and
   any A.E. deployment. Report them as absent, never as pending or "coming soon".

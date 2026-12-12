@@ -95,6 +95,12 @@ milestone 10.
 conversation and message persistence with audit rows, per-user rate limits and honest unavailability.
 See `docs/AURIELA.md`.
 
+Commercial launch 05 extends the same module rather than replacing it: natural-language search now
+reads a deadline window, an award bound (only with a stated currency), a sector and a business stage;
+each retrieved record is assessed by the existing eligibility engine and ranked deterministically,
+with the status, reasons and unmet requirement labels shown on the card; and when no provider is
+configured the assistant answers from the catalogue with an explicit label instead of refusing.
+
 ### 7 — Eligibility matching and personalised recommendations (complete)
 
 Applicant profiles for people and organisations, each private to its scope and switchable for

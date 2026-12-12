@@ -104,6 +104,14 @@ validated against that single record by `validateAnswer`.
 When no provider is configured, the match page says so and shows the deterministic breakdown, which
 does not depend on an AI provider at all.
 
+AURIELA also calls the engine directly (`recommendOpportunities` in
+`src/modules/auriela/recommendations.ts`) when a question is about finding funding: the same
+evaluation, mapped to `appears_eligible`, `appears_ineligible` or `insufficient_information` and
+ranked deterministically. `MatchFilters` gained multi-value `fundingTypes`/`countryCodes`, a category
+filter, `closesWithinDays` and `amountFloor`/`amountCeiling`, all supplied by the question and never
+invented. The status is a decision aid: it says what the engine could check, not whether funding
+will be awarded.
+
 ## Interface
 
 | Route                           | Purpose                                                                                                                              |

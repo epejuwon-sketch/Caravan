@@ -3,7 +3,7 @@ import type { Actor } from '@/modules/identity/permissions';
 import { consumeRateLimit, RATE_LIMITS, retryAfterMessage } from '@/modules/identity/rate-limit';
 import { recordAuditEvent } from '@/modules/audit/audit';
 import { aurielaAllowance, resolvePlanContexts } from '@/modules/billing/allowances';
-import { consumeUsage, releaseUsage } from '@/modules/billing/usage';
+import { consumeUsage, releaseUsage, usageSnapshot } from '@/modules/billing/usage';
 import {
   AURIELA_LIMITS,
   getAurielaAvailability,
@@ -15,11 +15,9 @@ import {
   type MatchContext,
 } from './contract';
 import { readAurielaConfig } from './config';
-import {
-  retrieveOpportunities,
-  retrieveOpportunityRecord,
-  type RetrievalOutcome,
-} from './retrieval';
+import { retrieveOpportunityRecord, type RetrievalOutcome } from './retrieval';
+import { recommendOpportunities, type RecommendationOutcome } from './recommendations';
+import { buildCatalogueAnswer } from './catalogue-answer';
 import {
   appendAssistantMessage,
   appendUserMessage,
@@ -30,6 +28,7 @@ import {
   type ConversationMessage,
 } from './conversations';
 import { renderAnswerText, validateAnswer } from './answer';
+import type { RecommendationContext } from './contract';
 
 export type ChatFailureCode =
   | 'invalid_input'
@@ -133,20 +132,31 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
     );
   }
 
-  let activeProvider: FundingIntelligenceProvider;
+  // A question pinned to one record (a match explanation, an application, a
+  // review or a provider account) needs a model. A free catalogue question does
+  // not: without a provider it still returns real records, marked as a search.
+  const catalogueFallback =
+    !input.matchContext &&
+    !input.applicationContext &&
+    !input.reviewContext &&
+    !input.providerContext;
+
+  let activeProvider: FundingIntelligenceProvider | null = null;
 
   if (input.provider) {
     activeProvider = input.provider;
   } else {
     const availability = input.availability ?? getAurielaAvailability();
-    if (!availability.available) {
+    if (availability.available) {
+      const resolved = readAurielaConfig();
+      if (resolved.ok) {
+        activeProvider = resolved.provider;
+      } else if (!catalogueFallback) {
+        return failure(resolved.reason, unavailableMessage(resolved.reason));
+      }
+    } else if (!catalogueFallback) {
       return failure(availability.reason, unavailableMessage(availability.reason));
     }
-    const resolved = readAurielaConfig();
-    if (!resolved.ok) {
-      return failure(resolved.reason, unavailableMessage(resolved.reason));
-    }
-    activeProvider = resolved.provider;
   }
 
   const limit = await consumeRateLimit(input.db, RATE_LIMITS.aurielaMessage, input.actor.userId, {
@@ -203,9 +213,38 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
     now,
   });
 
-  // The turn is reserved before the provider is called, so two simultaneous
-  // questions cannot both take the last turn of the allowance. It is given back
-  // if the provider fails: a failed call is not a turn used.
+  const pinnedOpportunityId =
+    input.matchContext?.opportunityId ?? input.applicationContext?.opportunityId;
+
+  // Retrieval runs before the allowance is touched. A catalogue search makes no
+  // provider call, so it must not cost a turn; the reservation below still
+  // happens before the provider is called, so two simultaneous questions cannot
+  // both take the last turn of the allowance.
+  const plan: RecommendationOutcome | null = pinnedOpportunityId
+    ? null
+    : await recommendOpportunities(input.db, {
+        actor: input.actor,
+        question,
+        organisationId: input.organisationId ?? null,
+        now,
+      });
+
+  const retrieval: RetrievalOutcome = plan
+    ? {
+        records: plan.records,
+        matched: plan.matched,
+        intent: plan.intent,
+        strategy:
+          plan.strategy === 'clarification'
+            ? 'clarification'
+            : plan.strategy === 'no_match'
+              ? 'no_match'
+              : plan.basis,
+      }
+    : await retrieveForRecord(input.db, pinnedOpportunityId as string, now);
+
+  const answeredAt = new Date(now.getTime() + 1);
+
   const contexts = await resolvePlanContexts(input.db, {
     userId: input.actor.userId,
     organisationId: input.organisationId ?? null,
@@ -217,6 +256,47 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
     input.organisationId ?? null,
     now,
   );
+  if (!activeProvider) {
+    // No model is available, so CARAVAN answers from its own search. Nothing is
+    // simulated, no turn is charged, and the answer says so in its own words.
+    const answer = buildCatalogueAnswer(plan as RecommendationOutcome);
+
+    const message = await appendAssistantMessage(input.db, {
+      conversationId,
+      content: renderAnswerText(answer),
+      answer,
+      provider: 'catalogue',
+      model: 'deterministic-search',
+      latencyMs: 0,
+      usage: {},
+      now: answeredAt,
+    });
+
+    await recordAuditEvent(input.db, {
+      actorType: 'user',
+      actorUserId: input.actor.userId,
+      action: 'auriela.catalogue_answer',
+      entityType: 'auriela_conversation',
+      entityId: conversationId,
+      metadata: {
+        mode: 'catalogue',
+        retrievalStrategy: retrieval.strategy,
+        profileState: plan?.profileState ?? 'no_profile',
+        basis: plan?.basis ?? 'catalogue',
+        recommendations: answer.recommendations?.map((item) => item.opportunityId) ?? [],
+      },
+      ipHash: input.ipHash ?? null,
+    });
+
+    return {
+      ok: true,
+      conversationId,
+      message,
+      retrieval,
+      allowance: await currentAllowanceUsage(input.db, allowance, now),
+    };
+  }
+
   const turnKey = `auriela:${userMessage.id}`;
   const reserved = await consumeUsage(input.db, {
     subject: allowance.subject,
@@ -258,12 +338,6 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
     );
   }
 
-  const pinnedOpportunityId =
-    input.matchContext?.opportunityId ?? input.applicationContext?.opportunityId;
-  const retrieval = pinnedOpportunityId
-    ? await retrieveForRecord(input.db, pinnedOpportunityId, now)
-    : await retrieveOpportunities(input.db, question, { now });
-
   const result = await activeProvider.answer(
     {
       userId: input.actor.userId,
@@ -279,6 +353,7 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
       applicationContext: input.applicationContext ?? null,
       reviewContext: input.reviewContext ?? null,
       providerContext: input.providerContext ?? null,
+      recommendations: toRecommendationContext(plan),
     },
   );
 
@@ -305,11 +380,13 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
     return failure(result.code, result.message, { conversationId });
   }
 
-  const answer = validateAnswer(result.answer, retrieval.records);
-
-  // The answer is written strictly after the question so a thread keeps its
-  // order even when both rows land in the same millisecond.
-  const answeredAt = new Date(now.getTime() + 1);
+  // The model's answer is re-validated against the retrieved set, and CARAVAN's
+  // own ranking is attached so the interface can render the same cards either
+  // way. The model never supplies a recommendation.
+  const answer = validateAnswer(
+    { ...result.answer, mode: 'ai', recommendations: plan?.recommendations ?? [] },
+    retrieval.records,
+  );
 
   const message = await appendAssistantMessage(input.db, {
     conversationId,
@@ -348,6 +425,58 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
     retrieval,
     allowance: { used: reserved.used, limit: reserved.limit },
   };
+}
+
+/**
+ * What the model is told about CARAVAN's ranking: labels, verdicts and reasons,
+ * never the applicant's profile values.
+ */
+function toRecommendationContext(plan: RecommendationOutcome | null): RecommendationContext | null {
+  if (!plan || plan.recommendations.length === 0) return null;
+
+  return {
+    basis: plan.basis,
+    profileState: plan.profileState,
+    appliedFilters: plan.appliedFilters,
+    items: plan.recommendations.map((recommendation) => ({
+      opportunityId: recommendation.opportunityId,
+      title: recommendation.title,
+      eligibility: recommendation.eligibility
+        ? {
+            status: recommendation.eligibility.status,
+            outcome: recommendation.eligibility.outcome,
+            score: recommendation.eligibility.score,
+            satisfied: recommendation.eligibility.satisfied,
+            unmet: recommendation.eligibility.unmet,
+            unknown: recommendation.eligibility.unknown,
+            needsReview: recommendation.eligibility.needsReview,
+            missingProfileFields: recommendation.eligibility.missingProfileFields,
+          }
+        : null,
+      reasons: recommendation.reasons,
+    })),
+  };
+}
+
+/** The allowance as the counter sees it, read without charging a turn. */
+async function currentAllowanceUsage(
+  db: AppDatabase,
+  allowance: {
+    subject: { type: 'user' | 'organisation'; id: string };
+    limit: number | null | undefined;
+    period: { start: Date; end: Date };
+  },
+  now: Date,
+): Promise<{ used: number; limit: number | null }> {
+  const snapshot = await usageSnapshot(db, {
+    subject: allowance.subject,
+    metric: 'auriela_turns',
+    limit: allowance.limit,
+    period: allowance.period,
+    now,
+  });
+
+  return { used: snapshot.used, limit: snapshot.limit === undefined ? 0 : snapshot.limit };
 }
 
 /**

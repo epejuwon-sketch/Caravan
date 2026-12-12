@@ -55,6 +55,7 @@ export type OpportunityListItem = {
   fundingModel: FundingModel | null;
   geographicScope: GeographicScope;
   countryName: string | null;
+  countryCode: string | null;
   regionName: string | null;
   closesAt: Date | null;
   deadlineTimezone: string | null;
@@ -140,6 +141,7 @@ const listSelection = {
   fundingModel: opportunities.fundingModel,
   geographicScope: opportunities.geographicScope,
   countryName: countries.name,
+  countryCode: opportunities.countryCode,
   regionName: regions.name,
   closesAt: opportunities.closesAt,
   deadlineTimezone: opportunities.deadlineTimezone,
@@ -154,7 +156,7 @@ const listSelection = {
  * range, else the only stated figure. NULL means "not stated", which is never
  * treated as zero.
  */
-const effectiveAmount = sql`coalesce(${opportunities.amountFixed}, ${opportunities.amountMax}, ${opportunities.amountMin})`;
+export const effectiveAmount = sql`coalesce(${opportunities.amountFixed}, ${opportunities.amountMax}, ${opportunities.amountMin})`;
 
 /**
  * Builds a typed array literal whose elements are bound parameters. Drizzle turns a

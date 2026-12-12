@@ -8,17 +8,17 @@ const REASONS: Record<
   provider_not_configured: {
     title: 'No AI provider configured',
     detail:
-      'This environment has no AURIELA provider configured, so AURIELA cannot answer. Nothing is simulated: the assistant stays off until a provider is set.',
+      'This environment has no AURIELA provider configured, so no AI explanation can be generated. A question still searches the published catalogue and returns real records; each answer states that it is a catalogue search. Nothing is simulated.',
   },
   provider_unsupported: {
     title: 'Configured provider is not supported',
     detail:
-      'The provider named in this environment is not implemented in this build. CARAVAN does not fall back to a different provider.',
+      'The provider named in this environment is not implemented in this build. CARAVAN does not fall back to a different provider; questions are answered by catalogue search only.',
   },
   credential_missing: {
     title: 'Provider credential missing',
     detail:
-      'A provider is selected but no credential is available to it. AURIELA stays off rather than answering unauthenticated.',
+      'A provider is selected but no credential is available to it. AURIELA does not answer unauthenticated; questions are answered by catalogue search only.',
   },
 };
 
@@ -45,7 +45,7 @@ export function ProviderStatus({ availability }: { availability: AurielaAvailabi
   return (
     <div className="rounded-sm border border-amber-700/50 bg-amber-500/5 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="warning">AURIELA unavailable</Badge>
+        <Badge variant="warning">AI explanation unavailable</Badge>
         <span className="text-sm text-cream">{reason.title}</span>
       </div>
       <p className="mt-1.5 text-xs text-muted">{reason.detail}</p>

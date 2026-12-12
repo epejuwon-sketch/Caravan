@@ -90,12 +90,7 @@ export default async function AurielaPage({
 
           <section className="rounded-sm border border-line bg-ink-900/60 p-5">
             <h2 className="mb-4 font-display text-xl text-cream">Start a conversation</h2>
-            <AurielaComposer
-              csrfToken={csrfToken}
-              disabled={!availability.available}
-              disabledReason="The question box is disabled because AURIELA has no working provider in this environment."
-              suggestions={SUGGESTIONS}
-            />
+            <AurielaComposer csrfToken={csrfToken} suggestions={SUGGESTIONS} />
           </section>
 
           <p className="text-xs text-muted">

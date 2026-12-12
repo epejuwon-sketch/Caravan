@@ -1,14 +1,15 @@
-import { and, asc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { AppDatabase } from '@/server/db/types';
 import {
   countries,
   eligibilityRequirements,
   fundingProviders,
   opportunities,
+  opportunityCategories,
   opportunitySources,
 } from '@/server/db/schema';
 import type { ApplicantType, FundingType } from '@/server/db/schema/enums';
-import { publicVisibilityConditions } from '@/modules/opportunities/repository';
+import { effectiveAmount, publicVisibilityConditions } from '@/modules/opportunities/repository';
 import { formatAmountRange } from '@/lib/money';
 import { AURIELA_LIMITS, type RetrievedRecord } from './contract';
 
@@ -19,13 +20,24 @@ export type RetrievalIntent = {
   applicantTypes: ApplicantType[];
 };
 
+/**
+ * Extra bounds AURIELA's intent parser can supply on top of the base intent. They
+ * live here as a structural extension so `retrieval.ts` does not depend on the
+ * parser, which depends on it.
+ */
+export type RetrievalOverrides = {
+  closesWithinDays?: number | null;
+  amountFloor?: { amount: string; currencyCode: string } | null;
+  amountCeiling?: { amount: string; currencyCode: string } | null;
+};
+
 export type RetrievalOutcome = {
   records: RetrievedRecord[];
   /** False when no published, verified, non-expired record matched. */
   matched: boolean;
   intent: RetrievalIntent;
   /** How the result was produced, kept for audit. */
-  strategy: 'terms' | 'filters_only' | 'no_match';
+  strategy: 'terms' | 'filters_only' | 'no_match' | 'eligibility' | 'catalogue' | 'clarification';
 };
 
 const STOPWORDS = new Set([
@@ -315,6 +327,7 @@ const recordSelection = {
   fundingType: opportunities.fundingType,
   providerName: fundingProviders.name,
   countryName: countries.name,
+  countryCode: opportunities.countryCode,
   currencyCode: opportunities.currencyCode,
   amountMin: opportunities.amountMin,
   amountMax: opportunities.amountMax,
@@ -323,6 +336,8 @@ const recordSelection = {
   closesAt: opportunities.closesAt,
   deadlineTimezone: opportunities.deadlineTimezone,
   applicantTypes: opportunities.applicantTypes,
+  categorySlug: opportunityCategories.slug,
+  categoryName: opportunityCategories.name,
   eligibilitySummary: opportunities.eligibilitySummary,
   officialUrl: opportunities.officialUrl,
   sourceName: opportunitySources.name,
@@ -339,7 +354,8 @@ function selectRecordRow(db: AppDatabase) {
     .from(opportunities)
     .leftJoin(fundingProviders, eq(opportunities.providerId, fundingProviders.id))
     .leftJoin(opportunitySources, eq(opportunities.sourceId, opportunitySources.id))
-    .leftJoin(countries, eq(opportunities.countryCode, countries.code));
+    .leftJoin(countries, eq(opportunities.countryCode, countries.code))
+    .leftJoin(opportunityCategories, eq(opportunities.categoryId, opportunityCategories.id));
 }
 
 function toRecord(
@@ -362,11 +378,14 @@ function toRecord(
     fundingType: row.fundingType,
     providerName: row.providerName,
     countryName: row.countryName,
+    countryCode: row.countryCode,
     currencyCode: row.currencyCode,
     amountLabel,
     closesAt: row.closesAt ? row.closesAt.toISOString() : null,
     deadlineTimezone: row.deadlineTimezone,
     applicantTypes: row.applicantTypes,
+    categorySlug: row.categorySlug,
+    categoryName: row.categoryName,
     eligibilitySummary: truncate(row.eligibilitySummary),
     eligibilityRequirements: requirements,
     description: truncate(row.description),
@@ -419,6 +438,70 @@ export async function retrieveOpportunityRecord(
 }
 
 /**
+ * Loads a known set of records in two queries — one for the records, one for all
+ * their requirements — so a ranked result set never turns into a query per row.
+ * Records that are no longer publicly visible are simply absent from the result.
+ */
+export async function retrieveRecordsByIds(
+  db: AppDatabase,
+  opportunityIds: readonly string[],
+  options: { now?: Date } = {},
+): Promise<RetrievedRecord[]> {
+  if (opportunityIds.length === 0) return [];
+
+  const now = options.now ?? new Date();
+  const ids = [...new Set(opportunityIds)];
+  const notExpired = or(isNull(opportunities.closesAt), sql`${opportunities.closesAt} > ${now}`);
+
+  const rows = await db
+    .select(recordSelection)
+    .from(opportunities)
+    .leftJoin(fundingProviders, eq(opportunities.providerId, fundingProviders.id))
+    .leftJoin(opportunitySources, eq(opportunities.sourceId, opportunitySources.id))
+    .leftJoin(countries, eq(opportunities.countryCode, countries.code))
+    .leftJoin(opportunityCategories, eq(opportunities.categoryId, opportunityCategories.id))
+    .where(and(inArray(opportunities.id, ids), ...publicVisibilityConditions, notExpired))
+    .limit(Math.min(ids.length, 12));
+
+  if (rows.length === 0) return [];
+
+  const requirementRows = await db
+    .select({
+      opportunityId: eligibilityRequirements.opportunityId,
+      label: eligibilityRequirements.label,
+      description: eligibilityRequirements.description,
+      isMandatory: eligibilityRequirements.isMandatory,
+    })
+    .from(eligibilityRequirements)
+    .where(
+      inArray(
+        eligibilityRequirements.opportunityId,
+        rows.map((row) => row.id),
+      ),
+    )
+    .orderBy(asc(eligibilityRequirements.sortOrder), asc(eligibilityRequirements.label));
+
+  const requirementsByOpportunity = new Map<string, RetrievedRecord['eligibilityRequirements']>();
+  for (const requirement of requirementRows) {
+    const list = requirementsByOpportunity.get(requirement.opportunityId) ?? [];
+    if (list.length < 8) {
+      list.push({
+        label: requirement.label,
+        description: requirement.description,
+        mandatory: requirement.isMandatory,
+      });
+    }
+    requirementsByOpportunity.set(requirement.opportunityId, list);
+  }
+
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return ids
+    .map((id) => byId.get(id))
+    .filter((row): row is RecordRow => Boolean(row))
+    .map((row) => toRecord(row, requirementsByOpportunity.get(row.id) ?? []));
+}
+
+/**
  * Retrieves the records AURIELA may answer from: published, human-verified,
  * not deleted and not past their deadline. Nothing else is ever returned, so a
  * draft, an unverified record or an expired programme cannot be cited.
@@ -426,7 +509,12 @@ export async function retrieveOpportunityRecord(
 export async function retrieveOpportunities(
   db: AppDatabase,
   question: string,
-  options: { now?: Date; limit?: number } = {},
+  options: {
+    now?: Date;
+    limit?: number;
+    /** A richer intent from the parser; falls back to parsing the question here. */
+    intent?: RetrievalIntent & RetrievalOverrides;
+  } = {},
 ): Promise<RetrievalOutcome> {
   const now = options.now ?? new Date();
   const limit = Math.min(options.limit ?? AURIELA_LIMITS.retrievedRecords, 10);
@@ -436,11 +524,28 @@ export async function retrieveOpportunities(
     .from(countries)
     .where(eq(countries.isActive, true));
 
-  const intent = deriveRetrievalIntent(question, countryList);
+  const intent: RetrievalIntent & RetrievalOverrides =
+    options.intent ?? deriveRetrievalIntent(question, countryList);
 
   const notExpired = or(isNull(opportunities.closesAt), sql`${opportunities.closesAt} > ${now}`);
 
   const baseConditions: SQL[] = [...publicVisibilityConditions, notExpired as SQL];
+
+  if (intent.closesWithinDays && intent.closesWithinDays > 0) {
+    const until = new Date(now.getTime() + intent.closesWithinDays * 24 * 60 * 60 * 1000);
+    baseConditions.push(sql`${opportunities.closesAt} <= ${until}`);
+  }
+
+  // Amount bounds compare like with like, and a record with no stated amount
+  // cannot satisfy either bound: unknown financial information is not a match.
+  if (intent.amountFloor) {
+    baseConditions.push(eq(opportunities.currencyCode, intent.amountFloor.currencyCode));
+    baseConditions.push(gte(effectiveAmount, sql`${intent.amountFloor.amount}::numeric`));
+  }
+  if (intent.amountCeiling) {
+    baseConditions.push(eq(opportunities.currencyCode, intent.amountCeiling.currencyCode));
+    baseConditions.push(lte(effectiveAmount, sql`${intent.amountCeiling.amount}::numeric`));
+  }
 
   if (intent.fundingTypes.length > 0) {
     baseConditions.push(inArray(opportunities.fundingType, intent.fundingTypes));
@@ -473,6 +578,7 @@ export async function retrieveOpportunities(
       .leftJoin(fundingProviders, eq(opportunities.providerId, fundingProviders.id))
       .leftJoin(opportunitySources, eq(opportunities.sourceId, opportunitySources.id))
       .leftJoin(countries, eq(opportunities.countryCode, countries.code))
+      .leftJoin(opportunityCategories, eq(opportunities.categoryId, opportunityCategories.id))
       .where(and(...conditions))
       .orderBy(
         ...(tsExpression ? [sql`${rank} desc`] : []),

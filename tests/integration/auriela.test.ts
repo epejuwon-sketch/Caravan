@@ -523,20 +523,65 @@ describe('AURIELA conversations', () => {
     });
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
-    expect(outcome.message.answer?.facts).toEqual([]);
-    expect(outcome.message.answer?.citations).toEqual([]);
-    expect(outcome.message.answer?.droppedCitations).toBe(1);
+
+    const answer = outcome.message.answer;
+    expect(answer?.facts).toEqual([]);
+    expect(answer?.droppedCitations).toBe(1);
+
+    // The invented id is gone, and only records CARAVAN itself retrieved remain.
+    const cited = answer?.citations.map((citation) => citation.opportunityId) ?? [];
+    expect(cited).not.toContain('not-retrieved');
+    expect(cited.length).toBeGreaterThan(0);
+    expect(answer?.recommendations?.map((item) => item.opportunityId)).toEqual(cited);
   });
 
-  it('reports unavailable honestly when no provider is configured', async () => {
+  it('answers from the catalogue, and says so, when no provider is configured', async () => {
     const outcome = await answerQuestion({
       db,
       actor: owner,
-      question: 'Any grants?',
+      question: 'grants for SMEs in Nigeria',
       conversationId: null,
       availability: { available: false, reason: 'provider_not_configured' },
       now: NOW,
     });
+
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+
+    const answer = outcome.message.answer;
+    expect(answer?.mode).toBe('catalogue');
+    // The limitation is stated, not hidden, and nothing is attributed to a model.
+    expect(answer?.answer).toContain('no AI provider is configured');
+    expect(outcome.message.provider).toBe('catalogue');
+    // Real records, from the same visibility rule the catalogue uses.
+    expect(answer?.recommendations?.length).toBeGreaterThan(0);
+    const slugs = answer?.recommendations?.map((item) => item.slug) ?? [];
+    expect(slugs).toContain('solar-sme-grant');
+    expect(slugs).not.toContain('draft-grant');
+    expect(slugs).not.toContain('unverified-grant');
+    expect(slugs).not.toContain('expired-grant');
+    // No profile exists for this actor, so no eligibility verdict may be claimed.
+    expect(answer?.recommendations?.every((item) => item.eligibility === null)).toBe(true);
+  });
+
+  it('still refuses a pinned explanation when no provider is configured', async () => {
+    const outcome = await answerQuestion({
+      db,
+      actor: owner,
+      question: 'Why does this match?',
+      conversationId: null,
+      availability: { available: false, reason: 'provider_not_configured' },
+      matchContext: {
+        opportunityId: grantId,
+        opportunityTitle: 'Solar SME Grant',
+        outcome: 'meets',
+        score: 100,
+        requirements: [],
+        suggestedProfileFields: [],
+      },
+      now: NOW,
+    });
+
     expect(outcome.ok).toBe(false);
     if (outcome.ok) return;
     expect(outcome.code).toBe('provider_not_configured');

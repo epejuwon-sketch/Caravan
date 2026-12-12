@@ -7,6 +7,8 @@
  * a credential from the browser.
  */
 
+import type { FundingType } from '@/server/db/schema/enums';
+
 export const AURIELA_RULES = [
   'Distinguish verified platform facts from generated suggestions in every response.',
   'Never guarantee funding, approval or eligibility.',
@@ -67,6 +69,68 @@ export type GroundedFact = {
 };
 
 /**
+ * The three states a recommendation may be in. They are the engine's own
+ * outcomes, mapped for people: a missing fact is never reported as a positive
+ * match, and no state is ever described as a funding decision.
+ */
+export type RecommendationStatus =
+  'appears_eligible' | 'appears_ineligible' | 'insufficient_information';
+
+/**
+ * One deterministic eligibility assessment attached to a recommendation. Every
+ * list is a set of requirement labels, so the interface can show exactly what
+ * was checked without recomputing anything.
+ */
+export type RecommendationEligibility = {
+  status: RecommendationStatus;
+  /** The engine's outcome, kept verbatim for audit and for the record. */
+  outcome: 'meets' | 'unknown' | 'needs_review' | 'conflicts';
+  /**
+   * Percentage of the requirements that could be checked. Null when a mandatory
+   * requirement failed or nothing could be checked — never a chance of funding.
+   */
+  score: number | null;
+  satisfied: string[];
+  unmet: string[];
+  unknown: string[];
+  needsReview: string[];
+  /** Profile fields the applicant could add to resolve the unknown verdicts. */
+  missingProfileFields: string[];
+  evaluatedAt: string;
+  ruleVersion: string;
+};
+
+/**
+ * One opportunity in an answer. The fields come from the stored record, the
+ * eligibility block comes from CARAVAN's own engine, and the reasons say why the
+ * record is in this position. No model produces any of it.
+ */
+export type AnswerRecommendation = {
+  opportunityId: string;
+  slug: string;
+  title: string;
+  providerName: string | null;
+  countryName: string | null;
+  fundingType: FundingType;
+  amountLabel: string | null;
+  closesAt: string | null;
+  deadlineTimezone: string | null;
+  officialUrl: string;
+  sourceName: string | null;
+  sourceUrl: string | null;
+  lastVerifiedAt: string | null;
+  verificationStatus: string;
+  eligibility: RecommendationEligibility | null;
+  reasons: string[];
+};
+
+/**
+ * How an answer was produced. `catalogue` means CARAVAN ran its own search and
+ * assembled the answer without a model, because no provider was available.
+ */
+export type AnswerMode = 'ai' | 'catalogue';
+
+/**
  * The stored shape of one assistant turn. Every block is labelled separately in
  * the interface so a suggestion can never be read as a confirmed fact.
  */
@@ -80,6 +144,10 @@ export type AurielaAnswer = {
   citations: OpportunityCitation[];
   /** Retrieved citations the model produced that were not in the retrieved set. */
   droppedCitations: number;
+  /** Absent on answers stored before modes existed; those were all AI answers. */
+  mode?: AnswerMode;
+  /** Ranked opportunities with their deterministic eligibility assessment. */
+  recommendations?: AnswerRecommendation[];
 };
 
 export type AurielaProviderFailureCode =
@@ -105,14 +173,18 @@ export type RetrievedRecord = {
   slug: string;
   title: string;
   summary: string | null;
-  fundingType: string;
+  fundingType: FundingType;
   providerName: string | null;
   countryName: string | null;
+  countryCode: string | null;
   currencyCode: string | null;
   amountLabel: string | null;
   closesAt: string | null;
   deadlineTimezone: string | null;
   applicantTypes: string[];
+  /** The catalogue sector the record is filed under, when it has one. */
+  categorySlug: string | null;
+  categoryName: string | null;
   eligibilitySummary: string | null;
   eligibilityRequirements: { label: string; description: string | null; mandatory: boolean }[];
   description: string | null;
@@ -239,6 +311,38 @@ export type GroundedRequest = {
   reviewContext?: ReviewContext | null;
   /** Present only when the user is working inside a funding provider account. */
   providerContext?: ProviderContext | null;
+  /**
+   * CARAVAN's own ranked recommendations for this question. Authoritative: the
+   * model may explain the order and the verdicts, never change them.
+   */
+  recommendations?: RecommendationContext | null;
+};
+
+/**
+ * What the model is told about the ranking. It carries labels and outcomes, not
+ * the applicant's profile values, so a prompt cannot leak a field the applicant
+ * did not ask to share.
+ */
+export type RecommendationContext = {
+  basis: 'eligibility' | 'catalogue';
+  profileState: 'ready' | 'no_profile' | 'matching_disabled';
+  /** Filters the search actually applied, in plain language. */
+  appliedFilters: string[];
+  items: {
+    opportunityId: string;
+    title: string;
+    eligibility: {
+      status: RecommendationStatus;
+      outcome: string;
+      score: number | null;
+      satisfied: string[];
+      unmet: string[];
+      unknown: string[];
+      needsReview: string[];
+      missingProfileFields: string[];
+    } | null;
+    reasons: string[];
+  }[];
 };
 
 /**

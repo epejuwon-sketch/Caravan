@@ -179,18 +179,21 @@ export function FloatingAssistant({
 
           {signedIn && !availability.available ? (
             <div className="space-y-2 rounded-sm border border-amber-700/50 bg-amber-500/5 px-3 py-2.5">
-              <p className="text-xs font-semibold text-cream">AURIELA is unavailable</p>
+              <p className="text-xs font-semibold text-cream">
+                Catalogue search only — no AI explanation
+              </p>
               <p className="text-xs text-muted">{UNAVAILABLE_COPY[availability.reason]}</p>
               <p className="text-xs text-muted">
-                Nothing is simulated. The catalogue is still fully searchable.
+                Nothing is simulated. A question still searches the published catalogue and returns
+                real records, and the answer says that no AI explanation was generated.
               </p>
               <Link href="/opportunities" className="text-xs font-semibold text-gold-300">
-                Search the catalogue instead →
+                Browse the catalogue instead →
               </Link>
             </div>
           ) : null}
 
-          {signedIn && availability.available && turns.length === 0 && state.status !== 'error' ? (
+          {signedIn && turns.length === 0 && state.status !== 'error' ? (
             <div className="space-y-3">
               <p className="text-sm leading-relaxed text-cream">
                 Ask about funding in the CARAVAN catalogue. Answers quote the verified record and
@@ -273,7 +276,7 @@ export function FloatingAssistant({
           ) : null}
         </div>
 
-        {signedIn && availability.available ? (
+        {signedIn ? (
           <form
             action={formAction}
             aria-label="Ask AURIELA"
@@ -298,11 +301,13 @@ export function FloatingAssistant({
             />
             <div className="flex items-center justify-between gap-3">
               <p className="text-[0.6875rem] text-muted">
-                {state.usage
-                  ? state.usage.limit === null
-                    ? `${state.usage.used} turns used · no monthly cap`
-                    : `${Math.max(state.usage.limit - state.usage.used, 0)} of ${state.usage.limit} turns left`
-                  : 'Verified facts only. No funding guarantees.'}
+                {!availability.available
+                  ? 'Searches the published catalogue. No AI explanation is generated.'
+                  : state.usage
+                    ? state.usage.limit === null
+                      ? `${state.usage.used} turns used · no monthly cap`
+                      : `${Math.max(state.usage.limit - state.usage.used, 0)} of ${state.usage.limit} turns left`
+                    : 'Verified facts only. No funding guarantees.'}
               </p>
               <SubmitButton pendingLabel="Reading catalogue…">Ask</SubmitButton>
             </div>

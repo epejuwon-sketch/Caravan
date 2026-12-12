@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { AppDatabase } from '@/server/db/types';
 import {
   countries,
@@ -6,11 +6,12 @@ import {
   eligibilityRequirements,
   fundingProviders,
   opportunities,
+  opportunityCategories,
   opportunitySources,
   type ApplicantProfile,
 } from '@/server/db/schema';
 import type { ApplicantType, FundingType, VerificationStatus } from '@/server/db/schema/enums';
-import { publicVisibilityConditions } from '@/modules/opportunities/repository';
+import { effectiveAmount, publicVisibilityConditions } from '@/modules/opportunities/repository';
 import {
   evaluateOpportunity,
   isExpired,
@@ -28,6 +29,8 @@ export type MatchOpportunity = {
   providerName: string | null;
   countryName: string | null;
   countryCode: string | null;
+  categorySlug: string | null;
+  categoryName: string | null;
   currencyCode: string | null;
   amountMin: string | null;
   amountMax: string | null;
@@ -53,9 +56,17 @@ export type MatchResult = {
 
 export type MatchFilters = {
   fundingType?: FundingType;
+  /** Several types at once, for "grants or loans" style questions. */
+  fundingTypes?: FundingType[];
   countryCode?: string;
+  /** Several countries at once; a record in any of them qualifies. */
+  countryCodes?: string[];
   closesWithinDays?: number | null;
   includeConflicts?: boolean;
+  /** Minimum stated award. Only applied with `currencyCode`, so currencies never mix. */
+  amountMin?: string;
+  amountMax?: string;
+  currencyCode?: string;
 };
 
 /** How many visible records one evaluation pass will look at. */
@@ -77,6 +88,8 @@ const matchSelection = {
   providerName: fundingProviders.name,
   countryName: countries.name,
   countryCode: opportunities.countryCode,
+  categorySlug: opportunityCategories.slug,
+  categoryName: opportunityCategories.name,
   currencyCode: opportunities.currencyCode,
   amountMin: opportunities.amountMin,
   amountMax: opportunities.amountMax,
@@ -102,6 +115,8 @@ type CandidateRow = {
   providerName: string | null;
   countryName: string | null;
   countryCode: string | null;
+  categorySlug: string | null;
+  categoryName: string | null;
   currencyCode: string | null;
   amountMin: string | null;
   amountMax: string | null;
@@ -128,6 +143,8 @@ function toMatchOpportunity(row: CandidateRow): MatchOpportunity {
     providerName: row.providerName,
     countryName: row.countryName,
     countryCode: row.countryCode,
+    categorySlug: row.categorySlug,
+    categoryName: row.categoryName,
     currencyCode: row.currencyCode,
     amountMin: row.amountMin,
     amountMax: row.amountMax,
@@ -149,11 +166,27 @@ function buildConditions(filters: MatchFilters, now: Date): SQL[] {
     or(isNull(opportunities.closesAt), sql`${opportunities.closesAt} > ${now}`) as SQL,
   ];
 
-  if (filters.fundingType) {
-    conditions.push(eq(opportunities.fundingType, filters.fundingType));
+  const fundingTypes = filters.fundingTypes ?? (filters.fundingType ? [filters.fundingType] : []);
+  if (fundingTypes.length > 0) {
+    conditions.push(inArray(opportunities.fundingType, fundingTypes));
   }
-  if (filters.countryCode) {
-    conditions.push(eq(opportunities.countryCode, filters.countryCode));
+
+  const countryCodes = filters.countryCodes ?? (filters.countryCode ? [filters.countryCode] : []);
+  if (countryCodes.length > 0) {
+    conditions.push(inArray(opportunities.countryCode, countryCodes));
+  }
+
+  // Amount bounds only compare like with like: a naira floor must not be applied
+  // to a dollar award, and a record with no stated amount cannot satisfy either
+  // bound, so unknown financial information is never treated as a match.
+  if (filters.currencyCode && (filters.amountMin || filters.amountMax)) {
+    conditions.push(eq(opportunities.currencyCode, filters.currencyCode));
+    if (filters.amountMin) {
+      conditions.push(gte(effectiveAmount, sql`${filters.amountMin}::numeric`));
+    }
+    if (filters.amountMax) {
+      conditions.push(lte(effectiveAmount, sql`${filters.amountMax}::numeric`));
+    }
   }
   if (filters.closesWithinDays && filters.closesWithinDays > 0) {
     const until = new Date(now.getTime() + filters.closesWithinDays * 24 * 60 * 60 * 1000);
@@ -289,6 +322,7 @@ export async function evaluateCandidates(
     .leftJoin(fundingProviders, eq(opportunities.providerId, fundingProviders.id))
     .leftJoin(opportunitySources, eq(opportunities.sourceId, opportunitySources.id))
     .leftJoin(countries, eq(opportunities.countryCode, countries.code))
+    .leftJoin(opportunityCategories, eq(opportunities.categoryId, opportunityCategories.id))
     .where(and(...buildConditions(filters, now)))
     .orderBy(sql`${opportunities.closesAt} asc nulls last`, asc(opportunities.id))
     .limit(MAX_CANDIDATES);
@@ -360,6 +394,7 @@ export async function evaluateOpportunityBySlug(
     .leftJoin(fundingProviders, eq(opportunities.providerId, fundingProviders.id))
     .leftJoin(opportunitySources, eq(opportunities.sourceId, opportunitySources.id))
     .leftJoin(countries, eq(opportunities.countryCode, countries.code))
+    .leftJoin(opportunityCategories, eq(opportunities.categoryId, opportunityCategories.id))
     .where(and(eq(opportunities.slug, slug), ...publicVisibilityConditions))
     .limit(1);
 
