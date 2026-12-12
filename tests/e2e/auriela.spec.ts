@@ -78,4 +78,109 @@ test.describe('AURIELA without a provider', () => {
     await register(page, 'AURIELA Nav', email('auriela-nav'));
     await expect(page.getByRole('link', { name: 'AURIELA' }).first()).toBeVisible();
   });
+
+  test('offers the floating launcher to a signed-out visitor and asks them to sign in', async ({
+    page,
+  }) => {
+    await page.goto('/opportunities');
+
+    const launcher = page.getByRole('button', { name: 'Ask AURIELA' });
+    await expect(launcher).toBeVisible();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+
+    await launcher.click();
+
+    const panel = page.getByRole('dialog');
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText('Sign in to ask AURIELA.')).toBeVisible();
+    await expect(
+      panel.getByText('Searching the verified catalogue is free and needs no account.'),
+    ).toBeVisible();
+
+    // No composer is offered to someone who has no plan to charge a turn to.
+    await expect(panel.getByLabel('Your question')).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Ask', exact: true })).toHaveCount(0);
+  });
+
+  test('reports the provider state in the floating panel instead of answering', async ({
+    page,
+  }) => {
+    await register(page, 'AURIELA Float', email('auriela-float'));
+
+    await page.goto('/opportunities');
+    await page.getByRole('button', { name: 'Ask AURIELA' }).click();
+
+    const panel = page.getByRole('dialog');
+    await expect(panel.getByText('AURIELA is unavailable')).toBeVisible();
+    await expect(
+      panel.getByText('No AI provider is configured in this environment.'),
+    ).toBeVisible();
+    await expect(panel.getByText('Nothing is simulated.')).toBeVisible();
+    await expect(panel.getByRole('link', { name: /Search the catalogue instead/ })).toHaveAttribute(
+      'href',
+      '/opportunities',
+    );
+
+    // Nothing pretends to answer, and no example opportunity is invented.
+    await expect(panel.getByLabel('Your question')).toHaveCount(0);
+    await expect(panel.getByText('Verified on CARAVAN')).toHaveCount(0);
+  });
+
+  test('closes the floating panel with Escape and returns focus to the launcher', async ({
+    page,
+  }) => {
+    await register(page, 'AURIELA Keys', email('auriela-keys'));
+
+    await page.goto('/opportunities');
+    const launcher = page.getByRole('button', { name: 'Ask AURIELA' });
+    await launcher.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(launcher).toBeFocused();
+  });
+
+  test('does not stack a second assistant on the AURIELA page', async ({ page }) => {
+    await register(page, 'AURIELA One', email('auriela-one'));
+    await page.goto('/auriela');
+    await expect(page.getByRole('heading', { name: 'AURIELA', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ask AURIELA' })).toHaveCount(0);
+  });
+});
+
+test.describe('floating assistant on a phone', () => {
+  test.skip(!databaseUrl, 'Set E2E_DATABASE_URL to run the data-backed suite.');
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test.beforeAll(async () => {
+    client = new Client({ connectionString: databaseUrl });
+    await client.connect();
+    await cleanup();
+  });
+
+  test.afterAll(async () => {
+    if (!client) return;
+    await cleanup();
+    await client.end();
+  });
+
+  test('opens as a full-width sheet that stays inside the viewport', async ({ page }) => {
+    await page.goto('/opportunities');
+
+    const launcher = page.getByRole('button', { name: 'Ask AURIELA' });
+    await expect(launcher).toBeVisible();
+    const launcherBox = await launcher.boundingBox();
+    expect(launcherBox).not.toBeNull();
+    // Above the bottom edge, so a device safe area cannot cover it.
+    expect(launcherBox!.y + launcherBox!.height).toBeLessThanOrEqual(844);
+
+    await launcher.click();
+    const panel = page.getByRole('dialog');
+    await expect(panel).toBeVisible();
+    const panelBox = await panel.boundingBox();
+    expect(panelBox).not.toBeNull();
+    expect(panelBox!.width).toBe(390);
+    expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(844);
+  });
 });

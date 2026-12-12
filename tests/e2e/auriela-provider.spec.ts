@@ -201,4 +201,41 @@ test.describe('AURIELA with a configured provider', () => {
       page.getByText('No verified statement from a CARAVAN record supports this answer.'),
     ).toBeVisible();
   });
+
+  test('answers from the catalogue page without leaving it, and links to the record', async ({
+    page,
+  }) => {
+    await register(page, 'AURIELA Float Live', email('auriela-float-live'));
+
+    await page.goto('/opportunities');
+    await page.getByRole('button', { name: 'Ask AURIELA' }).click();
+
+    const panel = page.getByRole('dialog');
+    await expect(panel).toBeVisible();
+
+    await panel.getByLabel('Your question').fill('solar equipment grants for SMEs in Nigeria');
+    await panel.getByRole('button', { name: 'Ask', exact: true }).click();
+
+    // The answer arrives in the panel: the page the visitor was reading stays put.
+    await expect(panel.getByRole('heading', { name: 'Verified on CARAVAN' })).toBeVisible();
+    await expect(
+      panel.getByText('E2E Solar Grant for SMEs is published with a verified record.'),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/opportunities/);
+
+    // The citation is the real CARAVAN record, not a generated one.
+    await expect(
+      panel.getByRole('link', { name: 'E2E Solar Grant for SMEs' }).first(),
+    ).toHaveAttribute('href', `/opportunities/${SLUG}`);
+
+    // Advice is labelled as advice.
+    await expect(panel.getByRole('heading', { name: 'Suggestions' })).toBeVisible();
+
+    // The turn was stored, so the full conversation is one click away.
+    const fullConversation = panel.getByRole('link', { name: 'Open full conversation' });
+    await expect(fullConversation).toHaveAttribute('href', /\/auriela\/[0-9a-f-]{36}/);
+
+    // Remaining allowance is reported from the counter that charged the turn.
+    await expect(panel.getByText(/\d+ of \d+ turns left/)).toBeVisible();
+  });
 });

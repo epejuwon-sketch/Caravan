@@ -907,6 +907,25 @@ null` already produces — instead of aborting a whole queue pass. Never widen a
   - **A closed usage period is archived with its reconciliation result.** `rolloverUsagePeriods()`
     is idempotent (`on conflict do nothing`) and records `reconciled: false` on a mismatch rather
     than hiding it. It runs from `runMaintenance`, not from a page.
+- Commercial launch, milestone 4 (floating AURIELA assistant) complete. Conventions future work must
+  keep:
+  - **The panel is a surface, not a second assistant.** `floating-assistant.tsx` calls
+    `askAurielaInlineAction`, which runs the same `answerQuestion` pipeline as `/auriela`. Never add
+    retrieval, prompting or validation logic to the component; if the panel needs new behaviour, add
+    it to the module and expose it through the action.
+  - **Allowance figures come from the counter that charged the turn.** `ChatOutcome` carries
+    `allowance: { used, limit }` and the panel prints it verbatim. Never compute "turns left" in the
+    browser from a plan table.
+  - **No anonymous turns.** Signed out, the panel explains why and offers sign-in plus the free
+    catalogue. A turn must be charged to someone.
+  - **Unavailable means no composer.** When the provider is unconfigured, unsupported or missing a
+    key, the panel states the reason and links to the catalogue; it does not render a disabled form
+    or a sample answer.
+  - **The launcher only exists while the panel is closed**, so restoring focus after Escape has to
+    happen in the `open === false` effect (after the re-render), not in the click handler. A
+    `launcherRef.current?.focus()` inside `close()` silently targets `null`.
+  - **It is hidden where it would duplicate.** `/auriela*` already is the assistant; the account
+    routes are forms. Both are excluded in the mount component.
 - Deliberately absent until they are genuinely available: live payments (`LIVE_MODE_SUPPORTED` is
   false), an email provider, an AURIELA provider, a malware scanner, object storage, hosted CI, and
   any A.E. deployment. Report them as absent, never as pending or "coming soon".

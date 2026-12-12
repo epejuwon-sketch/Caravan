@@ -44,7 +44,14 @@ export type ChatFailureCode =
   | AurielaProviderFailureCode;
 
 export type ChatOutcome =
-  | { ok: true; conversationId: string; message: ConversationMessage; retrieval: RetrievalOutcome }
+  | {
+      ok: true;
+      conversationId: string;
+      message: ConversationMessage;
+      retrieval: RetrievalOutcome;
+      /** The allowance this turn was charged against, as the counter sees it. */
+      allowance: { used: number; limit: number | null };
+    }
   | {
       ok: false;
       code: ChatFailureCode;
@@ -334,7 +341,13 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ChatOu
     ipHash: input.ipHash ?? null,
   });
 
-  return { ok: true, conversationId, message, retrieval };
+  return {
+    ok: true,
+    conversationId,
+    message,
+    retrieval,
+    allowance: { used: reserved.used, limit: reserved.limit },
+  };
 }
 
 /**

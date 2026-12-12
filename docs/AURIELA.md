@@ -64,6 +64,40 @@ Server-side only. `AURIELA_PROVIDER=gemini` is the only implemented adapter.
 | `AURIELA_MAX_RETRIES` | Retries after a retryable failure (default 2, max 5).                            |
 | `AURIELA_BASE_URL`    | API host override; only for the local stub used by E2E tests.                    |
 
+## The floating assistant (milestone 12, commercial launch 04)
+
+`src/components/auriela/floating-assistant.tsx` is a launcher and panel mounted once in the root
+layout by `floating-assistant-mount.tsx`. It is an entry point, not a second assistant: the panel
+calls `askAurielaInlineAction`, which runs the same `answerQuestion` pipeline — rate limit, allowance
+reservation, retrieval, provider call, answer validation, persistence and audit. The only difference
+from the `/auriela` page is that the action returns the turn instead of redirecting, so a visitor can
+ask from the catalogue page without losing the page they were reading.
+
+What the panel will and will not do:
+
+- The first successful turn creates a conversation; later turns send its id, so the transcript
+  accumulates in one stored conversation and "Open full conversation" links to `/auriela/{id}`.
+- Signed out: the panel explains that searching the catalogue is free and offers sign-in. There is
+  no anonymous turn, because a turn must be charged to a plan.
+- Provider not configured, unsupported, or missing a credential: the panel names the reason, states
+  that nothing is simulated, and links to the catalogue. The composer is not rendered.
+- Allowance exhausted: the panel prints the server's message plus the authoritative `used`/`limit`
+  from the counter that charged the turn, and links to plan comparison when an upgrade would help.
+- Remaining turns come from `ChatOutcome.allowance`, which is the counter the reservation wrote, not
+  a client-side guess.
+- "Try asking" offers example _questions_, never example opportunities.
+- Answers render through the same `AnswerBlocks` as the full page, so verified facts, source quotes,
+  suggestions and unknowns stay separately labelled, and every citation links to
+  `/opportunities/{slug}`.
+- The panel is hidden on `/auriela*` (the assistant already is the page) and on the sign-in,
+  registration, reset and verification forms, where it would only compete with the form.
+
+Accessibility: the launcher is a `button` with `aria-expanded`/`aria-controls`, the panel is a
+`role="dialog"` labelled by its heading, opening moves focus to the question box, Escape closes it and
+returns focus to the launcher, and the launcher sits above the bottom safe area
+(`bottom-[calc(1rem+env(safe-area-inset-bottom))]`). On narrow screens the panel is a full-width sheet
+capped at 85vh; from `sm` it is a 26rem card in the corner.
+
 ## Limits and cost
 
 `RATE_LIMITS.aurielaMessage` allows 20 messages per user per 15 minutes; conversation creation is
@@ -79,3 +113,11 @@ context, each truncated. Every call is audited (`auriela.answer_generated`, `aur
   conversation isolation and audit rows.
 - E2E: `tests/e2e/auriela.spec.ts` (no provider configured) and `tests/e2e/auriela-provider.spec.ts`
   (stub provider via `npm run test:e2e:auriela`) — the latter needs `E2E_DATABASE_URL`.
+  `auriela.spec.ts` also covers the floating panel's signed-out prompt, its honest provider state,
+  Escape/focus behaviour, its absence on `/auriela`, and its layout at 390×844. The provider suite
+  asks a question from `/opportunities` and asserts the answer, the real record link, the stored
+  conversation link and the remaining-turns figure.
+
+A stubbed provider proves the adapter, validation and rendering work. It says nothing about whether
+a real provider is reachable from a given deployment; only `AURIELA_PROVIDER` plus a working
+credential and a successful live call can show that.

@@ -361,6 +361,40 @@ describe('AURIELA conversations', () => {
     expect(metadata.citations?.length).toBeGreaterThan(0);
   });
 
+  it('reports the allowance the turn was charged against', async () => {
+    const first = await answerQuestion({
+      db,
+      actor: owner,
+      question: 'Which solar grants exist for SMEs in Nigeria?',
+      conversationId: null,
+      provider: fakeProvider('answer'),
+      now: NOW,
+    });
+
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    // Earlier tests in this file charge the same monthly counter, so only the
+    // increment is asserted.
+    expect(first.allowance.used).toBeGreaterThan(0);
+    expect(first.allowance.limit).toBeGreaterThan(0);
+
+    // A second turn in the same conversation is charged against the same counter,
+    // which is the figure the floating panel prints.
+    const second = await answerQuestion({
+      db,
+      actor: owner,
+      question: 'And what about NGOs?',
+      conversationId: first.conversationId,
+      provider: fakeProvider('answer'),
+      now: NOW,
+    });
+
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(second.allowance.used).toBe(first.allowance.used + 1);
+    expect(second.allowance.limit).toBe(first.allowance.limit);
+  });
+
   it('stores no assistant turn when the provider fails', async () => {
     const outcome = await answerQuestion({
       db,
